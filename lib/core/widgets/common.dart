@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart' as system;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -77,7 +78,20 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: theme.colorScheme.onSurfaceVariant),
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHigh,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                icon,
+                size: 40,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 16),
             Text(
               title,
@@ -151,7 +165,10 @@ class SectionHeader extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: theme.textTheme.labelLarge?.copyWith(color: tone),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: tone,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           ?trailing,
@@ -300,7 +317,7 @@ String formatMoment(BuildContext context, DateTime moment) {
 String formatDay(BuildContext context, String day) {
   final date = parseDay(day);
   if (date == null) return day;
-  final now = DateTime.now();
+  final now = system.clock.now();
   final today = DateTime(now.year, now.month, now.day);
   final diff = DateTime(
     date.year,

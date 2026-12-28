@@ -6,6 +6,7 @@ import '../../core/documents/document_draft.dart'
 import '../../core/inventory/inventory_receipts.dart' show receiptCategory;
 import '../../core/widgets/common.dart';
 import '../documents/documents_providers.dart' show documentCategoryName;
+import '../../core/widgets/search_field.dart';
 
 /// Where a receipt comes from.
 enum ReceiptSource {
@@ -105,9 +106,9 @@ class _ReceiptPickerSheetState extends State<ReceiptPickerSheet> {
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
                 child: TextField(
                   textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: l.inventoryReceiptPickSearch,
-                    prefixIcon: const Icon(Icons.search),
+                  decoration: searchDecoration(
+                    context,
+                    hint: l.inventoryReceiptPickSearch,
                   ),
                   onChanged: (text) => setState(() => _search = text),
                 ),

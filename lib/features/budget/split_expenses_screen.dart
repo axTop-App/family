@@ -18,6 +18,7 @@ import 'budget_providers.dart';
 import 'split_expense_form_screen.dart';
 import 'split_members_sheets.dart';
 import 'split_receipts_field.dart';
+import '../../core/widgets/search_field.dart';
 
 /// Reads the shared expenses; `null` while nobody is signed in.
 final splitReaderProvider = Provider<SplitReader?>((ref) {
@@ -228,9 +229,9 @@ class _SplitExpensesScreenState extends ConsumerState<SplitExpensesScreen> {
                 controller: _search,
                 onChanged: (_) => setState(() {}),
                 textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  hintText: l.splitSearchGroups,
-                  prefixIcon: const Icon(Icons.search),
+                decoration: searchDecoration(
+                  context,
+                  hint: l.splitSearchGroups,
                   suffixIcon: _search.text.isEmpty
                       ? null
                       : IconButton(

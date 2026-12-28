@@ -8,11 +8,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:yuvomi_mobile/core/api/auth_api.dart';
 import 'package:yuvomi_mobile/core/auth/session.dart';
 import 'package:yuvomi_mobile/core/db/database.dart';
+import 'package:yuvomi_mobile/core/look/area_look.dart';
 import 'package:yuvomi_mobile/core/look/clock.dart';
 import 'package:yuvomi_mobile/core/providers.dart';
 import 'package:yuvomi_mobile/core/search/search.dart';
 import 'package:yuvomi_mobile/core/time/clock.dart';
 import 'package:yuvomi_mobile/core/widgets/area_scaffold.dart';
+import 'package:yuvomi_mobile/core/widgets/icon_tile.dart';
 import 'package:yuvomi_mobile/features/calendar/calendar_providers.dart';
 import 'package:yuvomi_mobile/features/search/search_screen.dart';
 import 'package:yuvomi_mobile/l10n/app_localizations.dart';
@@ -326,6 +328,19 @@ void main() {
       expect([...headings]..sort(), headings);
       expect(find.text('20.12.'), findsOneWidget);
       expect(find.text('… mit Steuer …'), findsOneWidget);
+      // A hit wears the tile of its area, as "More" shows it.
+      IconTile tile(String title) => tester.widget<IconTile>(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text(title),
+            matching: find.byType(ListTile),
+          ),
+          matching: find.byType(IconTile),
+        ),
+      );
+      expect(tile('Steuererklärung').color, AreaKind.work.light);
+      expect(tile('Steuer Unterlagen').color, AreaKind.records.light);
+      expect(tile('Steuermarken').color, AreaKind.kitchen.light);
 
       await open(tester, 'Steuermarken');
       // Back from a hit the keyboard does not cover the hits; clearing

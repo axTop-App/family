@@ -11,6 +11,7 @@ import '../../core/widgets/member_circle.dart';
 import '../tasks/tasks_screen.dart' show initialsOf;
 import 'note_category_picker.dart';
 import 'notes_providers.dart';
+import '../../core/widgets/search_field.dart';
 
 /// The colour of a note laid over the surface, so that the text keeps the
 /// colours of the theme in light and dark.
@@ -139,9 +140,9 @@ class _NotesListState extends State<NotesList> {
           controller: _search,
           onChanged: (_) => setState(() {}),
           textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: l.notesSearch,
-            prefixIcon: const Icon(Icons.search),
+          decoration: searchDecoration(
+            context,
+            hint: l.notesSearch,
             suffixIcon: _search.text.isEmpty
                 ? null
                 : IconButton(

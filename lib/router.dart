@@ -87,6 +87,7 @@ import 'features/more/devices_screen.dart';
 import 'features/more/app_lock_screen.dart';
 import 'features/kitchen/kitchen_parts.dart';
 import 'features/more/more_screen.dart';
+import 'core/look/area_look.dart';
 import 'features/more/own_settings_screen.dart';
 import 'features/more/own_weather_screen.dart';
 import 'features/more/feed_links_screen.dart';

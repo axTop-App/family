@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart' as system;
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -604,7 +605,7 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
   }
 
   Future<void> _pickDate() async {
-    final now = DateTime.now();
+    final now = system.clock.now();
     final picked = await showDatePicker(
       context: context,
       initialDate: parseDay(_dueDate) ?? now,
@@ -615,7 +616,7 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
   }
 
   Future<void> _pickStartDate() async {
-    final now = DateTime.now();
+    final now = system.clock.now();
     final picked = await showDatePicker(
       context: context,
       initialDate: parseDay(_startDate) ?? now,

@@ -17,6 +17,7 @@ import '../recipes/recipes_providers.dart' show recipeListsProvider;
 import 'pantry_form_screen.dart';
 import 'pantry_locations_screen.dart';
 import 'pantry_providers.dart';
+import '../../core/widgets/search_field.dart';
 
 /// The household's pantry.
 class PantryScreen extends ConsumerWidget {
@@ -519,9 +520,9 @@ class _PantryListState extends ConsumerState<PantryList> {
             controller: _search,
             onChanged: (_) => setState(() {}),
             textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: l.pantrySearch,
-              prefixIcon: const Icon(Icons.search),
+            decoration: searchDecoration(
+              context,
+              hint: l.pantrySearch,
               suffixIcon: _search.text.isEmpty
                   ? null
                   : IconButton(

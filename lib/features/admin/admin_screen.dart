@@ -8,6 +8,7 @@ import '../../core/auth/auth_controller.dart';
 import '../../core/auth/session.dart';
 import '../../core/lock/app_lock.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/icon_tile.dart';
 import '../../core/widgets/member_circle.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/look/clock.dart';
@@ -68,7 +69,7 @@ class _AdminTileState extends ConsumerState<AdminTile> {
     final admin = ref.watch(adminUnlockProvider);
     final until = admin.until;
     return ListTile(
-      leading: Icon(
+      leading: IconTile(
         admin.stage == AdminStage.open
             ? Icons.lock_open_outlined
             : Icons.admin_panel_settings_outlined,

@@ -58,6 +58,9 @@ class EventPeople extends StatelessWidget {
 
 /// One appointment in a list of a day. Calendar and "Today" show the same
 /// line, so an appointment looks the same wherever it turns up.
+/// Where the title of an [EventTile] begins: behind its bar of colour.
+const eventTileIndent = 36.0;
+
 class EventTile extends StatelessWidget {
   const EventTile({
     super.key,

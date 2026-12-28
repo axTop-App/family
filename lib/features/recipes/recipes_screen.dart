@@ -11,6 +11,7 @@ import '../../core/widgets/common.dart';
 import '../meals/meals_providers.dart' show plannedRecipesProvider;
 import 'recipe_image.dart';
 import 'recipes_providers.dart';
+import '../../core/widgets/search_field.dart';
 
 /// Whether [recipe] is found by [query]: in its title, its notes, its
 /// preparation or the name of one of its ingredients, as in the web app.
@@ -155,9 +156,9 @@ class _RecipesListState extends ConsumerState<RecipesList> {
             controller: _search,
             onChanged: (_) => setState(() {}),
             textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: l.recipesSearch,
-              prefixIcon: const Icon(Icons.search),
+            decoration: searchDecoration(
+              context,
+              hint: l.recipesSearch,
               suffixIcon: _search.text.isEmpty
                   ? null
                   : IconButton(

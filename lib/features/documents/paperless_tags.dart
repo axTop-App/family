@@ -11,6 +11,7 @@ import '../../core/documents/paperless_folders.dart';
 import '../../core/widgets/common.dart';
 import '../admin/account_action.dart';
 import 'paperless_folders_screen.dart';
+import '../../core/widgets/search_field.dart';
 
 /// The tags a document has in Paperless, read when the page opens. An
 /// admin changes them from here, with the sign-in of the administration.
@@ -244,9 +245,9 @@ class _PaperlessTagsDialogState extends State<PaperlessTagsDialog> {
                 child: TextField(
                   key: const ValueKey('paperless tags search'),
                   onChanged: (text) => setState(() => _query = text),
-                  decoration: InputDecoration(
-                    hintText: l.paperlessTagsSearch,
-                    prefixIcon: const Icon(Icons.search),
+                  decoration: searchDecoration(
+                    context,
+                    hint: l.paperlessTagsSearch,
                   ),
                 ),
               ),

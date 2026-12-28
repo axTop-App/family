@@ -22,6 +22,7 @@ import '../../core/today/countdowns.dart';
 import '../../core/today/day_notes.dart';
 import '../../core/today/wall_mode.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/row_group.dart';
 import '../../core/widgets/sync_status.dart';
 import '../../core/look/clock.dart';
 import '../../core/notes/notes.dart';
@@ -378,19 +379,31 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     return [
       if (sheet.events.isNotEmpty) ...[
         SectionHeader(l.todayEvents),
-        for (final event in sheet.events)
-          EventTile(event: event, day: today, now: now),
+        RowGroup(
+          margin: pageSides,
+          indent: eventTileIndent,
+          children: [
+            for (final event in sheet.events)
+              EventTile(event: event, day: today, now: now),
+          ],
+        ),
       ],
       if (sheet.tasks.isNotEmpty) ...[
         SectionHeader(l.navTasks),
-        for (final task in sheet.tasks)
-          TaskTile(
-            task: task,
-            subtasks: subtasks[task.id] ?? const [],
-            members: members,
-            canWrite: canWriteTasks,
-            today: today,
-          ),
+        RowGroup(
+          margin: pageSides,
+          indent: taskTileIndent,
+          children: [
+            for (final task in sheet.tasks)
+              TaskTile(
+                task: task,
+                subtasks: subtasks[task.id] ?? const [],
+                members: members,
+                canWrite: canWriteTasks,
+                today: today,
+              ),
+          ],
+        ),
       ],
       if (family != null)
         TodayFamilySection(
@@ -426,80 +439,92 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           healthTiles.isNotEmpty ||
           expiring.isNotEmpty) ...[
         SectionHeader(l.todayNotes),
-        ...healthTiles,
-        for (final meal in meals)
-          TodayHintTile(
-            key: ValueKey('today meal ${meal.id}'),
-            icon: Icons.restaurant_outlined,
-            color: scheme.primary,
-            title: meal.title,
-            detail: mealTodayDetail(l, mealNames, meal),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push('/more/meals'),
-          ),
-        if (expiring.isNotEmpty)
-          TodayHintTile(
-            key: const ValueKey('today pantry'),
-            icon: Icons.kitchen_outlined,
-            color: scheme.tertiary,
-            title: expiring.map((i) => i.name).join(', '),
-            detail: l.pantryExpiresToday,
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push('/more/pantry'),
-          ),
-        if (onWall.expiring.isNotEmpty)
-          TodayHintTile(
-            key: const ValueKey('today pantry'),
-            icon: Icons.kitchen_outlined,
-            color: scheme.tertiary,
-            title: expiringTitle(l, onWall),
-            detail: l.pantryExpiresToday,
-          ),
-        for (final help in onWall.helpers)
-          TodayHintTile(
-            key: const ValueKey('today help'),
-            icon: Icons.cleaning_services_outlined,
-            color: scheme.primary,
-            title: help.name ?? l.housekeepingPresent,
-            detail: help.since == null
-                ? l.housekeepingPresent
-                : l.housekeepingPresentSince(
-                    housekeepingClock(ref, l, help.since!),
-                  ),
-          ),
-        for (final worker in present)
-          TodayHintTile(
-            icon: Icons.cleaning_services_outlined,
-            color: parseHexColor(worker.color ?? '', fallback: scheme.primary),
-            title: worker.name,
-            detail: l.housekeepingPresentSince(
-              housekeepingClock(ref, l, worker.current!.checkIn),
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push('/more/housekeeping'),
-          ),
-        for (final pickup in sheet.pickupsToday)
-          _PickupTile(pickup: pickup, detail: l.todayPickupToday),
-        for (final pickup in sheet.pickupsTomorrow)
-          _PickupTile(pickup: pickup, detail: l.todayPickupTomorrow),
-        for (final shift in sheet.shifts)
-          TodayHintTile(
-            icon: Icons.work_history_outlined,
-            color: parseHexColor(shift.color ?? '', fallback: scheme.primary),
-            title: shift.name,
-            detail: [l.todayShift, ?shiftTimes(l, shift)].join(' · '),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push('/more/schedule'),
-          ),
-        if (sheet.shopping case final open?)
-          TodayHintTile(
-            icon: Icons.shopping_basket_outlined,
-            color: scheme.primary,
-            title: l.todayShoppingOpen(open.items),
-            detail: l.todayShoppingLists(open.lists),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.go('/shopping'),
-          ),
+        RowGroup(
+          margin: pageSides,
+          indent: RowGroup.iconIndent,
+          children: [
+            ...healthTiles,
+            for (final meal in meals)
+              TodayHintTile(
+                key: ValueKey('today meal ${meal.id}'),
+                icon: Icons.restaurant_outlined,
+                color: scheme.primary,
+                title: meal.title,
+                detail: mealTodayDetail(l, mealNames, meal),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/more/meals'),
+              ),
+            if (expiring.isNotEmpty)
+              TodayHintTile(
+                key: const ValueKey('today pantry'),
+                icon: Icons.kitchen_outlined,
+                color: scheme.tertiary,
+                title: expiring.map((i) => i.name).join(', '),
+                detail: l.pantryExpiresToday,
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/more/pantry'),
+              ),
+            if (onWall.expiring.isNotEmpty)
+              TodayHintTile(
+                key: const ValueKey('today pantry'),
+                icon: Icons.kitchen_outlined,
+                color: scheme.tertiary,
+                title: expiringTitle(l, onWall),
+                detail: l.pantryExpiresToday,
+              ),
+            for (final help in onWall.helpers)
+              TodayHintTile(
+                key: const ValueKey('today help'),
+                icon: Icons.cleaning_services_outlined,
+                color: scheme.primary,
+                title: help.name ?? l.housekeepingPresent,
+                detail: help.since == null
+                    ? l.housekeepingPresent
+                    : l.housekeepingPresentSince(
+                        housekeepingClock(ref, l, help.since!),
+                      ),
+              ),
+            for (final worker in present)
+              TodayHintTile(
+                icon: Icons.cleaning_services_outlined,
+                color: parseHexColor(
+                  worker.color ?? '',
+                  fallback: scheme.primary,
+                ),
+                title: worker.name,
+                detail: l.housekeepingPresentSince(
+                  housekeepingClock(ref, l, worker.current!.checkIn),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/more/housekeeping'),
+              ),
+            for (final pickup in sheet.pickupsToday)
+              _PickupTile(pickup: pickup, detail: l.todayPickupToday),
+            for (final pickup in sheet.pickupsTomorrow)
+              _PickupTile(pickup: pickup, detail: l.todayPickupTomorrow),
+            for (final shift in sheet.shifts)
+              TodayHintTile(
+                icon: Icons.work_history_outlined,
+                color: parseHexColor(
+                  shift.color ?? '',
+                  fallback: scheme.primary,
+                ),
+                title: shift.name,
+                detail: [l.todayShift, ?shiftTimes(l, shift)].join(' · '),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/more/schedule'),
+              ),
+            if (sheet.shopping case final open?)
+              TodayHintTile(
+                icon: Icons.shopping_basket_outlined,
+                color: scheme.primary,
+                title: l.todayShoppingOpen(open.items),
+                detail: l.todayShoppingLists(open.lists),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.go('/shopping'),
+              ),
+          ],
+        ),
       ],
     ];
   }
@@ -526,63 +551,96 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     return [
       if (countdowns.isNotEmpty) ...[
         SectionHeader(l.todayCountdowns),
-        for (final entry in countdowns)
-          CountdownTile(
-            countdown: entry.countdown,
-            days: entry.days,
-            onTap: () => openCountdown(
-              context,
-              countdown: entry.countdown,
-              tasks: allTasks,
-              events: placed,
-            ),
-          ),
+        RowGroup(
+          margin: pageSides,
+          indent: RowGroup.iconIndent,
+          children: [
+            for (final entry in countdowns)
+              CountdownTile(
+                countdown: entry.countdown,
+                days: entry.days,
+                onTap: () => openCountdown(
+                  context,
+                  countdown: entry.countdown,
+                  tasks: allTasks,
+                  events: placed,
+                ),
+              ),
+          ],
+        ),
         if (moreCountdowns > 0)
           _More(text: l.todayCountdownMore(moreCountdowns)),
       ],
       if (occasions.isNotEmpty) ...[
         SectionHeader(l.moduleBirthdays),
-        for (final occasion in occasions.take(todayListRows))
-          BirthdayOccasionTile(
-            occasion: occasion,
-            when: occasionWhen(l, occasion, todayDate, formats),
-            today: todayDate,
-          ),
+        RowGroup(
+          margin: pageSides,
+          indent: RowGroup.avatarIndent,
+          children: [
+            for (final occasion in occasions.take(todayListRows))
+              BirthdayOccasionTile(
+                occasion: occasion,
+                when: occasionWhen(l, occasion, todayDate, formats),
+                today: todayDate,
+              ),
+          ],
+        ),
         if (occasions.length > todayListRows)
           _More(text: l.todayCountdownMore(occasions.length - todayListRows)),
       ],
       if (sheet.tomorrowEvents.isNotEmpty) ...[
         SectionHeader(l.tomorrow),
-        for (final event in sheet.tomorrowEvents)
-          EventTile(event: event, day: sheet.tomorrow, now: now),
+        RowGroup(
+          margin: pageSides,
+          indent: eventTileIndent,
+          children: [
+            for (final event in sheet.tomorrowEvents)
+              EventTile(event: event, day: sheet.tomorrow, now: now),
+          ],
+        ),
       ],
       if (ahead.events.isNotEmpty) ...[
         SectionHeader(l.todayAhead),
-        for (final (index, entry) in ahead.events.indexed) ...[
+        for (final day in {for (final entry in ahead.events) entry.day}) ...[
           // The day once, over its appointments.
-          if (index == 0 || ahead.events[index - 1].day != entry.day)
-            _More(text: formatDay(context, entry.day)),
-          EventTile(
-            key: ValueKey(
-              'today ahead ${entry.event.event.eventId} '
-              '${entry.event.event.occurrence} '
-              '${entry.day}',
-            ),
-            event: entry.event,
-            day: entry.day,
-            now: now,
+          _More(text: formatDay(context, day)),
+          RowGroup(
+            margin: pageSides,
+            indent: eventTileIndent,
+            children: [
+              for (final entry in ahead.events)
+                if (entry.day == day)
+                  EventTile(
+                    key: ValueKey(
+                      'today ahead ${entry.event.event.eventId} '
+                      '${entry.event.event.occurrence} '
+                      '${entry.day}',
+                    ),
+                    event: entry.event,
+                    day: entry.day,
+                    now: now,
+                  ),
+            ],
           ),
+          const SizedBox(height: 8),
         ],
       ],
       if (ahead.tasks.isNotEmpty || ahead.undated > 0) ...[
         SectionHeader(l.todayLaterTasks),
-        for (final task in ahead.tasks)
-          TaskTile(
-            task: task,
-            subtasks: subtasks[task.id] ?? const [],
-            members: members,
-            canWrite: canWriteTasks,
-            today: today,
+        if (ahead.tasks.isNotEmpty)
+          RowGroup(
+            margin: pageSides,
+            indent: taskTileIndent,
+            children: [
+              for (final task in ahead.tasks)
+                TaskTile(
+                  task: task,
+                  subtasks: subtasks[task.id] ?? const [],
+                  members: members,
+                  canWrite: canWriteTasks,
+                  today: today,
+                ),
+            ],
           ),
         if (ahead.moreTasks > 0 || ahead.undated > 0)
           _More(
@@ -595,8 +653,14 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       ],
       if (noteList.isNotEmpty) ...[
         SectionHeader(l.moduleNotes),
-        for (final note in noteList.take(todayListRows))
-          TodayNoteTile(note: note),
+        RowGroup(
+          margin: pageSides,
+          indent: RowGroup.iconIndent,
+          children: [
+            for (final note in noteList.take(todayListRows))
+              TodayNoteTile(note: note),
+          ],
+        ),
         if (noteList.length > todayListRows)
           _More(text: l.todayCountdownMore(noteList.length - todayListRows)),
       ],
@@ -614,7 +678,7 @@ class _More extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
       child: Text(
         text,
         style: theme.textTheme.bodySmall?.copyWith(

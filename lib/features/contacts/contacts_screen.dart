@@ -16,6 +16,7 @@ import '../../core/widgets/member_circle.dart';
 import '../../l10n/app_localizations.dart';
 import '../documents/documents_providers.dart';
 import 'contacts_providers.dart';
+import '../../core/widgets/search_field.dart';
 
 /// The name of a category: the household's own, or the app's for the
 /// built-in ones, which the server leaves unnamed.
@@ -312,9 +313,9 @@ class _ContactsListState extends State<ContactsList> {
             controller: _search,
             onChanged: (_) => setState(() {}),
             textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: l.contactsSearch,
-              prefixIcon: const Icon(Icons.search),
+            decoration: searchDecoration(
+              context,
+              hint: l.contactsSearch,
               suffixIcon: _search.text.isEmpty
                   ? null
                   : IconButton(

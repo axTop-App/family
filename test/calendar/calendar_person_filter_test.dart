@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -260,6 +261,36 @@ void main() {
       ])
         if (find.textContaining(title).evaluate().isNotEmpty) title,
     ];
+
+    testWidgets('beside the views the button has room for its label; many '
+        'names end in dots inside it', (tester) async {
+      await pump(tester);
+      // The test font is twice as wide as the app's: a wide phone.
+      tester.view.devicePixelRatio = 2;
+      await tester.pump();
+      final button = find.byKey(const ValueKey('calendar filter'));
+      RenderParagraph label() => tester.renderObject<RenderParagraph>(
+        find.descendant(of: button, matching: find.byType(RichText)).last,
+      );
+      expect(label().text.toPlainText(), 'Alle');
+      expect(label().didExceedMaxLines, isFalse);
+      expect(label().size.width, greaterThan(0));
+
+      await choose(tester, 'calendar filter');
+      await choose(tester, 'calendar person 1');
+      await choose(tester, 'calendar person 2');
+      await choose(tester, 'calendar person 3');
+      await close(tester);
+      expect(label().text.toPlainText(), 'Ada, Ben, Clara');
+      expect(label().didExceedMaxLines, isTrue);
+      expect(
+        tester.getRect(button).right,
+        lessThan(
+          tester.getRect(find.byType(SegmentedButton<CalendarView>)).left,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('one person, then unassigned, then reset', (tester) async {
       await pump(tester);

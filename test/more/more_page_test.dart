@@ -11,7 +11,10 @@ import 'package:yuvomi_mobile/core/areas/area_store.dart';
 import 'package:yuvomi_mobile/core/availability/availability.dart';
 import 'package:yuvomi_mobile/core/auth/session.dart';
 import 'package:yuvomi_mobile/core/db/database.dart';
+import 'package:yuvomi_mobile/core/look/area_look.dart';
 import 'package:yuvomi_mobile/core/providers.dart';
+import 'package:yuvomi_mobile/core/widgets/icon_tile.dart';
+import 'package:yuvomi_mobile/core/widgets/row_group.dart';
 import 'package:yuvomi_mobile/core/widgets/sync_status.dart';
 import 'package:yuvomi_mobile/features/more/more_screen.dart';
 import 'package:yuvomi_mobile/features/today/availability_dialog.dart';
@@ -134,6 +137,66 @@ void main() {
     expect(find.byType(SyncStatusButton), findsOneWidget);
     expect(find.text('Jetzt abgleichen'), findsNothing);
     expect(find.text('Erinnerungen an diesem Gerät'), findsNothing);
+  });
+
+  testWidgets('each area wears the colour of its kind on a tile, what '
+      'belongs to the account a quiet one', (tester) async {
+    await show(tester);
+    IconTile tile(String text) => tester.widget<IconTile>(
+      find.descendant(
+        of: find.ancestor(of: find.text(text), matching: find.byType(ListTile)),
+        matching: find.byType(IconTile),
+      ),
+    );
+
+    expect(tile('Notizen').color, AreaKind.records.light);
+    expect(tile('Schichtplan').color, AreaKind.time.light);
+    expect(tile('Kontakte').color, AreaKind.people.light);
+    expect(tile('Budget').color, AreaKind.money.light);
+    expect(tile('Eigene Einstellungen').color, isNull);
+    expect(tile('Verwaltung').color, isNull);
+  });
+
+  testWidgets('the rows of a group lie on one surface, a line between each '
+      'two', (tester) async {
+    await show(tester);
+    final group = find.ancestor(
+      of: find.text('Notizen'),
+      matching: find.byType(RowGroup),
+    );
+    expect(group, findsOneWidget);
+    expect(
+      find.descendant(of: group, matching: find.text('Schichtplan')),
+      findsOneWidget,
+    );
+    final rows = find.descendant(of: group, matching: find.byType(ListTile));
+    expect(
+      find.descendant(of: group, matching: find.byType(Divider)),
+      findsNWidgets(rows.evaluate().length - 1),
+    );
+    // One row alone has no line.
+    expect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('Budget'),
+          matching: find.byType(RowGroup),
+        ),
+        matching: find.byType(Divider),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('large type on a narrow phone breaks no row', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await show(tester);
+    tester.view.physicalSize = const Size(360, 6000);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Notizen'), findsOneWidget);
+    expect(find.text('Eigene Einstellungen'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('what stands in the bar is not on "More"; the calendar, the '

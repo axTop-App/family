@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart' as system;
 import 'package:drift/drift.dart';
 
 import '../health/cycle.dart' show cycleShownKey;
@@ -213,7 +214,7 @@ class SyncEngine {
     this.documentFiles,
     this.inventoryPhotos,
   }) : lock = lock ?? SyncLock(db),
-       clock = clock ?? DateTime.now;
+       clock = clock ?? (() => system.clock.now());
 
   final AppDatabase db;
 

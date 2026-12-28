@@ -13,6 +13,7 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/member_circle.dart';
 import 'birthdays_providers.dart';
 import '../../l10n/app_localizations.dart';
+import '../../core/widgets/search_field.dart';
 
 /// "Today", "tomorrow" or "in N days".
 String birthdayWhen(AppLocalizations l, int days) =>
@@ -141,9 +142,9 @@ class _BirthdaysListState extends State<BirthdaysList> {
             controller: _search,
             onChanged: (_) => setState(() {}),
             textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: l.birthdaysSearch,
-              prefixIcon: const Icon(Icons.search),
+            decoration: searchDecoration(
+              context,
+              hint: l.birthdaysSearch,
               suffixIcon: _search.text.isEmpty
                   ? null
                   : IconButton(

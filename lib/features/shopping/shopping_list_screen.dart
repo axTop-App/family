@@ -18,6 +18,7 @@ import '../../core/shopping/shopping_prices.dart';
 import '../../core/shopping/shopping_store_admin.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/row_group.dart';
 import '../../core/widgets/sync_status.dart';
 import '../../l10n/app_localizations.dart';
 import '../pantry/pantry_import_screen.dart';
@@ -56,6 +57,9 @@ class ShoppingListScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<ShoppingListScreen> createState() => _ShoppingListScreenState();
 }
+
+/// Where the name of an item begins: behind its box.
+const _itemIndent = 72.0;
 
 class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
   final _input = TextEditingController();
@@ -285,7 +289,9 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                 )
               : null,
         ),
-        for (final item in byCategory[name]!) _tile(item, canWrite),
+        ...rowGroupSlices([
+          for (final item in byCategory[name]!) _tile(item, canWrite),
+        ], indent: _itemIndent),
       ],
     ];
   }
@@ -328,7 +334,9 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
           ),
         ),
       if (_showChecked)
-        for (final item in checked) _tile(item, canWrite),
+        ...rowGroupSlices([
+          for (final item in checked) _tile(item, canWrite),
+        ], indent: _itemIndent),
     ];
   }
 

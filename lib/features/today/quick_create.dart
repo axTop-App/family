@@ -2,9 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/account/area_order.dart';
 import '../../core/auth/session.dart';
 import '../../core/calendar/event_scope.dart' show newEventRoute;
+import '../../core/look/area_look.dart';
+import '../../core/reminders/reminder_origins.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/icon_tile.dart';
 import '../calendar/new_event_button.dart';
 import '../shopping/shopping_lists_screen.dart' show shoppingListsProvider;
 
@@ -85,11 +89,11 @@ Widget? quickCreateButton(
               for (final choice in choices)
                 ListTile(
                   key: ValueKey('quick ${choice.name}'),
-                  leading: Icon(switch (choice) {
-                    QuickCreate.task => Icons.task_alt_outlined,
-                    QuickCreate.event => Icons.calendar_month_outlined,
-                    QuickCreate.shopping => Icons.shopping_basket_outlined,
-                    QuickCreate.note => Icons.sticky_note_2_outlined,
+                  leading: _tile(context, switch (choice) {
+                    QuickCreate.task => WebArea.tasks,
+                    QuickCreate.event => WebArea.calendar,
+                    QuickCreate.shopping => WebArea.shopping,
+                    QuickCreate.note => WebArea.notes,
                   }),
                   title: Text(switch (choice) {
                     QuickCreate.task => l.quickCreateTask,
@@ -107,3 +111,7 @@ Widget? quickCreateButton(
     },
   );
 }
+
+/// The icon of [area] in its colour, as "More" shows it.
+Widget _tile(BuildContext context, WebArea area) =>
+    IconTile(areaIcon(area), color: areaColor(context, areaName(area)));

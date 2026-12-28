@@ -20,6 +20,7 @@ import 'document_form_screen.dart';
 import 'document_selection.dart';
 import 'documents_providers.dart';
 import 'paperless_folders_screen.dart';
+import '../../core/widgets/search_field.dart';
 
 /// Where new documents come from.
 enum DocumentSourceKind { file, photo, folder }
@@ -565,9 +566,9 @@ class _DocumentsListState extends State<DocumentsList> {
           controller: _search,
           onChanged: (_) => setState(() {}),
           textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: l.documentsSearch,
-            prefixIcon: const Icon(Icons.search),
+          decoration: searchDecoration(
+            context,
+            hint: l.documentsSearch,
             suffixIcon: _search.text.isEmpty
                 ? null
                 : IconButton(

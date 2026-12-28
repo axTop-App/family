@@ -33,6 +33,11 @@ ThemeData appTheme(Brightness brightness) {
         error: dark ? const Color(0xFFFF6B6B) : const Color(0xFFD70015),
       );
 
+  // Fine lines inside a group of rows are lighter than the edge of a field.
+  final hairline = dark ? const Color(0xFF3E3933) : const Color(0xFFEDEAE3);
+
+  final text = ThemeData(colorScheme: scheme).textTheme;
+
   return ThemeData(
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,
@@ -40,21 +45,40 @@ ThemeData appTheme(Brightness brightness) {
       backgroundColor: scheme.surface,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
+      // At the left on every page: an iPhone would centre the title where
+      // fewer than two buttons stand beside it, and leave it left elsewhere.
+      centerTitle: false,
+      titleTextStyle: text.titleLarge?.copyWith(
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.2,
+      ),
     ),
+    // A group of rows is one quiet surface without an edge: its tone alone
+    // sets it apart from the page.
     cardTheme: CardThemeData(
       color: scheme.surfaceContainerLow,
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
       margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: scheme.outlineVariant),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: scheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
     ),
-    dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1),
+    // The one thing a page is for stands out: in the accent, as a pill.
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
+      shape: const StadiumBorder(),
+      extendedTextStyle: text.labelLarge?.copyWith(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    chipTheme: const ChipThemeData(shape: StadiumBorder()),
+    dividerTheme: DividerThemeData(color: hairline, space: 1),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );
 }

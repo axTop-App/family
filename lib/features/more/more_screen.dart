@@ -14,12 +14,16 @@ import '../../core/availability/availability_providers.dart';
 import '../../core/birthdays/birthdays.dart';
 import '../../core/recipes/recipes.dart';
 import '../../core/lock/app_lock.dart';
+import '../../core/look/area_look.dart';
 import '../../core/providers.dart';
 import '../../core/reminders/reminder_origins.dart';
 import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/icon_tile.dart';
 import '../../core/widgets/member_circle.dart';
 import '../../core/widgets/privacy_policy.dart';
+import '../../core/widgets/row_group.dart';
+import '../../core/widgets/search_field.dart';
 import '../../core/widgets/sync_status.dart';
 import '../housekeeping/housekeeping_screen.dart';
 import '../kitchen/kitchen_parts.dart' show kitchenPartLabel, kitchenPath;
@@ -33,29 +37,6 @@ import '../waste/waste_screen.dart';
 import 'app_lock_gate.dart';
 import 'nav_counts.dart';
 import 'own_settings_screen.dart' show areaSectionLabel;
-
-/// The icon of [area] in "More" and in the search.
-IconData areaIcon(WebArea area) => switch (area) {
-  WebArea.dashboard => Icons.dashboard_outlined,
-  WebArea.tasks => Icons.task_alt_outlined,
-  WebArea.shopping => Icons.shopping_basket_outlined,
-  WebArea.calendar => Icons.calendar_month_outlined,
-  WebArea.meals => Icons.restaurant_outlined,
-  WebArea.recipes => Icons.menu_book_outlined,
-  WebArea.pantry => Icons.kitchen_outlined,
-  WebArea.notes => Icons.sticky_note_2_outlined,
-  WebArea.documents => Icons.folder_outlined,
-  WebArea.inventory => Icons.inventory_2_outlined,
-  WebArea.budget => Icons.account_balance_wallet_outlined,
-  WebArea.contacts => Icons.contacts_outlined,
-  WebArea.birthdays => Icons.cake_outlined,
-  WebArea.housekeeping => Icons.cleaning_services_outlined,
-  WebArea.waste => Icons.delete_outline,
-  WebArea.rewards => Icons.emoji_events_outlined,
-  WebArea.health => Icons.favorite_border,
-  WebArea.schedule => Icons.work_history_outlined,
-  WebArea.settings => Icons.settings_outlined,
-};
 
 /// Whether "More" offers the area of the app named [area]: the account
 /// may see it, and the person has not taken it out of the navigation.
@@ -120,15 +101,7 @@ class MoreScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          if (!display)
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
-                leading: const Icon(Icons.search),
-                title: Text(l.searchOpen),
-                onTap: () => context.push('/search'),
-              ),
-            ),
+          if (!display) _SearchField(onTap: () => context.push('/search')),
           ..._issueSection(issues: issues, ref: ref, context: context),
           for (final MapEntry(key: section, value: entries)
               in sections.entries) ...[
@@ -136,10 +109,7 @@ class MoreScreen extends ConsumerWidget {
               SectionHeader(areaSectionLabel(l, section))
             else
               const SizedBox(height: 16),
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(children: entries),
-            ),
+            RowGroup.tiles(children: entries),
           ],
           const SizedBox(height: 16),
           ..._ownSection(
@@ -151,33 +121,31 @@ class MoreScreen extends ConsumerWidget {
             areas: areas,
           ),
           SectionHeader(l.aboutTitle),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.info_outline),
-                  title: Text('${l.appTitle} $appVersion'),
-                  subtitle: Text(l.aboutUnofficial),
+          RowGroup.tiles(
+            children: [
+              ListTile(
+                leading: const IconTile(Icons.info_outline),
+                title: Text('${l.appTitle} $appVersion'),
+                subtitle: Text(l.aboutUnofficial),
+              ),
+              ListTile(
+                key: const ValueKey('privacy'),
+                leading: const IconTile(Icons.privacy_tip_outlined),
+                title: Text(l.privacyTitle),
+                trailing: const Icon(Icons.open_in_new, size: 18),
+                onTap: () => openPrivacyPolicy(context, ref),
+              ),
+              ListTile(
+                leading: const IconTile(Icons.article_outlined),
+                title: Text(l.licenses),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: l.appTitle,
+                  applicationVersion: appVersion,
                 ),
-                ListTile(
-                  key: const ValueKey('privacy'),
-                  leading: const Icon(Icons.privacy_tip_outlined),
-                  title: Text(l.privacyTitle),
-                  trailing: const Icon(Icons.open_in_new, size: 18),
-                  onTap: () => openPrivacyPolicy(context, ref),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.article_outlined),
-                  title: Text(l.licenses),
-                  onTap: () => showLicensePage(
-                    context: context,
-                    applicationName: l.appTitle,
-                    applicationVersion: appVersion,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
@@ -261,104 +229,99 @@ class MoreScreen extends ConsumerWidget {
           ),
         )
       else ...[
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              ListTile(
-                leading: MemberCircle(
-                  id: user.id,
-                  color: parseHexColor(user.avatarColor),
-                  child: Text(
-                    user.displayName.isEmpty
-                        ? '?'
-                        : user.displayName.characters.first.toUpperCase(),
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                ),
-                title: Text(user.displayName),
-                subtitle: Text(session.server.host),
-                trailing: TextButton(
-                  onPressed: () => _signOut(context, ref),
-                  child: Text(l.signOut),
+        RowGroup.tiles(
+          children: [
+            ListTile(
+              leading: MemberCircle(
+                id: user.id,
+                color: parseHexColor(user.avatarColor),
+                child: Text(
+                  user.displayName.isEmpty
+                      ? '?'
+                      : user.displayName.characters.first.toUpperCase(),
+                  style: const TextStyle(color: Colors.white),
                 ),
               ),
-              // Only at a server that keeps statuses (since v2.98.0).
-              if (ref.watch(canSetAvailabilityProvider))
-                ListTile(
-                  key: const ValueKey('more availability'),
-                  leading: const Icon(Icons.circle_notifications_outlined),
-                  title: Text(l.availabilityTitle),
-                  subtitle: Text(switch (ref.watch(
-                    activeAvailabilityProvider,
-                  )[user.id]) {
-                    final status? =>
-                      '${availabilityText(l, status)} · '
-                          '${availabilityUntil(l, status, ref.watch(clockProvider))}',
-                    null => l.availabilityNone,
-                  }),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => showAvailabilityDialog(context),
-                ),
-              ListTile(
-                leading: const Icon(Icons.devices_outlined),
-                title: Text(l.devicesTitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push('/more/devices'),
+              title: Text(user.displayName),
+              subtitle: Text(session.server.host),
+              trailing: TextButton(
+                onPressed: () => _signOut(context, ref),
+                child: Text(l.signOut),
               ),
+            ),
+            // Only at a server that keeps statuses (since v2.98.0).
+            if (ref.watch(canSetAvailabilityProvider))
               ListTile(
-                leading: const Icon(Icons.tune),
-                title: Text(l.ownSettingsTitle),
+                key: const ValueKey('more availability'),
+                leading: const IconTile(Icons.circle_notifications_outlined),
+                title: Text(l.availabilityTitle),
+                subtitle: Text(switch (ref.watch(
+                  activeAvailabilityProvider,
+                )[user.id]) {
+                  final status? =>
+                    '${availabilityText(l, status)} · '
+                        '${availabilityUntil(l, status, ref.watch(clockProvider))}',
+                  null => l.availabilityNone,
+                }),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push('/more/settings'),
+                onTap: () => showAvailabilityDialog(context),
               ),
-              ListTile(
-                leading: const Icon(Icons.explore_outlined),
-                title: Text(l.quickLinksTitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push('/more/quick-links'),
+            ListTile(
+              leading: const IconTile(Icons.devices_outlined),
+              title: Text(l.devicesTitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/more/devices'),
+            ),
+            ListTile(
+              leading: const IconTile(Icons.tune),
+              title: Text(l.ownSettingsTitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/more/settings'),
+            ),
+            ListTile(
+              leading: const IconTile(Icons.explore_outlined),
+              title: Text(l.quickLinksTitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/more/quick-links'),
+            ),
+            ListTile(
+              leading: const IconTile(Icons.lock_outline),
+              title: Text(l.appLockTitle),
+              subtitle: Text(
+                appLockSummary(l, ref.watch(appLockProvider).minutes),
               ),
-              ListTile(
-                leading: const Icon(Icons.lock_outline),
-                title: Text(l.appLockTitle),
-                subtitle: Text(
-                  appLockSummary(l, ref.watch(appLockProvider).minutes),
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push('/more/lock'),
-              ),
-            ],
-          ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/more/lock'),
+            ),
+          ],
         ),
+        const SizedBox(height: 16),
         const Card(clipBehavior: Clip.antiAlias, child: AdminTile()),
         SectionHeader(l.openInBrowserTitle),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    l.openInBrowserHint,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+        RowGroup.tiles(
+          children: [
+            for (final area in areas)
+              ListTile(
+                leading: IconTile(
+                  areaIcon(area),
+                  color: areaColor(context, areaName(area)),
+                ),
+                title: Text(webAreaLabel(l, area)),
+                trailing: const Icon(Icons.open_in_new, size: 18),
+                onTap: () => launchUrl(
+                  Uri.parse('${session.server}${area.path}'),
+                  mode: LaunchMode.externalApplication,
                 ),
               ),
-              for (final area in areas)
-                ListTile(
-                  leading: Icon(areaIcon(area)),
-                  title: Text(webAreaLabel(l, area)),
-                  trailing: const Icon(Icons.open_in_new, size: 18),
-                  onTap: () => launchUrl(
-                    Uri.parse('${session.server}${area.path}'),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                ),
-            ],
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          child: Text(
+            l.openInBrowserHint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       ],
@@ -413,7 +376,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.waste,
           _AreaTile(
-            icon: Icons.delete_outline,
+            area: WebArea.waste,
             title: l.moduleWaste,
             detail: nextPickup == null
                 ? null
@@ -428,7 +391,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.schedule,
           _AreaTile(
-            icon: Icons.work_history_outlined,
+            area: WebArea.schedule,
             title: l.moduleSchedule,
             detail: nextShift == null
                 ? null
@@ -443,7 +406,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.notes,
           _AreaTile(
-            icon: Icons.sticky_note_2_outlined,
+            area: WebArea.notes,
             title: l.moduleNotes,
             onTap: () => context.push('/more/notes'),
           ),
@@ -452,7 +415,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.contacts,
           _AreaTile(
-            icon: Icons.contacts_outlined,
+            area: WebArea.contacts,
             title: l.moduleContacts,
             onTap: () => context.push('/more/contacts'),
           ),
@@ -461,7 +424,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.birthdays,
           _AreaTile(
-            icon: Icons.cake_outlined,
+            area: WebArea.birthdays,
             title: l.moduleBirthdays,
             badge: counted(
               ref.watch(birthdaysSoonProvider),
@@ -474,7 +437,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.calendar,
           _AreaTile(
-            icon: Icons.calendar_month_outlined,
+            area: WebArea.calendar,
             title: l.moduleCalendar,
             onTap: () => _openTab(context, 'calendar', '/calendar'),
           ),
@@ -483,7 +446,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.tasks,
           _AreaTile(
-            icon: Icons.task_alt_outlined,
+            area: WebArea.tasks,
             title: l.navTasks,
             badge: counted(ref.watch(overdueTasksProvider), l.navTasksOverdue),
             onTap: () => _openTab(context, 'tasks', '/tasks'),
@@ -493,7 +456,8 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.meals,
           _AreaTile(
-            icon: Icons.soup_kitchen_outlined,
+            area: WebArea.meals,
+            icon: kitchenIcon,
             title: l.areaOrderKitchen,
             detail: [for (final part in parts) kitchenPartLabel(l, part)]
                 .join(', '),
@@ -515,7 +479,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.documents,
           _AreaTile(
-            icon: Icons.folder_open_outlined,
+            area: WebArea.documents,
             title: l.moduleDocuments,
             onTap: () => context.push('/more/documents'),
           ),
@@ -524,7 +488,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.inventory,
           _AreaTile(
-            icon: Icons.inventory_2_outlined,
+            area: WebArea.inventory,
             title: l.moduleInventory,
             badge: counted(ref.watch(inventoryDueProvider), l.navInventoryDue),
             onTap: () => context.push('/more/inventory'),
@@ -534,7 +498,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.health,
           _AreaTile(
-            icon: Icons.favorite_border,
+            area: WebArea.health,
             title: l.moduleHealth,
             onTap: () => context.push('/more/health'),
           ),
@@ -543,7 +507,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.budget,
           _AreaTile(
-            icon: Icons.account_balance_wallet_outlined,
+            area: WebArea.budget,
             title: l.moduleBudget,
             onTap: () => context.push('/more/budget'),
           ),
@@ -552,7 +516,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.housekeeping,
           _AreaTile(
-            icon: Icons.cleaning_services_outlined,
+            area: WebArea.housekeeping,
             title: l.moduleHousekeeping,
             detail: present.isEmpty
                 ? null
@@ -566,7 +530,7 @@ class MoreScreen extends ConsumerWidget {
         (
           WebArea.rewards,
           _AreaTile(
-            icon: Icons.emoji_events_outlined,
+            area: WebArea.rewards,
             title: l.moduleRewards,
             // Only who takes part has points to show.
             trailing: ownPoints == null ? null : pointsText(l, ownPoints),
@@ -624,15 +588,21 @@ void _openTab(BuildContext context, String name, String path) {
 
 class _AreaTile extends StatelessWidget {
   const _AreaTile({
-    required this.icon,
+    required this.area,
     required this.title,
     required this.onTap,
+    this.icon,
     this.detail,
     this.trailing,
     this.badge,
   });
 
-  final IconData icon;
+  /// The area the row opens: its icon and its colour.
+  final WebArea area;
+
+  /// Another icon than the area's own: the kitchen's, which stands for
+  /// its four areas.
+  final IconData? icon;
   final String title;
   final String? detail;
   final String? trailing;
@@ -648,7 +618,10 @@ class _AreaTile extends StatelessWidget {
     final detail = this.detail;
     final trailing = this.trailing;
     return ListTile(
-      leading: Icon(icon),
+      leading: IconTile(
+        icon ?? areaIcon(area),
+        color: areaColor(context, areaName(area)),
+      ),
       title: Text(title),
       subtitle: detail == null ? null : Text(detail),
       trailing: Row(
@@ -680,6 +653,25 @@ class _AreaTile extends StatelessWidget {
         ],
       ),
       onTap: onTap,
+    );
+  }
+}
+
+/// The way into the search, in the shape of the fields that search a list:
+/// a tap opens the page, nothing is typed here.
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      readOnly: true,
+      canRequestFocus: false,
+      enableInteractiveSelection: false,
+      onTap: onTap,
+      decoration: searchDecoration(context, hint: context.l10n.searchOpen),
     );
   }
 }

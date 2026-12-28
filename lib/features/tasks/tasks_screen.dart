@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart' as system;
 import 'package:collection/collection.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,7 @@ import '../../core/tasks/recent_filters.dart';
 import '../../core/tasks/task_tags.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/row_group.dart';
 import '../../core/widgets/member_circle.dart';
 import '../../core/widgets/sync_status.dart';
 import '../../core/widgets/no_access.dart';
@@ -28,6 +30,7 @@ import 'task_order_sheet.dart';
 import 'task_reminder.dart';
 import 'tasks_repository.dart';
 import '../../core/look/clock.dart';
+import '../../core/widgets/search_field.dart';
 
 final allTasksProvider = StreamProvider<List<TaskRow>>(
   (ref) => ref.watch(tasksRepositoryProvider).watchAll(),
@@ -594,11 +597,9 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                           controller: _search,
                           autofocus: true,
                           textInputAction: TextInputAction.search,
-                          decoration: InputDecoration(
-                            hintText: l.taskSearchHint,
-                            prefixIcon: const Icon(Icons.search),
-                            border: const OutlineInputBorder(),
-                            isDense: true,
+                          decoration: searchDecoration(
+                            context,
+                            hint: l.taskSearchHint,
                             suffixIcon: IconButton(
                               tooltip: l.taskSearchClear,
                               icon: const Icon(Icons.close),
@@ -772,7 +773,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       all.where((t) => t.parentId != null),
       (TaskRow t) => t.parentId!,
     );
-    final today = dayKey(DateTime.now());
+    final today = dayKey(system.clock.now());
     // A task that only starts later is no task of the list yet, as the
     // server leaves it out there; "Geplante anzeigen" brings it back.
     final top = all.where((t) => t.parentId == null).where((t) {
@@ -834,7 +835,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       );
     }
 
-    final soon = dayKey(DateTime.now().add(const Duration(days: 7)));
+    final soon = dayKey(system.clock.now().add(const Duration(days: 7)));
     final sections = <String, List<TaskRow>>{
       'overdue': [],
       'today': [],
@@ -901,7 +902,10 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
         for (final entry in sections.entries)
           if (entry.value.isNotEmpty) ...[
             SectionHeader(titles[entry.key]!.$1, color: titles[entry.key]!.$2),
-            ...entry.value.map(tile),
+            ...rowGroupSlices(
+              entry.value.map(tile).toList(),
+              indent: taskTileIndent,
+            ),
           ],
         if (done.isNotEmpty) ...[
           SectionHeader(
@@ -920,7 +924,11 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
               }),
             ),
           ),
-          if (_doneOpen) ...done.take(50).map(tile),
+          if (_doneOpen)
+            ...rowGroupSlices(
+              done.take(50).map(tile).toList(),
+              indent: taskTileIndent,
+            ),
         ],
       ],
     );
@@ -1062,7 +1070,10 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       children: [
         for (final key in keys) ...[
           SectionHeader(label(key), trailing: reorder(key, groups[key]!)),
-          ...groups[key]!.map(tile),
+          ...rowGroupSlices(
+            groups[key]!.map(tile).toList(),
+            indent: taskTileIndent,
+          ),
         ],
         if (done.isNotEmpty) ...[
           SectionHeader(
@@ -1081,7 +1092,11 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
               }),
             ),
           ),
-          if (_doneOpen) ...done.take(50).map(tile),
+          if (_doneOpen)
+            ...rowGroupSlices(
+              done.take(50).map(tile).toList(),
+              indent: taskTileIndent,
+            ),
         ],
       ],
     );
@@ -1401,6 +1416,9 @@ const _showPlannedKey = 'tasks_show_planned';
 const _byDue = 'due';
 const _byCategory = 'category';
 const _kanban = 'kanban';
+
+/// Where the title of a [TaskTile] begins: behind its circle.
+const taskTileIndent = 68.0;
 
 /// One task in a list: ticked off with a tap on its circle, opened with a
 /// tap on its line. The task list and "Today" show the same line.

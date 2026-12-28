@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart' as system;
 import 'package:timezone/data/latest_all.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -145,4 +146,4 @@ List<int>? wholeNumbers(String? text, String separator, int atLeast) {
 
 /// "Today" as the household's calendar shows it.
 DateTime householdToday(String? zone, [DateTime? now]) =>
-    wallClockAt(now ?? DateTime.now(), zone: zone);
+    wallClockAt(now ?? system.clock.now(), zone: zone);

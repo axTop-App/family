@@ -11,6 +11,7 @@ import '../../core/widgets/area_scaffold.dart';
 import '../../core/widgets/common.dart';
 import 'inventory_form_screen.dart';
 import 'inventory_providers.dart';
+import '../../core/widgets/search_field.dart';
 
 /// The things of the household.
 class InventoryScreen extends ConsumerWidget {
@@ -169,9 +170,9 @@ class _InventoryListState extends State<InventoryList> {
             controller: _search,
             onChanged: (_) => setState(() {}),
             textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: l.inventorySearch,
-              prefixIcon: const Icon(Icons.search),
+            decoration: searchDecoration(
+              context,
+              hint: l.inventorySearch,
               suffixIcon: _search.text.isEmpty
                   ? null
                   : IconButton(

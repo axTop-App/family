@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yuvomi_mobile/core/api/auth_api.dart';
 import 'package:yuvomi_mobile/core/auth/session.dart';
+import 'package:yuvomi_mobile/core/reminders/reminder_origins.dart';
 import 'package:yuvomi_mobile/core/search/places.dart';
 import 'package:yuvomi_mobile/features/search/search_places.dart';
 import 'package:yuvomi_mobile/l10n/app_localizations_de.dart';
@@ -66,6 +67,14 @@ void main() {
     expect(members.single.path, '/more/admin');
     expect(members.single.group, PlaceGroup.setting);
     expect(findPlaces('heute', places).single.tab, isTrue);
+    // A place of an area carries it, for its colour; a setting has none.
+    expect(
+      [for (final place in findPlaces('aufgabe', places)) place.area],
+      [WebArea.tasks, WebArea.tasks],
+    );
+    expect(findPlaces('darlehen', places).single.area, WebArea.budget);
+    expect(members.single.area, isNull);
+    expect(findPlaces('heute', places).single.area, isNull);
   });
 
   test('no more than six, the best fit first', () {

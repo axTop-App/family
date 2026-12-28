@@ -1,6 +1,6 @@
 # axTop Family starten, prüfen und bauen. Aufruf in diesem Ordner.
 
-.PHONY: hilfe start emulator emulator-aus iphone iphone-start get gen format analyze test check apk ios
+.PHONY: hilfe start emulator emulator-aus iphone iphone-start get gen format analyze test check bilder apk ios
 
 SDK ?= $(HOME)/Library/Android/sdk
 
@@ -10,6 +10,9 @@ AVD ?= yuvomi-dev
 PORT ?= 5560
 # etwa  make emulator EMULATOR_OPTIONEN=-no-window
 EMULATOR_OPTIONEN ?=
+
+# Wohin `bilder` schreibt, etwa  make bilder BILDER=/tmp/vorher
+BILDER ?= $(CURDIR)/build/bilder
 
 # Gerät für `start`, etwa  make start GERAET=192.168.1.55:5555
 # Die Namen zeigt  flutter devices
@@ -22,6 +25,7 @@ hilfe::
 	@echo "make iphone        iPhone-Simulator starten (IPHONE=…)"
 	@echo "make iphone-start  App im iPhone-Simulator starten"
 	@echo "make check         Format, Analyse und alle Tests"
+	@echo "make bilder        Die wichtigsten Seiten als Bilder (BILDER=…, Vorgabe $(BILDER))"
 	@echo "make apk           APK zum Installieren ohne Play Store"
 	@echo "make ios           App für iPhone und iPad ohne Signatur bauen"
 
@@ -74,6 +78,12 @@ test:
 	flutter test
 
 check: analyze test
+
+# Die wichtigsten Seiten mit einer Beispielfamilie als Bilder, hell und
+# dunkel, ohne Emulator: um ein Aussehen vorher und nachher zu vergleichen.
+bilder:
+	FAMILY_SHOTS="$(BILDER)" flutter test test/screenshots_test.dart
+	FAMILY_SHOTS="$(BILDER)" FAMILY_SHOTS_DARK=1 flutter test test/screenshots_test.dart
 
 apk:
 	flutter build apk --release

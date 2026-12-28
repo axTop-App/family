@@ -12,6 +12,7 @@ import '../../l10n/app_localizations.dart';
 import '../tasks/tasks_screen.dart' show MemberAvatar;
 import 'availability_dialog.dart';
 import 'family_day.dart';
+import '../../core/widgets/row_group.dart';
 
 /// "Ada", "Ada und Ben", "Ada, Ben und Clara".
 String familyNames(AppLocalizations l, List<String> names) => names.length < 2
@@ -109,48 +110,53 @@ class TodayFamilySection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(l.todayFamily),
-        if (family.shared case final shared?)
-          ListTile(
-            key: const ValueKey('today family shared'),
-            leading: CircleAvatar(
-              radius: 18,
-              backgroundColor: theme.colorScheme.secondaryContainer,
-              child: Icon(
-                Icons.group_outlined,
-                size: 20,
-                color: theme.colorScheme.onSecondaryContainer,
+        RowGroup.tiles(
+          margin: pageSides,
+          children: [
+            if (family.shared case final shared?)
+              ListTile(
+                key: const ValueKey('today family shared'),
+                leading: CircleAvatar(
+                  radius: 18,
+                  backgroundColor: theme.colorScheme.secondaryContainer,
+                  child: Icon(
+                    Icons.group_outlined,
+                    size: 20,
+                    color: theme.colorScheme.onSecondaryContainer,
+                  ),
+                ),
+                title: Text(
+                  shared.people.length == everyone
+                      ? l.todayFamilyEveryone
+                      : familyNames(l, [
+                          for (final row in family.rows)
+                            if (shared.people.contains(row.member.id))
+                              row.member.displayName,
+                        ]),
+                ),
+                subtitle: Text(familyEventText(l, shared, today)),
               ),
-            ),
-            title: Text(
-              shared.people.length == everyone
-                  ? l.todayFamilyEveryone
-                  : familyNames(l, [
-                      for (final row in family.rows)
-                        if (shared.people.contains(row.member.id))
-                          row.member.displayName,
-                    ]),
-            ),
-            subtitle: Text(familyEventText(l, shared, today)),
-          ),
-        for (final row in family.rows)
-          ListTile(
-            key: ValueKey('today family ${row.member.id}'),
-            leading: _Face(row: row),
-            title: Text(row.member.displayName),
-            subtitle: Text(familyStatus(l, row, today)),
-            trailing: row.member.id == me && onSetAvailability != null
-                ? Icon(
-                    Icons.edit_outlined,
-                    size: 18,
-                    color: quiet,
-                    semanticLabel: l.availabilityTitle,
-                  )
-                : null,
-            onTap: row.member.id == me ? onSetAvailability : null,
-          ),
+            for (final row in family.rows)
+              ListTile(
+                key: ValueKey('today family ${row.member.id}'),
+                leading: _Face(row: row),
+                title: Text(row.member.displayName),
+                subtitle: Text(familyStatus(l, row, today)),
+                trailing: row.member.id == me && onSetAvailability != null
+                    ? Icon(
+                        Icons.edit_outlined,
+                        size: 18,
+                        color: quiet,
+                        semanticLabel: l.availabilityTitle,
+                      )
+                    : null,
+                onTap: row.member.id == me ? onSetAvailability : null,
+              ),
+          ],
+        ),
         if (family.more > 0)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 4),
             child: Text(
               l.todayCountdownMore(family.more),
               style: theme.textTheme.bodySmall?.copyWith(color: quiet),
@@ -160,7 +166,7 @@ class TodayFamilySection extends StatelessWidget {
         Semantics(
           container: true,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
             child: Text(
               tally,
               key: const ValueKey('today family tally'),

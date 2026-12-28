@@ -9,15 +9,17 @@ import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/areas/day_keys.dart' show parseDayKey;
 import '../../core/calendar/event_time.dart';
+import '../../core/account/area_order.dart';
+import '../../core/look/area_look.dart';
 import '../../core/look/clock.dart';
 import '../../core/providers.dart';
 import '../../core/reminders/reminder_origins.dart';
 import '../../core/search/search.dart';
 import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/icon_tile.dart';
 import '../../l10n/app_localizations.dart';
 import '../calendar/calendar_providers.dart';
-import '../more/more_screen.dart';
 import 'search_places.dart';
 
 /// The magnifier in the head of "Today" and "More" that opens the search.
@@ -292,7 +294,10 @@ class _Hits extends ConsumerWidget {
           SectionHeader(searchHeading(l, kind)),
           for (final hit in hits)
             ListTile(
-              leading: Icon(areaIcon(searchArea(kind))),
+              leading: IconTile(
+                areaIcon(searchArea(kind)),
+                color: areaColor(context, areaName(searchArea(kind))),
+              ),
               title: Text(searchTitle(l, hit)),
               subtitle: switch (searchLine(l, hit, now, formats)) {
                 '' => null,
@@ -418,7 +423,13 @@ class _Places extends StatelessWidget {
               if (place.group == group)
                 ListTile(
                   key: ValueKey('search place ${place.path} ${place.label}'),
-                  leading: Icon(place.icon),
+                  leading: IconTile(
+                    place.icon,
+                    color: switch (place.area) {
+                      final area? => areaColor(context, areaName(area)),
+                      null => null,
+                    },
+                  ),
                   title: Text(place.label),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {

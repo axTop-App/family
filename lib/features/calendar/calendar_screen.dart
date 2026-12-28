@@ -18,6 +18,7 @@ import '../../core/providers.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/row_group.dart';
 import '../../core/widgets/holiday_marks.dart';
 import '../../core/widgets/sync_status.dart';
 import '../../core/widgets/no_access.dart';
@@ -455,22 +456,26 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                   child: Row(
                     children: [
-                      Flexible(
-                        child: Tooltip(
-                          message: l.calendarFilters,
-                          child: _FilterButton(
-                            active: _filter.active + hidden > 0,
-                            label: _filterLabel(
-                              l,
-                              ref.watch(membersProvider).value ?? const [],
-                              offered,
+                      // All the room beside the views is the button's:
+                      // shared with a gap, its label had none left.
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Tooltip(
+                            message: l.calendarFilters,
+                            child: _FilterButton(
+                              active: _filter.active + hidden > 0,
+                              label: _filterLabel(
+                                l,
+                                ref.watch(membersProvider).value ?? const [],
+                                offered,
+                              ),
+                              onPressed: () => _openFilter(me, offered),
                             ),
-                            onPressed: () => _openFilter(me, offered),
                           ),
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Spacer(),
                       SegmentedButton<CalendarView>(
                         showSelectedIcon: false,
                         segments: [
@@ -711,16 +716,23 @@ class _MonthView extends ConsumerWidget {
         onPressed: () => onTitles(!titles),
       ),
     );
+    // What the day holds, on one surface: collections, shifts and tasks
+    // first, then its appointments.
+    final rows = [
+      if (layerDay != null) ...layerTiles(context, selected, layerDay),
+      if (!source.isLoading)
+        for (final event in onDay)
+          EventTile(event: event, day: selected, now: now),
+    ];
     final dayLines = [
       if (holidays.isNotEmpty)
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
           child: HolidayMarks(holidays),
         ),
-      if (layerDay != null) ...layerTiles(context, selected, layerDay),
-      if (source.isLoading)
-        const SizedBox.shrink()
-      else if (onDay.isEmpty && (layerDay == null || layerDay.isEmpty))
+      if (!source.isLoading &&
+          onDay.isEmpty &&
+          (layerDay == null || layerDay.isEmpty))
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
           child: Text(
@@ -729,10 +741,8 @@ class _MonthView extends ConsumerWidget {
               color: scheme.onSurfaceVariant,
             ),
           ),
-        )
-      else
-        for (final event in onDay)
-          EventTile(event: event, day: selected, now: now),
+        ),
+      if (rows.isNotEmpty) RowGroup(margin: pageSides, children: rows),
     ];
 
     // With titles the fields take most of a phone: the month and the day
@@ -1334,15 +1344,17 @@ class _ListView extends ConsumerWidget {
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                       child: HolidayMarks(day.holidays),
                     ),
-                  if (layerDays[day.day] case final layer?)
-                    ...layerTiles(context, day.day, layer),
-                  for (final event in day.events)
-                    EventTile(
-                      event: event,
-                      day: day.day,
-                      now: now,
-                      rangeForSeveralDays: true,
-                    ),
+                  ...rowGroupSlices([
+                    if (layerDays[day.day] case final layer?)
+                      ...layerTiles(context, day.day, layer),
+                    for (final event in day.events)
+                      EventTile(
+                        event: event,
+                        day: day.day,
+                        now: now,
+                        rangeForSeveralDays: true,
+                      ),
+                  ]),
                 ],
                 if (end != null)
                   Padding(

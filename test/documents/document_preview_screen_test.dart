@@ -772,6 +772,12 @@ void main() {
     });
 
     testWidgets('large type does not break a card', (tester) async {
+      // Tall enough for the second folder below the search field, which
+      // grows with the type.
+      tester.view
+        ..physicalSize = const Size(800, 700)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('de'),
@@ -782,7 +788,7 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: MediaQuery(
             data: const MediaQueryData(
-              size: Size(800, 600),
+              size: Size(800, 700),
               textScaler: TextScaler.linear(2),
             ),
             child: Scaffold(body: list()),

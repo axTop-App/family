@@ -5,7 +5,7 @@ import '../../core/auth/session.dart';
 import '../../core/reminders/reminder_origins.dart';
 import '../../core/search/places.dart';
 import '../../l10n/app_localizations.dart';
-import '../more/more_screen.dart' show areaIcon;
+import '../../core/look/area_look.dart';
 
 /// What kind of place the search found.
 enum PlaceGroup { page, setting, action }
@@ -17,6 +17,7 @@ class SearchPlace {
     required this.label,
     required this.icon,
     required this.path,
+    this.area,
     this.tab = false,
     this.words = '',
   });
@@ -25,6 +26,10 @@ class SearchPlace {
   final String label;
   final IconData icon;
   final String path;
+
+  /// The area the place belongs to, whose colour its icon wears; none for
+  /// what belongs to the app as a whole.
+  final WebArea? area;
 
   /// One of the places of the bar: gone to, not laid over the search.
   final bool tab;
@@ -70,6 +75,7 @@ List<SearchPlace> searchPlaces(AppLocalizations l, Session session) {
     label: l.searchInArea(webAreaLabel(l, area), page),
     icon: areaIcon(area),
     path: path,
+    area: area,
   );
   SearchPlace setting(String label, IconData icon, String path, [String? w]) =>
       SearchPlace(
@@ -84,6 +90,7 @@ List<SearchPlace> searchPlaces(AppLocalizations l, Session session) {
     label: l.searchActionNew(name),
     icon: Icons.add,
     path: path,
+    area: area,
     words: webAreaLabel(l, area),
   );
   final display = session.display;
@@ -102,6 +109,7 @@ List<SearchPlace> searchPlaces(AppLocalizations l, Session session) {
           label: webAreaLabel(l, area),
           icon: areaIcon(area),
           path: path,
+          area: area,
           tab: !path.startsWith('/more/'),
         ),
     if (has(WebArea.budget)) ...[

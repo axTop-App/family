@@ -16,6 +16,7 @@ import 'budget_providers.dart';
 import 'budget_subscription_form_screen.dart';
 import 'budget_subscription_meta_screen.dart';
 import '../../core/look/clock.dart';
+import '../../core/widgets/search_field.dart';
 
 /// How the web app names a category of subscriptions it came with, the
 /// name the server keeps where it was renamed or added.
@@ -613,11 +614,9 @@ class _BudgetSubscriptionsScreenState
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
         child: TextField(
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
-            hintText: l.budgetSubscriptionsSearch,
-            border: const OutlineInputBorder(),
-            isDense: true,
+          decoration: searchDecoration(
+            context,
+            hint: l.budgetSubscriptionsSearch,
           ),
           onChanged: (text) => setState(() => _search = text),
         ),
