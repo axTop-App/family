@@ -1,0 +1,88 @@
+# Health: readings, medicines, activities, labs, prevention, nutrition.
+ben GET /health/vitals
+ben GET /health/caregivers/me
+ben GET /health/visibility-defaults
+ben POST /health/vitals {"type":"weight","value_num":71.4,"unit":"kg","measured_at":"{today-1}T07:30","note":"früh"} ^v1 > weight
+ben POST /health/vitals {"type":"bp","value_num":121,"value_num2":79,"value_num3":61,"unit":"mmHg","measured_at":"{today}T07:30","visibility":"family"} > pressure
+ben GET /health/vitals
+ada GET /health/vitals
+ada GET /health/vitals?user_id=2
+ben PATCH /health/vitals/{weight} {"value_num":71.2}
+ben GET /health/vitals?type=weight
+ben POST /health/medications {"name":"Ibuprofen","dosage_text":"400 mg","form":"Tablette","stock_qty":20,"stock_unit":"Stück","refill_threshold":5,"prn":true,"min_interval_hours":6,"prn_dose_qty":1} > ibu
+ben POST /health/medications {"name":"Vitamin D","stock_qty":30,"schedules":[{"time_of_day":"08:00","days_mask":127,"dose_qty":1}]} > vitamin
+ben POST /health/medications {"name":"Antibiotikum","end_date":"{today-1}","schedules":[{"time_of_day":"08:00"}]} > ended
+ben PATCH /health/medications/{ended} {"end_date":"{today}"}
+ben PATCH /health/medications/{ended} {"end_date":null}
+ben DELETE /health/medications/{ended}
+ben GET /health/medications
+ben GET /health/medications?include=schedules,logs&logs_from={today} > schedule=data.1.schedules.0.id
+ben POST /health/medications/{ibu}/schedules {"time_of_day":"20:00"} > evening
+ben PATCH /health/schedules/{evening} {"time_of_day":"21:00","days_mask":31}
+ben DELETE /health/schedules/{evening}
+ben GET /health/medications?include=schedules,logs&logs_from={today-60}
+ben POST /health/medications/{ibu}/logs {"status":"taken","taken_at":"{today}T00:10","dose_qty":1,"stock_deduct":1} > dose
+ben GET /health/medications?include=schedules,logs&logs_from={today-60}
+ben PATCH /health/logs/{dose} {"note":"Kopfweh"}
+ben POST /health/logs/{dose}/undo {"stock_credit":1}
+ben POST /health/medications/{vitamin}/logs {"status":"pending","schedule_id":"{schedule}","scheduled_at":"{today}T08:00"} > planned
+ben POST /health/logs/{planned}/take {"stock_deduct":1}
+ben GET /health/medications?include=schedules,logs&logs_from={today-60}
+ben POST /health/logs/{planned}/undo {"stock_credit":1}
+ben POST /health/medications/{vitamin}/logs {"status":"pending","schedule_id":"{schedule}","scheduled_at":"{today}T08:00"} > planned
+ben POST /health/logs/{planned}/skip
+ben GET /health/medications?include=schedules,logs&logs_from={today}
+ben PATCH /health/medications/{ibu} {"stock_qty":18,"active":0}
+ben GET /health/medications
+ben DELETE /health/medications/{ibu}
+ben POST /health/activities {"type":"running","duration_min":32,"distance_km":5.1,"intensity":"high","calories":380,"performed_at":"{today}T06:30","note":"am Rhein"} > run
+ben GET /health/activities
+ben PATCH /health/activities/{run} {"duration_min":33}
+ben GET /health/export/activities
+ben DELETE /health/activities/{run}
+ben POST /health/labs {"report_date":"{today-10}","lab_name":"Labor","results":[{"analyte":"Eisen","value_num":60,"unit":"µg/dl","ref_low":70,"ref_high":180}]} > lab
+ben POST /health/labs/{lab}/results {"analyte":"Ferritin","value_num":40,"unit":"ng/ml"} > ferritin
+ben PATCH /health/results/{ferritin} {"value_num":41}
+ben GET /health/labs
+ben PATCH /health/labs/{lab} {"note":"nüchtern"}
+ben GET /health/export/labs?from={today-20}&to={today}
+ben DELETE /health/results/{ferritin}
+ben GET /health/labs
+ben DELETE /health/labs/{lab}
+ben GET /health/prevention/types
+admin POST /health/prevention/types {"name":"Hautcheck","kind":"checkup","default_interval_months":24} > skin
+admin PATCH /health/prevention/types/{skin} {"default_interval_months":12}
+ben POST /health/prevention/records {"type_id":"{skin}","given_on":"{today-300}","provider":"Dr. Haut","interval_months":12,"reminder_offset_days":14} > check
+ben POST /health/prevention/records {"name":"Reiseimpfung","given_on":"{today-5}","dose_number":1,"batch":"X1","visibility":"family"} > vaccine
+ben GET /health/prevention/records
+ada GET /health/prevention/records?user_id=2
+ben GET /health/prevention/due
+ben PATCH /health/prevention/records/{check} {"note":"alles gut","interval_months":6}
+ben GET /health/prevention/records
+ben DELETE /health/prevention/records/{vaccine}
+admin DELETE /health/prevention/types/{skin}
+ben GET /health/prevention/types
+ben GET /health/nutrition/summary?date={today}
+ben PUT /health/nutrition/targets {"energy_kcal":2200,"fat_g":70,"saturated_fat_g":null,"carbs_g":250,"sugar_g":null,"protein_g":90,"salt_g":6,"fiber_g":30}
+ben POST /health/nutrition/entries {"title":"Müsli","consumed_at":"{today}T07:15","meal_type":"breakfast","energy_kcal":420,"fat_g":12.5,"protein_g":14} > cereal
+ben POST /health/nutrition/entries {"title":"Apfel","consumed_at":"{today}T10:00","energy_kcal":80} > apple
+ben GET /health/nutrition/entries?from={today}&to={today}
+ben GET /health/nutrition/summary?date={today}
+ben PATCH /health/nutrition/entries/{cereal} {"energy_kcal":400}
+ben DELETE /health/nutrition/entries/{apple}
+ben GET /health/nutrition/summary?date={today}
+ben PUT /health/visibility-defaults {"defaults":{"vital:weight":"family"}}
+ben GET /health/visibility-defaults
+ben PATCH /health/visibility-defaults/apply {"scope":"vital:weight","visibility":"family"}
+ada GET /health/vitals?user_id=2
+admin GET /health/caregivers
+admin PUT /health/caregivers/2 {"caregiver_ids":[1]}
+ada GET /health/caregivers/me
+ada GET /health/medications?user_id=2
+ben GET /health/export/vitals
+ben GET /health/export/activities
+ben GET /health/export/labs
+ben GET /health/export/meds-logs
+ben GET /health/export/nutrition
+ben DELETE /health/vitals/{weight}
+ben GET /health/vitals

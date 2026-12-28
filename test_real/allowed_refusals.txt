@@ -1,0 +1,5 @@
+# Unterschiede bei den Ablehnungen, die gewollt sind, in derselben Form wie
+# in allowed.txt: „METHODE /route stelle art # Grund“.
+
+# --- Zufällige Werte des echten Servers, im Nachbau fest ---
+POST /split-expenses/groups/:p/guests *avatar_color value? # Ein Gast bekommt eine gewürfelte Farbe.

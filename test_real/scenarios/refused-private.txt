@@ -1,0 +1,15 @@
+# A server that fetches nothing from the network at home: what it refuses.
+env RECIPE_PROVIDER_ALLOW_PRIVATE_NETWORK=false
+env ICS_SUBSCRIPTION_ALLOW_PRIVATE_NETWORK=false
+env NOTIFICATION_ALLOW_PRIVATE_NETWORK=false
+env WASTE_SOURCE_ALLOW_PRIVATE_NETWORK=false
+env DOCUMENT_STORAGE_WEBDAV_ALLOW_PRIVATE_NETWORK=false
+fake private
+ben POST /calendar/subscriptions {"name":"Verein","url":"https://127.0.0.1/verein.ics","color":"#34C759"} !
+ben POST /calendar/subscriptions {"name":"Verein","url":"http://127.0.0.1/verein.ics","color":"#34C759"} !
+ben POST /waste/sources {"name":"Abo","url":"https://127.0.0.1/muell.ics"} !
+ben POST /waste/sources {"name":"Abo","url":"http://127.0.0.1/muell.ics"} !
+admin POST /recipe-providers/accounts {"provider":"mealie","name":"Mealie","base_url":"http://127.0.0.1:8092","api_token":"mealie-token-123"} !
+admin POST /notifications/channels {"provider":"ntfy","name":"Handy","enabled":true,"config":{"baseUrl":"http://127.0.0.1:8093","topic":"familie"},"secrets":{}} !
+admin POST /documents/storage/test {"enabled":true,"url":"http://127.0.0.1:8090/dav","username":"anna","password":"anna-pass-123","path":"yuvomi"} !
+admin PUT /documents/storage/config {"enabled":true,"url":"http://127.0.0.1:8090/dav","username":"anna","password":"anna-pass-123","path":"yuvomi"} !

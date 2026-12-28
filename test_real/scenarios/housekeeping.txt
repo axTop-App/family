@@ -1,0 +1,37 @@
+# Household help: workers, visits, payment, tasks that decay, supplies, log.
+ben GET /housekeeping/workers
+ben GET /housekeeping/dashboard
+ben GET /housekeeping/visits
+ben GET /housekeeping/decay-tasks
+ben GET /housekeeping/maintenance-log
+ben GET /housekeeping/task-templates
+admin POST /housekeeping/worker {"display_name":"Maria","daily_rate":80,"rate_type":"daily","payment_schedule":"daily","phone":"0221 5","email":"maria@example.org","notes":"Schlüssel","calendar_color":"#34C759"}
+ben GET /housekeeping/workers > maria=data.0.id
+admin POST /housekeeping/worker {"display_name":"Jan","daily_rate":0,"hourly_rate":15,"rate_type":"hourly","payment_schedule":"monthly"}
+ben GET /housekeeping/workers
+ben POST /housekeeping/work-sessions/check-in {"worker_id":"{maria}","daily_rate":80,"timezone":"Europe/Berlin","local_date":"{today}"} ^ci1
+ben GET /housekeeping/dashboard?local_date={today}&timezone=Europe/Berlin > visit=data.last_visit.id
+ben POST /housekeeping/work-sessions/check-out {"worker_id":"{maria}","extras":5}
+ben GET /housekeeping/visits?month={month}
+ben GET /housekeeping/workers
+ben POST /housekeeping/work-sessions/{visit}/reopen
+ben POST /housekeeping/work-sessions/check-out {"worker_id":"{maria}"}
+ben PUT /housekeeping/visits/{visit} {"date":"{today}","daily_rate":90,"extras":3}
+ben GET /housekeeping/visits?month={month}&worker_id={maria}
+ben POST /housekeeping/visits/{visit}/pay
+ben GET /housekeeping/visits?month={month}
+admin POST /housekeeping/visits/{visit}/unpay
+ben GET /housekeeping/visits?month={month}
+admin DELETE /housekeeping/visits/{visit}
+ben GET /housekeeping/visits?month={month}
+ben POST /housekeeping/decay-tasks {"name":"Fenster","area":"Wohnzimmer","frequency_days":30,"last_completed":"{today-10}"} > windows
+ben POST /housekeeping/decay-tasks {"name":"Bad","area":"Bad","frequency_days":7} > bath
+ben GET /housekeeping/decay-tasks
+ben POST /housekeeping/decay-tasks/{windows}/complete
+ben PATCH /housekeeping/decay-tasks/{bath} {"name":"Bad putzen","frequency_days":5}
+ben GET /housekeeping/decay-tasks
+ben DELETE /housekeeping/decay-tasks/{bath}
+ben POST /housekeeping/supply-requests {"name":"Schwämme","quantity":"3"}
+ben POST /housekeeping/maintenance-log {"description":"Wasserhahn tropft"}
+ben GET /housekeeping/maintenance-log
+ben GET /housekeeping/dashboard?local_date={today}&timezone=Europe/Berlin

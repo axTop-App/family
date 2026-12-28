@@ -1,0 +1,24 @@
+# Notes and their categories.
+ben GET /notes
+ben GET /notes/categories
+ben POST /notes/categories {"name":"Haus","scope":"personal"} > house
+ben POST /notes/categories {"name":"Reise"} > trip
+admin POST /notes/categories {"name":"Alle","scope":"household"} > everybody
+ben GET /notes/categories
+ada GET /notes/categories
+ben POST /notes {"title":"WLAN","content":"Passwort: geheim","color":"#FFCC00","category_ids":["{house}"]} ^n1 > wifi
+ben POST /notes {"content":"- [ ] Koffer\n- [ ] Pass","visibility":"private","pinned":true} > pack
+ada POST /notes {"title":"Regeln","content":"**Leise** ab 22 Uhr","visibility":"all","locked":true,"category_ids":["{everybody}"]} > rules
+ben GET /notes
+ada GET /notes
+ben PATCH /notes/{pack}/check {"line":0,"checked":true}
+ben PATCH /notes/{wifi}/pin {"pinned":true}
+ben PUT /notes/{wifi} {"title":"WLAN Gast","content":"Gast","color":null,"category_ids":["{house}","{trip}"]}
+ben GET /notes
+ben PUT /notes/categories/{trip} {"name":"Reisen"}
+ben PATCH /notes/categories/reorder {"order":["{trip}","{house}"]}
+ben GET /notes/categories
+ben DELETE /notes/categories/{house}
+ben GET /notes
+ben DELETE /notes/{pack}
+ben GET /notes

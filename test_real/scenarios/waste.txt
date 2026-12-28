@@ -1,0 +1,58 @@
+# Waste collection: kinds, plans, single dates, import, feeds, reminders.
+ben GET /waste/types
+ben GET /waste/schedules
+ben GET /waste/sources
+ben GET /waste/reminder-settings
+ben GET /waste/occurrences?from={monday}&to={monday+34}
+ben POST /waste/types {"name":"Restmüll","icon":"trash-2","color":"#333333"} ^t1 > rest
+ben POST /waste/types {"name":"Papier","icon":"newspaper","color":"#0A84FF"} > paper
+ben GET /waste/types
+ben POST /waste/schedules {"type_id":"{rest}","recurrence_kind":"weekly","anchor_date":"{monday}","interval":2,"weekdays":["MO"]} ^p1 > plan
+ben POST /waste/schedules {"type_id":"{paper}","recurrence_kind":"monthly_fixed_day","anchor_date":"{month}-15","interval":1,"month_day":15} > monthly
+ben GET /waste/schedules
+ben GET /waste/occurrences?from={monday}&to={monday+34}
+ben PUT /waste/schedules/{plan}/overrides/{monday+14} {"replacement_date":"{monday+15}","note":"Feiertag"}
+ben GET /waste/occurrences?from={monday}&to={monday+34}
+ben DELETE /waste/schedules/{plan}/overrides/{monday+14}
+ben PUT /waste/schedules/{plan} {"weekdays":["TU"],"anchor_date":"{monday+1}"}
+ben POST /waste/pickups {"type_id":"{rest}","date":"{monday+20}","note":"Sperrmüll"} ^k1 > pickup
+ben GET /waste/pickups/{pickup}
+ben PUT /waste/pickups/{pickup} {"date":"{monday+21}","note":"verlegt"}
+ben GET /waste/occurrences?from={monday}&to={monday+34}
+ben DELETE /waste/pickups/{pickup}
+ben PUT /waste/reminder-settings/{rest} {"enabled":true,"offset_days":1,"delivery_time":"18:00"}
+ben GET /waste/reminder-settings
+ben POST /waste/import/preview {"ics":"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//DE\r\nBEGIN:VEVENT\r\nUID:a1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;VALUE=DATE:20270105\r\nSUMMARY:Bioabfall\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a2\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;VALUE=DATE:20270106\r\nSUMMARY:Papier\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"} > digest=data.digest
+ben POST /waste/import/commit {"name":"Stadt","ics":"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//DE\r\nBEGIN:VEVENT\r\nUID:a1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;VALUE=DATE:20270105\r\nSUMMARY:Bioabfall\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a2\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;VALUE=DATE:20270106\r\nSUMMARY:Papier\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n","preview_digest":"{digest}","mappings":[{"normalized_label":"bioabfall","new_type":{"name":"Bio","icon":"leaf","color":"#34C759"}},{"normalized_label":"papier","type_ids":["{paper}"]}],"skip_event_keys":[]} ^i1 > city=data.source.id
+ben GET /waste/sources
+ben GET /waste/types
+ben POST /waste/sources {"name":"Abo","url":"http://host.docker.internal:8094/muell.ics","refresh_interval_minutes":1440} ^o1 > feed=data.source.id
+ben POST /waste/sources/{feed}/reimport/preview {} > digest=data.digest,version=data.expected_version
+ben POST /waste/sources/{feed}/reimport/commit {"preview_digest":"{digest}","expected_version":"{version}","mappings":[{"normalized_label":"restmüll","type_ids":["{rest}"]}],"skip_event_keys":[]}
+ben GET /waste/sources
+ben GET /waste/sources/{feed} > mapping=data.mappings.0.id
+ben PUT /waste/sources/{feed}/mappings/{mapping} {"type_ids":["{rest}"]}
+ben POST /waste/sources/{feed}/refresh
+ben PUT /waste/sources/{feed} {"name":"Abo Stadt"}
+ben GET /waste/sources/{feed}/mapping-profile/export
+ben POST /waste/sources/{feed}/mapping-profile/import/preview {"profile":{"version":1,"source_name":"Abo","mappings":[{"pattern":"papier","type_name":"Papier"}]}} > profile=data.profile_digest
+ben POST /waste/sources/{feed}/mapping-profile/import/commit {"profile":{"version":1,"source_name":"Abo","mappings":[{"pattern":"papier","type_name":"Papier"}]},"profile_digest":"{profile}"}
+ben GET /waste/sources/{feed}
+ben POST /waste/sources/{city}/reimport/preview {"ics":"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//DE\r\nBEGIN:VEVENT\r\nUID:a1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;VALUE=DATE:20270112\r\nSUMMARY:Bioabfall\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"} > digest=data.digest,version=data.expected_version
+ben POST /waste/sources/{city}/reimport/commit {"ics":"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//DE\r\nBEGIN:VEVENT\r\nUID:a1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;VALUE=DATE:20270112\r\nSUMMARY:Bioabfall\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n","preview_digest":"{digest}","expected_version":"{version}","mappings":[{"normalized_label":"bioabfall","type_ids":["{rest}"]}],"skip_event_keys":[]}
+ben GET /waste/occurrences?from=2027-01-01&to=2027-02-01
+ben DELETE /waste/sources/{feed}
+ben DELETE /waste/sources/{city}
+ben GET /waste/feed
+ben POST /waste/feed/regenerate
+ben PUT /waste/feed/types {"type_ids":["{rest}"]}
+ben GET /waste/feed
+ben DELETE /waste/feed
+ben PUT /waste/types/{rest} {"name":"Restabfall"}
+ben PUT /waste/types/{paper} {"archived":true}
+ben GET /waste/types?include_archived=1
+ben GET /waste/types
+ben DELETE /waste/schedules/{monthly}
+ben DELETE /waste/schedules/{plan}
+ben DELETE /waste/types/{rest}
+ben GET /waste/schedules

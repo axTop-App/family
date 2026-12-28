@@ -1,0 +1,6 @@
+# Vorlage für android/key.properties. Die Datei selbst erfasst Git nicht.
+# storePassword und keyPassword sind bei einem PKCS12-Schlüssel gleich.
+storeFile=/Users/<name>/.config/axtop-family/family-release.jks
+storePassword=
+keyAlias=family
+keyPassword=

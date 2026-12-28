@@ -1,0 +1,7 @@
+"NSFaceIDUsageDescription" = "Family uses Face ID to unlock the app and the administration and to confirm bookings.";
+"NSCameraUsageDescription" = "Family uses the camera to scan the QR code for signing in and to take photos you attach.";
+"NSLocationWhenInUseUsageDescription" = "Family uses your approximate location to show the weather of your place.";
+"NSLocalNetworkUsageDescription" = "Family connects to your own Yuvomi server, which may be in your home network.";
+"shortcut.task" = "New task";
+"shortcut.event" = "New event";
+"shortcut.shopping" = "Shopping";

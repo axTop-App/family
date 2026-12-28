@@ -1,0 +1,47 @@
+# Inventory: things, places, categories, service book, bookings.
+ben GET /inventory/items
+ben GET /inventory/categories
+ben GET /inventory/locations
+ben POST /inventory/locations {"name":"Haus","icon":"home"} > house
+ben POST /inventory/locations/{house}/subcategories {"name":"Küche"} > kitchen
+ben POST /inventory/locations/{house}/subcategories {"name":"Keller"} > cellar
+ben GET /inventory/locations
+ben POST /inventory/items {"name":"Toaster","category":"electronics","brand":"Acme","model":"T1","serial_number":"123","vendor":"Laden","purchase_date":"{today-30}","purchase_price":39.9,"currency":"EUR","warranty_months":24,"condition":"good","location_id":"{kitchen}","notes":"rot"} ^i1 > toaster
+ben POST /inventory/items {"name":"Auto","category":"vehicles","odometer":42000,"odometer_unit":"km","odometer_on":"{today}","tracked_dates":[{"label":"TÜV","date":"{today+60}","reminder_offset_days":14,"interval_months":24}]} > car
+ben GET /inventory/items
+ada GET /inventory/items
+ben GET /inventory/items/{toaster}
+ben GET /inventory/items/{car} > tuv=data.tracked_dates.0.id
+ben GET /inventory/items/{car}/history
+ben POST /inventory/items/{car}/service-log {"label":"Ölwechsel","performed_on":"{today-3}","odometer":41900,"vendor":"Werkstatt","note":"5W30"} > oil
+ben PUT /inventory/items/{car}/service-log/{oil} {"label":"Ölwechsel","performed_on":"{today-2}","odometer":41950}
+ben POST /inventory/items/{car}/dates/{tuv}/complete {"performed_on":"{today}","odometer":42010}
+ben GET /inventory/items/{car}
+ben GET /inventory/items/{car}/history
+ben DELETE /inventory/items/{car}/service-log/{oil}
+ben POST /budget {"title":"Toaster","amount":-39.9,"date":"{today}","category":"food"} > booking
+ben POST /inventory/items/{toaster}/entries {"entry_id":"{booking}","role":"purchase"} > link
+ben GET /inventory/items/{toaster}
+ben GET /inventory/items/{toaster}/history
+ben DELETE /inventory/items/{toaster}/entries/{booking}
+ben PUT /inventory/items/{toaster} {"name":"Toaster rot","category":"electronics","status":"sold","condition":"fair"}
+ben GET /inventory/items
+ben POST /inventory/locations {"name":"Garage"} > garage
+ben PATCH /inventory/locations/reorder {"order":["{garage}","{house}"]}
+ben PUT /inventory/locations/{house} {"name":"Unser Haus"}
+ben PUT /inventory/locations/{house}/subcategories/{kitchen} {"name":"Große Küche"}
+ben PATCH /inventory/locations/{house}/subcategories/reorder {"order":["{cellar}","{kitchen}"]}
+ben GET /inventory/locations
+ben DELETE /inventory/locations/{house}/subcategories/{cellar}
+ben POST /inventory/categories {"name":"Garten"} > garden=data.key
+ben PUT /inventory/categories/{garden} {"name":"Garten und Hof"}
+ben PATCH /inventory/categories/reorder {"order":["{garden}","electronics","vehicles"]}
+ben GET /inventory/categories
+ben DELETE /inventory/categories/{garden}
+ben GET /inventory/deadlines-feed
+ben POST /inventory/deadlines-feed/regenerate
+ben DELETE /inventory/deadlines-feed
+ben DELETE /inventory/items/{toaster}
+ben DELETE /inventory/locations/{house}
+ben GET /inventory/items
+ben GET /inventory/locations

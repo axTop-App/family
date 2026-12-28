@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="today_widget_surface">#FF211F26</color>
+    <color name="today_widget_text">#FFE8E3EE</color>
+    <color name="today_widget_muted">#FFB3ADBD</color>
+</resources>

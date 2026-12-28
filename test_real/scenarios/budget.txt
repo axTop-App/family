@@ -1,0 +1,80 @@
+# Budget: accounts, bookings, series, transfers, plans, statistics, loans.
+ben GET /budget?month={month}
+ben GET /budget/accounts
+ben GET /budget/categories
+ben GET /budget/plans?month={month}
+ben GET /budget/loans
+ben POST /budget/accounts {"name":"Giro","starting_balance":1000,"color":"#0A84FF"} ^a1 > giro
+ben POST /budget/accounts {"name":"Sparbuch","type":"savings","starting_balance":200} > savings
+ben POST /budget/accounts {"name":"Karte","type":"credit","credit_bank":"Bank","credit_limit":2000,"starting_balance":0} > card
+ben POST /budget {"title":"Semmeln","amount":-4.2,"date":"{month}-01","category":"food","account_id":"{giro}"} ^b1 > rolls
+ben POST /budget {"title":"Gehalt","amount":2500,"date":"{month}-01","category":"Erwerbseinkommen","account_id":"{giro}"} > salary
+ada POST /budget {"title":"Supermarkt","amount":-54.37,"date":"{month}-02","category":"food"} > market
+ben POST /budget {"title":"Miete","amount":-950,"date":"{month-2}-03","category":"housing","is_recurring":true,"recurrence_interval":"monthly","account_id":"{giro}"} > rent
+ben POST /budget {"title":"Geheim","amount":-20,"date":"{month}-01","visibility":"private"} > secret
+ben POST /budget {"title":"Vorgemerkt","amount":-10,"date":"{month}-01","is_pending":true,"responsible_user_ids":[1]} > pending
+ben GET /budget?month={month-1}
+ben GET /budget?month={month}
+ada GET /budget?month={month}
+ben GET /budget?month={month}&scope=mine
+ben GET /budget?month={month}&account_id={giro}
+ben GET /budget?month={month}&category=food
+ben GET /budget?month={month}&q=sem
+ben GET /budget/accounts
+ada GET /budget/accounts
+ben GET /budget/summary?month={month}
+ben GET /budget/summary?month={month}&scope=mine
+ben GET /budget/summary?month={month}&account_id={giro}
+ben GET /budget/stats?range=month&anchor={month}-02
+ben GET /budget/stats?range=year&anchor={month}-02
+ben GET /budget/stats?range=week&anchor={month}-02
+ben GET /budget/stats?range=month&anchor={month}-02&scope=mine
+ben PUT /budget/{rolls} {"title":"Semmeln und Brot","amount":-6.5}
+ben PATCH /budget/{pending}/confirm {}
+ben GET /budget?month={month}
+ben PUT /budget/plans/food {"amount":300}
+ben PUT /budget/plans/housing {"amount":900}
+ben GET /budget/plans?month={month}
+ben DELETE /budget/plans/housing
+ben GET /budget/plans?month={month}&scope=mine
+ben POST /budget/transfers {"title":"Sparen","amount":100,"date":"{month}-02","from_account_id":"{giro}","to_account_id":"{savings}"} > transfer
+ben GET /budget?month={month} > legs=data.0.id
+ben GET /budget/transfers/{transfer}
+ben PUT /budget/transfers/{transfer} {"amount":150}
+ben GET /budget/accounts
+ben POST /budget/transfers {"title":"Dauersparen","amount":25,"date":"{month}-01","from_account_id":"{giro}","to_account_id":"{savings}","is_recurring":true,"recurrence_interval":"monthly"} > standing
+ben PUT /budget/transfers/{standing}/series {"amount":30}
+ben GET /budget/transfers/{standing}
+ben PUT /budget/{rent}/series {"amount":-980}
+ben GET /budget?month={month}
+ben DELETE /budget/{rent}/series
+ben GET /budget?month={month}
+ben DELETE /budget/{rolls}
+ben PUT /budget/accounts/{savings} {"name":"Sparbuch alt","archived":true}
+ben GET /budget/accounts
+ben GET /budget/accounts?include_archived=1
+ben DELETE /budget/accounts/{card}
+ben POST /budget/categories {"name":"Garten","type":"expense"} > garden=data.key
+ben PUT /budget/categories/{garden} {"name":"Garten und Hof"}
+ben POST /budget/categories/{garden}/subcategories {"name":"Pflanzen"} > plants=data.key
+ben POST /budget/categories/{garden}/subcategories {"name":"Geräte"} > tools=data.key
+ben PUT /budget/categories/{garden}/subcategories/{plants} {"name":"Blumen"}
+ben PATCH /budget/categories/{garden}/subcategories/reorder {"order":["{tools}","{plants}"]}
+ben GET /budget/categories
+ben PATCH /budget/categories/reorder {"type":"expense","order":["{garden}","food"]}
+ben DELETE /budget/categories/{garden}/subcategories/{tools}
+ben DELETE /budget/categories/{garden}
+ben GET /budget/categories
+ben GET /budget/export?month={month}
+ben POST /budget/loans {"title":"Auto","borrower":"Bank","start_month":"{month-1}","total_amount":6000,"installment_count":12,"direction":"borrowed","due_day":15,"account_id":"{giro}"} > car
+ben POST /budget/loans/preview {"interest_mode":"fixed","principal":10000,"fixed_rate":3,"initial_repayment_rate":2,"fixed_period_months":120}
+ben POST /budget/loans {"title":"Haus","borrower":"Bank","start_month":"{month}","interest_mode":"fixed","principal":10000,"fixed_rate":3,"initial_repayment_rate":10} > house
+ben GET /budget/loans
+ben POST /budget/loans/{car}/payments {"installment_number":1,"amount":500,"paid_date":"{month}-01"} > payment=data.payment.id
+ben GET /budget/loans
+ben GET /budget?month={month}&loan_id={car}
+ben PUT /budget/loans/{car} {"title":"Auto neu","notes":"rot"}
+ben DELETE /budget/loans/{car}/payments/{payment}
+ben GET /budget/loans
+ben DELETE /budget/loans/{house}
+ben GET /budget/loans

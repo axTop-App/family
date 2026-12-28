@@ -1,0 +1,39 @@
+# Cycle and fasting.
+ben GET /health/cycle/settings
+ben GET /health/cycle/periods
+ben GET /health/cycle/logs
+ben PUT /health/cycle/settings {"cycle_length_avg":29,"period_length_avg":5,"luteal_length":13,"track_fertility":true,"pregnancy_mode":false,"pregnancy_due_date":null,"default_visibility":"private","remind_period_days_before":2,"remind_log_daily":true,"contraception":"none","perimenopause_mode":false,"show_pms":true,"notify_partner_user_id":1,"notify_partner_days_before":1}
+ben GET /health/cycle/settings
+ben POST /health/cycle/periods {"start_date":"{today-33}","end_date":"{today-29}"} > last
+ben POST /health/cycle/periods {"start_date":"{today-4}","note":"stark"} > now
+ben GET /health/cycle/periods
+ben PATCH /health/cycle/periods/{now} {"end_date":"{today}"}
+ben POST /health/cycle/logs {"log_date":"{today-1}","flow":"medium","note":"müde","visibility":"private","symptoms":[{"key":"cramps","intensity":2},{"key":"headache","intensity":null}],"basal_temp":36.6,"basal_temp_unit":"c","cervix_mucus":null,"lh_test":"negative","pregnancy_test":null,"intimacy":null,"feelings":["sensitive"]} > log
+ben GET /health/cycle/logs
+ben GET /health/cycle/logs?from={today-7}&to={today}
+ben PATCH /health/cycle/visibility {"visibility":"family"}
+ben GET /health/cycle/periods
+ada GET /health/cycle/periods?user_id=2
+ben GET /health/export/cycle
+ben POST /health/cycle/import {"csv":"start_date,end_date\n{today-60},{today-56}\n"}
+ben GET /health/cycle/feed
+ben POST /health/cycle/feed/regenerate
+ben DELETE /health/cycle/feed
+ben DELETE /health/cycle/logs/{log}
+ben DELETE /health/cycle/periods/{last}
+ben GET /health/cycle/periods
+ben GET /health/fasting/state
+ben GET /health/fasting/stats
+ben GET /health/fasting/history
+ben POST /health/fasting {"start_tzid":"Europe/Berlin","start_at":"{at-3}","goal_minutes":960,"acknowledge_safety":true} > fast,rev=data.revision
+ben GET /health/fasting/state
+ben PATCH /health/fasting/{fast} {"goal_minutes":840,"expected_revision":"{rev}"} > rev=data.revision
+ben POST /health/fasting/{fast}/finish {"expected_revision":"{rev}","end_at":"{at-1}"} > rev=data.revision
+ben GET /health/fasting/state
+ben GET /health/fasting/history
+ben GET /health/fasting/stats
+ben PUT /health/fasting/settings {"default_goal_minutes":840,"zone_mode":"educational","clock_mode":"elapsed","remind_goal":true}
+ben GET /health/fasting/state
+ben GET /health/export/fasting
+ben DELETE /health/fasting/{fast}?expected_revision={rev}
+ben GET /health/fasting/history

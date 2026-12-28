@@ -1,0 +1,44 @@
+# Reminders, availability, the members and the quick links.
+ben GET /reminders/pending
+ben GET /reminders/upcoming?from={today}&to={today+7}
+ben POST /tasks {"title":"Steuer","due_date":"{today+2}"} > tax
+ben POST /tasks {"title":"Müll","due_date":"{today}"} > bin
+ben POST /calendar {"title":"Zahnarzt","start_datetime":"{today+1}T09:00","end_datetime":"{today+1}T10:00"} > dentist
+ben GET /reminders?entity_type=task&entity_id={tax}
+ben POST /reminders {"entity_type":"task","entity_id":"{tax}","remind_at":"{at+2}"} > first
+ben GET /reminders?entity_type=task&entity_id={tax}
+ben POST /reminders {"entity_type":"task","entity_id":"{bin}","remind_at":"{at-2}"} > due
+ben PUT /reminders?entity_type=event&entity_id={dentist} {"remind_ats":["{today+1}T07:00:00Z","{today+1}T06:00:00Z"]}
+ben GET /reminders/all?entity_type=event&entity_id={dentist}
+ben GET /reminders/all?entity_type=task&entity_id={tax}
+ben GET /reminders/pending
+ben GET /reminders/upcoming?from={today}&to={today+7}
+ada GET /reminders/pending
+ada GET /reminders/upcoming?from={today}&to={today+7}
+ben GET /reminders/upcoming?from={today}&to={today+7}&types=event
+ben PATCH /reminders/{due}/dismiss
+ben GET /reminders/pending
+ben DELETE /reminders?entity_type=task&entity_id={tax}
+ben DELETE /reminders?entity_type=event&entity_id={dentist}
+ben GET /reminders/upcoming?from={today}&to={today+7}
+ben GET /availability
+ben PUT /availability {"state":"busy","note":"Bis Mittag","expires_at":"{at+3}"}
+ben GET /availability
+ada GET /availability
+ben DELETE /availability
+ben GET /availability
+ben GET /family/members
+ada GET /family/members
+admin PATCH /family/members/reorder {"order":[2,1]}
+ben GET /family/members
+ben GET /quick-links
+ben POST /quick-links {"name":"Schule","url":"https://example.org","visibility":"all","color":"#FF9500"} > school
+ben POST /quick-links {"name":"Meins","url":"https://example.net/a?b=c","visibility":"private","icon_name":"star"} > mine
+ada POST /quick-links {"name":"Verein","url":"https://example.com"}
+ben GET /quick-links
+ada GET /quick-links
+ben PUT /quick-links/{school} {"name":"Grundschule","url":"https://example.org/g"}
+ben PUT /quick-links/order {"ids":["{mine}","{school}"]}
+ben GET /quick-links
+ben DELETE /quick-links/{mine}
+ben GET /quick-links

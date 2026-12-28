@@ -1,0 +1,25 @@
+# A household that signs in with Home Assistant. New accounts name their
+# colour, as the server throws one otherwise.
+env HOMEASSISTANT_URL=http://homeassistant.example.org:8123
+env AUTH_ALLOW_PASSWORD_LOGIN=false
+env GRAVATAR_BASE_URL=https://gravatar.invalid
+fake homeassistant
+nobody GET /auth/oidc/config !
+admin PATCH /auth/users/2 {"homeassistant_user_id":"kurz"} !400
+admin PATCH /auth/users/2 {"homeassistant_user_id":"0123456789abcdef0123456789abcdef"}
+admin PATCH /auth/users/1 {"homeassistant_user_id":"0123456789abcdef0123456789abcdef"} !409
+admin POST /auth/users {"username":"clara","display_name":"Clara","avatar_color":"#34C759","sso_only":true,"homeassistant_user_id":"0123456789abcdef0123456789abcdef"} !
+admin POST /auth/users {"username":"clara","display_name":"Clara","avatar_color":"#34C759","sso_only":true,"homeassistant_user_id":"1123456789abcdef0123456789abcdef"} > clara=user.id
+admin PATCH /auth/users/{clara} {"homeassistant_user_id":""} !400
+admin PATCH /auth/users/{clara} {"sso_only":true,"homeassistant_user_id":null} !
+admin GET /auth/users
+# Once a linked admin gets in with it, the password no longer does.
+admin PATCH /auth/users/1 {"homeassistant_user_id":"2123456789abcdef0123456789abcdef"}
+fake passwords off
+nobody GET /auth/oidc/config
+nobody POST /auth/login {"username":"ben","password":"ben-passwort-123"} !403
+nobody POST /auth/login {"username":"ben","password":"falsch"} !
+admin PATCH /auth/users/1 {"homeassistant_user_id":""} !400
+admin PATCH /auth/me/profile {"email":"ada@example.org"}
+fake gravatar gone
+admin POST /auth/me/avatar/gravatar {"email":"ada@example.org"} !

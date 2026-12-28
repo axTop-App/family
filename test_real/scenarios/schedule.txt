@@ -1,0 +1,45 @@
+# Shift plan: kinds of shifts, patterns, exceptions, extra shifts, fields.
+ben GET /schedule/shift-types
+ben GET /schedule/household-members
+ben GET /schedule/custom-fields
+ben GET /schedule/patterns
+ben GET /schedule/preferences
+ben GET /schedule/entries?from={monday}&to={monday+6}
+ben POST /schedule/shift-types {"name":"Früh","short_code":"F","start_time":"06:00","end_time":"14:00","color":"#FF9500"} ^s1 > early
+ben POST /schedule/shift-types {"name":"Nacht","short_code":"N","start_time":"22:00","end_time":"06:00","color":"#5856D6","icon":"moon"} > night
+ben POST /schedule/custom-fields {"name":"Station"} > ward
+ben PUT /schedule/shift-types/{early}/fields {"fields":[{"custom_field_id":"{ward}","position":0,"show_in_overlay":true}]}
+ben GET /schedule/shift-types
+ben POST /schedule/patterns {"name":"Woche","anchor_date":"{monday}","cycle_length":7,"valid_from":"{monday}"} > week
+ben PUT /schedule/patterns/{week}/days {"days":[{"position":0,"shift_type_id":"{early}","field_values":{"{ward}":"3B"}},{"position":1,"shift_type_id":"{early}"},{"position":2,"shift_type_id":"{night}"}]}
+ben GET /schedule/patterns
+ben GET /schedule/patterns/{week}/days
+ben GET /schedule/entries?from={monday}&to={monday+13}
+ada GET /schedule/entries?from={monday}&to={monday+6}
+ben PUT /schedule/overrides/{monday+1} {"shift_type_id":"{night}","note":"Tausch","field_values":null}
+ben POST /schedule/overrides/fill {"from":"{monday+7}","to":"{monday+8}","shift_type_id":null,"note":"Urlaub"}
+ben POST /schedule/extras {"date_key":"{monday+4}","shift_type_id":"{early}","note":"Zusatz","reminder_offset_minutes":60} > extra
+ben POST /schedule/extras/fill {"from":"{monday+5}","to":"{monday+6}","shift_type_id":"{night}"}
+ben GET /schedule/entries?from={monday}&to={monday+13}
+ben PUT /schedule/extras/{extra} {"note":"geändert","shift_type_id":"{night}"}
+ben DELETE /schedule/overrides/{monday+1}
+ben DELETE /schedule/overrides?from={monday+7}&to={monday+8}
+ben DELETE /schedule/extras/{extra}
+ben GET /schedule/entries?from={monday}&to={monday+13}
+ben PUT /schedule/patterns/{week} {"name":"Woche neu","is_active":false}
+ben GET /schedule/patterns
+ben GET /schedule/entries?from={monday}&to={monday+6}
+ben PUT /schedule/shift-types/{early} {"name":"Frühdienst","short_code":"FD","start_time":"06:30","end_time":"14:30","color":"#FF9500"}
+ben PUT /schedule/custom-fields/{ward} {"name":"Bereich"}
+ben GET /schedule/custom-fields
+ben PUT /schedule/preferences {"reminderOffsetMinutes":30,"weeklyHours":38}
+ben GET /schedule/preferences
+ada GET /schedule/shift-types
+ben DELETE /schedule/patterns/{week}
+ben DELETE /schedule/custom-fields/{ward}
+ben POST /schedule/shift-types {"name":"Weg"} > gone
+ben DELETE /schedule/shift-types/{gone}
+ben GET /schedule/shift-types
+ben GET /schedule/feed
+ben POST /schedule/feed/regenerate
+ben DELETE /schedule/feed

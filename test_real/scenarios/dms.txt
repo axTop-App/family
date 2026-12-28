@@ -1,0 +1,47 @@
+# The document system: accounts, search, link, push, live folders, tags.
+admin GET /documents/dms/accounts
+admin POST /documents/dms/accounts {"provider":"paperless","name":"Paperless","base_url":"http://host.docker.internal:8091","api_token":"paperless-token-123"} > dms=data.id
+admin GET /documents/dms/accounts
+ben GET /documents/dms/accounts !403
+admin POST /documents/dms/accounts/{dms}/test
+admin GET /documents/dms/search?account_id={dms}&q=strom
+admin GET /documents/dms/thumbnail?account_id={dms}&dms_document_id=11
+admin POST /documents/dms/link {"account_id":"{dms}","dms_document_id":"11","category":"other","visibility":"family"} > linked=data.id
+ben GET /documents
+ben GET /documents/{linked}/preview
+ben GET /documents/{linked}/thumbnail
+ben POST /documents {"name":"Zettel","original_name":"zettel.txt","content_data":"data:text/plain;base64,SGFsbG8gV2VsdA==","visibility":"family"} > slip
+admin POST /documents/dms/push {"account_id":"{dms}","document_id":"{slip}"}
+ben GET /documents
+ben GET /documents/dms/paperless/folders
+ben GET /documents/dms/paperless/live-settings
+admin GET /documents/dms/paperless/live-settings
+admin GET /documents/dms/paperless/filter-tags?account_id={dms}&page=1
+admin GET /documents/dms/paperless/saved-views?account_id={dms}&page=1
+admin POST /documents/dms/paperless/folders {"name":"Rechnungen","visibility":"family","confirm_share":true,"account_id":"{dms}","tag_filter":{"match":"any","tag_ids":[1]}} > bills
+admin POST /documents/dms/paperless/folders {"name":"Ansicht","visibility":"private","account_id":"{dms}","view_id":7} > view
+ben GET /documents/dms/paperless/folders
+admin GET /documents/dms/paperless/folders
+ben GET /documents/dms/paperless/folders/{bills}/documents?page=1
+ben GET /documents/dms/paperless/folders/{bills}/documents/11/preview
+ben GET /documents/dms/paperless/folders/{bills}/documents/11/download
+ben GET /documents/dms/paperless/folders/{bills}/documents/11/thumbnail
+admin GET /documents/dms/paperless/live-settings/{dms}/tags?page=1
+admin PUT /documents/dms/paperless/live-settings/{dms} {"token_mode":"shared","allowed_tag_ids":[1,2,3],"expected_revision":0,"display_fields":["created","correspondent","tags"]}
+ben GET /documents/dms/paperless/live-settings
+admin GET /documents/dms/paperless/tags?account_id={dms}&folder_id={bills}&page=1
+ben GET /documents/dms/paperless/folders/{bills}/documents/11/tags
+admin PUT /documents/dms/paperless/folders/{bills}/documents/11/tags {"tags":[1,2],"expected_tags":[1]}
+ben GET /documents/dms/paperless/folders/{bills}/documents?page=1
+admin PUT /documents/dms/paperless/folders/{bills}/documents/11/tags {"tags":[1],"expected_tags":[1,2]}
+admin GET /documents/dms/paperless/documents/{linked}/tags
+admin PUT /documents/dms/paperless/documents/{linked}/tags {"tags":[1,2],"expected_tags":[1]}
+admin PUT /documents/dms/paperless/documents/{linked}/tags {"tags":[1],"expected_tags":[1,2]}
+admin PUT /documents/dms/paperless/folders/{bills} {"name":"Alle Rechnungen","visibility":"private","allowed_member_ids":[]}
+admin PUT /documents/dms/paperless/live-settings/{dms} {"token_mode":"personal","allowed_tag_ids":null,"expected_revision":1,"display_fields":["created"]}
+admin PUT /documents/dms/paperless/live-settings/{dms}/token {"api_token":"paperless-token-123"}
+admin GET /documents/dms/paperless/live-settings
+admin DELETE /documents/dms/paperless/live-settings/{dms}/token
+admin DELETE /documents/dms/paperless/folders/{view}
+admin DELETE /documents/dms/accounts/{dms}
+ben GET /documents

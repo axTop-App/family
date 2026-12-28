@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long press on the app's icon. The links are read by AppShortcut.parse
+     (lib/core/shortcuts/app_shortcut.dart); a path must exist on both sides. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_task"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_task"
+        android:shortcutShortLabel="@string/shortcut_new_task_short"
+        android:shortcutLongLabel="@string/shortcut_new_task_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.axtop.family"
+            android:targetClass="app.axtop.family.MainActivity"
+            android:data="yuvomi://open/tasks/new"/>
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_event"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_event"
+        android:shortcutShortLabel="@string/shortcut_new_event_short"
+        android:shortcutLongLabel="@string/shortcut_new_event_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.axtop.family"
+            android:targetClass="app.axtop.family.MainActivity"
+            android:data="yuvomi://open/calendar/new"/>
+    </shortcut>
+    <shortcut
+        android:shortcutId="shopping"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_shopping"
+        android:shortcutShortLabel="@string/shortcut_shopping_short"
+        android:shortcutLongLabel="@string/shortcut_shopping_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.axtop.family"
+            android:targetClass="app.axtop.family.MainActivity"
+            android:data="yuvomi://open/shopping"/>
+    </shortcut>
+</shortcuts>

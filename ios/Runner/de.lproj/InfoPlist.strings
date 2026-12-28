@@ -1,0 +1,7 @@
+"NSFaceIDUsageDescription" = "Mit Face ID entsperrst du die App und die Verwaltung und bestätigst Buchungen.";
+"NSCameraUsageDescription" = "Mit der Kamera scannst du den QR-Code zum Anmelden und nimmst Fotos auf, die du anhängst.";
+"NSLocationWhenInUseUsageDescription" = "Mit deinem ungefähren Standort zeigt die App das Wetter an deinem Ort.";
+"NSLocalNetworkUsageDescription" = "Die App verbindet sich mit deinem eigenen Yuvomi-Server, der in deinem Heimnetz stehen kann.";
+"shortcut.task" = "Neue Aufgabe";
+"shortcut.event" = "Neuer Termin";
+"shortcut.shopping" = "Einkauf";

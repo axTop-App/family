@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The folders in the cache of the app that other apps get at, one file
+     at a time and only when the app hands it over: where the camera app
+     writes a photo for a new document, where the vCard of a contact lies
+     that is shared, and where a file lies that the app gives out, such as
+     the mapping profile of a collection calendar. -->
+<paths>
+    <cache-path name="capture" path="capture/"/>
+    <cache-path name="vcard" path="vcard/"/>
+    <cache-path name="export" path="export/"/>
+</paths>

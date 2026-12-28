@@ -1,0 +1,55 @@
+# Rewards: who takes part, the catalogue, requests, points and money.
+ben GET /rewards/overview
+ben GET /rewards/catalog
+admin GET /rewards/participants
+admin PUT /rewards/participants/2 {"enabled":true}
+admin PUT /rewards/participants/1 {"enabled":true}
+admin GET /rewards/participants
+ben GET /rewards/overview
+admin POST /rewards/catalog {"name":"Kino","cost":50,"icon":"film","description":"Mit Popcorn","quantity":2} ^r1 > cinema
+admin POST /rewards/catalog {"name":"Eis","cost":10} > ice
+admin POST /rewards/bonus {"user_id":2,"delta":100,"reason":"Gut gemacht"} ^b1
+admin POST /rewards/bonus {"user_id":2,"delta":-5}
+ben POST /tasks {"title":"Müll","points":20,"assigned_to":[2]} > bin
+ben PATCH /tasks/{bin}/status {"status":"done"}
+ben GET /rewards/overview
+ada GET /rewards/overview
+ben GET /rewards/ledger
+ben GET /rewards/ledger?user_id=2&limit=2
+ben POST /rewards/redemptions {"catalog_id":"{cinema}","note":"Samstag"} ^x1 > wish
+ben POST /rewards/redemptions {"catalog_id":"{ice}"} > cone
+ben GET /rewards/redemptions
+ben GET /rewards/redemptions?status=pending
+admin GET /rewards/redemptions
+admin PATCH /rewards/redemptions/{wish} {"action":"fulfill"}
+admin PATCH /rewards/redemptions/{cone} {"action":"reject"}
+ben GET /rewards/redemptions
+ben GET /rewards/ledger
+ben GET /rewards/catalog
+admin GET /rewards/catalog?all=1
+admin PATCH /rewards/redemptions/{cone} {"action":"reopen"}
+ben PATCH /rewards/redemptions/{cone} {"action":"cancel"}
+ben GET /rewards/overview
+admin PATCH /rewards/catalog/{ice} {"cost":15,"is_active":false}
+ben GET /rewards/catalog
+admin GET /rewards/catalog?all=1
+admin DELETE /rewards/catalog/{ice}
+ben GET /rewards/money
+admin POST /rewards/money/accounts {"user_id":2}
+admin POST /rewards/money/entries {"user_id":2,"amount":"25.00","direction":"credit","reason":"Start"} ^m1
+admin POST /rewards/money/entries {"user_id":2,"amount":"5","direction":"debit"}
+admin PUT /rewards/money/plans/2 {"amount":"3.50","frequency":"weekly","anchor_day":1}
+ben GET /rewards/money
+admin GET /rewards/money
+ben GET /rewards/money/ledger
+admin GET /rewards/money/ledger?user_id=2&limit=1
+ben POST /rewards/redemptions {"kind":"withdrawal","amount":"4.00","note":"Heft"} > cash
+ben GET /rewards/redemptions?kind=money
+ben GET /rewards/redemptions?kind=all
+admin PATCH /rewards/redemptions/{cash} {"action":"fulfill"}
+ben GET /rewards/money
+ben GET /rewards/money/ledger
+admin DELETE /rewards/money/plans/2
+admin POST /rewards/money/entries {"user_id":2,"amount":"16","direction":"debit"}
+admin DELETE /rewards/money/accounts/2
+ben GET /rewards/money

@@ -1,0 +1,53 @@
+# Members, invites, permissions, wall displays, second factor of everyone.
+admin GET /auth/users
+ben GET /auth/users
+ben GET /displays/people !403
+admin POST /auth/users {"username":"clara","display_name":"Clara","password":"clara-passwort-1","family_role":"child","avatar_color":"#FF9500","birth_date":"2016-02-03"} > clara=user.id
+admin GET /auth/users
+admin PATCH /auth/users/{clara} {"display_name":"Clara K.","family_role":"child","system_admin":false}
+ben GET /family/members
+admin POST /auth/users/{clara}/devices/sign-out
+admin GET /auth/invites
+admin POST /auth/invites {"display_name":"Oma","username":"oma","email":"","family_role":"grandparent","permission_preset":"role","system_admin":false,"send_email":false} > invite=data.invite.id,token=data.token
+admin GET /auth/invites
+nobody GET /auth/invites/preview?token={token}
+nobody POST /auth/invites/accept {"token":"{token}","password":"oma-passwort-123"}
+admin GET /auth/invites
+admin POST /auth/invites {"display_name":"Opa","username":"opa","email":"","family_role":"grandparent","permission_preset":"restricted","system_admin":false,"send_email":false} > second=data.invite.id
+admin DELETE /auth/invites/{second}
+admin GET /permissions/catalog
+admin GET /permissions/role/child
+admin GET /permissions/user/{clara}
+admin PUT /permissions/user/{clara} {"modules":{"budget":"none","tasks":"write"},"widgets":{},"capabilities":{}}
+admin GET /permissions/user/{clara}
+admin PUT /permissions/role/child {"modules":{"budget":"none"},"widgets":{},"capabilities":{}}
+admin GET /permissions/role/child
+admin GET /auth/2fa/overview
+admin PUT /auth/2fa/require {"required":true}
+ben GET /auth/me
+admin PUT /auth/2fa/require {"required":false}
+admin DELETE /auth/users/{clara}
+admin GET /auth/users
+admin GET /displays
+admin POST /displays {"display_name":"Flur"} > hall=data.id
+admin POST /displays/{hall}/pairing-code > code=data.code
+wall POST /displays/pair {"code":"{code}","label":"Tablet Flur"}
+admin GET /displays > device=data.0.devices.0.id
+wall GET /displays/people
+wall GET /auth/me
+wall GET /preferences
+wall GET /dashboard?audience=household
+wall GET /tasks
+wall GET /screensaver/photos !403
+wall GET /screensaver/photos/abc !403
+admin PATCH /displays/{hall} {"show_screensaver":true}
+admin PUT /screensaver/config {"url":"http://host.docker.internal:8095","albumId":"","apiKey":"immich-key-123"}
+wall GET /screensaver/photos > photo=data.photos.0.id
+wall GET /screensaver/photos/{photo}
+admin PATCH /displays/{hall} {"device_settings":{"night_from":22,"night_until":6,"idle_seconds":120,"show_clock":true,"cover_photo":false}}
+admin GET /displays
+admin POST /displays/{hall}/devices/{device}/revoke
+admin GET /displays
+admin POST /displays/{hall}/devices/{device}/remove
+admin DELETE /displays/{hall}
+admin GET /displays

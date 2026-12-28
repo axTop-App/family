@@ -1,0 +1,64 @@
+# Meals, recipes and the pantry.
+ben GET /meals?week={monday}
+ben GET /recipes
+ben GET /recipe-providers/status
+ben GET /pantry
+ben POST /pantry {"name":"Mehl","quantity":2,"unit":"kg","location_id":1,"min_quantity":1,"expires_on":"{today+40}"} ^p1 > flour
+ben POST /pantry {"name":"Milch","quantity":1.5,"unit":"l","location_id":2,"expires_on":"{today+2}","notes":"offen"} > milk
+ben POST /pantry {"name":"Dose Tomaten","quantity":3,"unit":"can"} > tin
+ben GET /pantry
+ben PATCH /pantry/{tin} {"quantity":4}
+ben PUT /pantry/{milk} {"name":"Vollmilch","quantity":1,"unit":"l","location_id":2}
+ben POST /pantry/{flour}/take {"amount":0.5}
+ben GET /pantry
+ben POST /pantry/{flour}/take/undo {"amount":0.5}
+ben POST /pantry/locations {"name":"Garage","icon":"warehouse"} > garage
+ben PUT /pantry/locations/{garage} {"name":"Schuppen"}
+ben PATCH /pantry/locations/reorder {"order":["{garage}",1,2,3,4,5]}
+ben GET /pantry
+ben DELETE /pantry/locations/{garage}
+ben POST /recipes {"title":"Pfannkuchen","notes":"Teig ruhen lassen","servings":4,"meal_types":["breakfast","lunch"],"recipe_url":"https://example.org/p","ingredients":[{"name":"Mehl","quantity":"250 g"},{"name":"Milch","quantity":"500 ml"},{"name":"Eier","quantity":"3"}]} ^r1 > pancakes
+ben GET /recipes > flourin=data.0.ingredients.0.id
+ben PUT /recipes/{pancakes} {"title":"Pfannkuchen","notes":"Teig ruhen lassen","preparation":"1. Rühren.","servings":4,"ingredients":[{"name":"Mehl","quantity":"250 g"}]}
+ben PUT /recipes/{pancakes} {"title":"Pfannkuchen süß","servings":2,"meal_types":["dessert"],"ingredients":[{"name":"Mehl","quantity":"125 g"},{"name":"Zucker","quantity":"1 EL"}]}
+ben GET /recipes > flourin=data.0.ingredients.0.id
+ben PUT /recipes/{pancakes}/ingredient-match {"name":"Zucker","pantryItemId":"{flour}"}
+ben GET /recipes
+ben POST /recipes/{pancakes}/take-from-pantry {}
+ben GET /pantry
+ben POST /shopping {"name":"Woche"} > list
+ben POST /recipes/{pancakes}/to-shopping-list {"listId":"{list}"}
+ben GET /shopping/{list}/items > item=data.0.id
+ben POST /meals {"date":"{today}","meal_type":"dinner","title":"Pfannkuchen","recipe_id":"{pancakes}","cook_user_id":1,"ingredients":[{"name":"Mehl","quantity":"125 g"}]} ^m1 > dinner
+ben POST /meals {"date":"{today}","meal_type":"breakfast","title":"Müsli","notes":"mit Obst","repeat_weekly":true,"repeat_until":"{today+21}"} > cereal
+ben GET /meals?week={today}
+ben GET /meals?week={today+7}
+ben GET /meals/suggestions?q=pf
+ben GET /meals/suggestions
+ben PUT /meals/{dinner} {"title":"Pfannkuchen herzhaft","cook_user_id":null}
+ben POST /meals/{dinner}/ingredients {"name":"Käse","quantity":"100 g"} > cheese
+ben PATCH /meals/ingredients/{cheese} {"quantity":"200 g"}
+ben GET /meals?week={today}
+ben POST /meals/{dinner}/to-shopping-list {"listId":"{list}"}
+ben POST /meals/week-to-shopping-list {"listId":"{list}","week":"{today}"}
+ben DELETE /meals/ingredients/{cheese}
+ben POST /meals/apply-plan {"assignments":[{"date":"{today+1}","meal_type":"lunch","title":"Suppe"}],"skip_occupied":true}
+ben GET /meals?week={today}
+ben DELETE /meals/{cereal}?scope=series
+ben DELETE /meals/{dinner}
+ben GET /meals?week={today}
+ben PATCH /shopping/items/{item} {"is_checked":1}
+ben POST /pantry/import-shopping {"list_id":"{list}","items":[{"shopping_item_id":"{item}","quantity":1,"unit":"kg"}]} > change=data.changes
+ben GET /pantry
+ben POST /pantry/import-shopping/undo {"changes":"{change}"}
+ben GET /pantry
+ben POST /pantry/take/undo {"changes":[{"pantry_item_id":"{milk}","quantity_taken":0.5}]}
+ben GET /pantry > product=products.0.id
+ben DELETE /pantry/{tin}
+ben GET /pantry
+ben POST /pantry {"name":"Salz","quantity":1,"unit":"pkg"} > salt,saltproduct=data.product_id
+ben DELETE /pantry/{salt}
+ben DELETE /pantry/products/{saltproduct}
+ben GET /pantry
+ben DELETE /recipes/{pancakes}
+ben GET /recipes

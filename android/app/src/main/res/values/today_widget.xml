@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_widget_title">Today</string>
+    <string name="today_widget_description">What the day brings: appointments, tasks that are due, collections, your shift and shopping.</string>
+    <string name="today_widget_open_app">Open axTop Family to load the day.</string>
+    <string name="today_widget_signed_out">Not signed in.</string>
+    <color name="today_widget_surface">#FFFBFAFF</color>
+    <color name="today_widget_text">#FF1C1B20</color>
+    <color name="today_widget_muted">#FF5F5C68</color>
+</resources>

@@ -1,0 +1,56 @@
+# What the administration connects: mail, channels, photos, recipes, storage.
+admin GET /email/config
+admin PUT /email/config {"host":"host.docker.internal","port":2525,"secure":"none","user":"smtp-user","pass":"smtp-pass-123","fromAddress":"yuvomi@example.org","fromName":"Yuvomi"}
+admin GET /email/config
+admin POST /email/test {"to":"ada@example.org"}
+admin PATCH /auth/me/profile {"email":"ada@example.org"}
+ben GET /shopping/send-recipients
+ben POST /shopping {"name":"Woche"} > list
+ben POST /shopping/{list}/items {"name":"Milch"}
+ben POST /shopping/{list}/send {"userId":1}
+admin GET /notifications/providers
+admin GET /notifications/channels
+admin POST /notifications/channels {"provider":"ntfy","name":"Handy","enabled":true,"config":{"baseUrl":"http://host.docker.internal:8093","topic":"familie"},"secrets":{"token":"tk_123"}} ^n1 > channel=data.id
+admin POST /notifications/channels {"provider":"webhook","name":"Haus","enabled":true,"config":{"baseUrl":"http://host.docker.internal:8093/hook","payloadTemplate":""}} > hook=data.id
+admin GET /notifications/channels
+admin POST /notifications/channels/{channel}/test
+admin PUT /notifications/channels/{channel} {"name":"Handy","enabled":false,"config":{"baseUrl":"http://host.docker.internal:8093","topic":"alle"}}
+admin PUT /notifications/channels/{hook} {"enabled":false}
+admin GET /notifications/channels
+admin DELETE /notifications/channels/{hook}
+admin GET /screensaver/config
+admin PUT /screensaver/config {"url":"http://host.docker.internal:8095","albumId":"","apiKey":"immich-key-123"}
+admin GET /screensaver/config
+admin POST /screensaver/test
+admin GET /recipe-providers/status
+admin POST /recipe-providers/accounts {"provider":"mealie","name":"Mealie","base_url":"http://host.docker.internal:8092","api_token":"mealie-token-123"} > mealie=data.id
+admin GET /recipe-providers/status
+ben GET /recipe-providers/status
+admin POST /recipe-providers/accounts/{mealie}/sync
+admin GET /recipe-providers/status
+ben GET /recipes
+admin PATCH /recipe-providers/accounts/{mealie} {"external_url":"http://rezepte.example.org"}
+admin PATCH /recipe-providers/accounts/{mealie} {"enabled":false}
+admin GET /recipe-providers/status
+admin DELETE /recipe-providers/accounts/{mealie}
+ben GET /recipes
+admin GET /recipe-providers/status
+admin GET /documents/storage/config
+admin POST /documents/storage/test {"enabled":true,"url":"http://host.docker.internal:8090/dav","username":"anna","password":"anna-pass-123","path":"yuvomi"}
+admin PUT /documents/storage/config {"enabled":true,"url":"http://host.docker.internal:8090/dav","username":"anna","password":"anna-pass-123","path":"yuvomi"}
+admin PUT /documents/storage/config {"selected_upload_backend":"webdav"}
+admin GET /documents/storage/config
+admin PUT /documents/storage/config {"selected_upload_backend":"local"}
+admin GET /documents/storage/config
+nobody GET /version
+benweb PATCH /auth/me/profile {"email":"ben@example.org"}
+nobody POST /auth/forgot-password {"identifier":"ben"}
+nobody POST /auth/reset-password/check {"token":"{mailtoken}"}
+nobody POST /auth/reset-password {"token":"{mailtoken}","password":"kurz"} !400
+nobody POST /auth/reset-password {"token":"{mailtoken}","password":"neues-passwort-1"}
+nobody POST /auth/reset-password/check {"token":"{mailtoken}"}
+nobody POST /auth/reset-password {"token":"{mailtoken}","password":"neues-passwort-2"} !400
+ben GET /auth/me !401
+benweb GET /auth/me !401
+nobody POST /auth/login {"username":"ben","password":"ben-passwort-123"} !401
+nobody POST /auth/login {"username":"ben","password":"neues-passwort-1"}

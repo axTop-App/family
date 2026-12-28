@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_widget_title">Heute</string>
+    <string name="today_widget_description">Was der Tag bringt: Termine, fällige Aufgaben, Abholungen, deine Schicht und der Einkauf.</string>
+    <string name="today_widget_open_app">axTop Family öffnen, um den Tag zu laden.</string>
+    <string name="today_widget_signed_out">Nicht angemeldet.</string>
+</resources>

@@ -1,0 +1,42 @@
+# The household: overview, search, settings, areas, people.
+ben GET /version
+nobody GET /version
+ben GET /preferences
+ada GET /preferences
+ben GET /dashboard
+ben GET /dashboard?audience=household
+ben GET /family/members
+ben GET /weather
+ben POST /tasks {"title":"Steuer abgeben","due_date":"{today}","assigned_to":[2]}
+ben POST /notes {"title":"Steuer","content":"Belege suchen","pinned":true}
+ben POST /shopping {"name":"Markt"} > market
+ben POST /shopping/{market}/items {"name":"Steuerheft"}
+ben POST /calendar {"title":"Steuerberater","start_datetime":"{today+1}T10:00","end_datetime":"{today+1}T11:00"}
+ada POST /budget {"title":"Steuerrückzahlung","amount":100,"date":"{today}","category":"Sonstiges Einkommen"}
+ben POST /contacts {"name":"Büro Klar","category":"misc","notes":"Steuerberatung"}
+ben POST /recipes {"title":"Steuerkuchen","notes":"zum Feiern"}
+ben POST /pantry {"name":"Steuersalz","quantity":1,"unit":"pcs","expires_on":"{today}"}
+ben POST /pantry {"name":"Hefe","quantity":2,"unit":"pcs","expires_on":"{today+3}"}
+ben POST /inventory/items {"name":"Kasse","brand":"Steuermann"}
+ben POST /birthdays {"name":"Sina Steuer","birth_date":"1990-05-04"}
+ben POST /documents {"name":"Steuerbescheid","original_name":"b.txt","content_data":"data:text/plain;base64,SGFsbG8=","visibility":"family"}
+ben GET /dashboard
+ada GET /dashboard
+ben GET /dashboard?audience=household
+ben GET /search?q=steuer
+ben GET /calendar?from={today}&to={today+365}
+ben GET /search?q=xyzunbekannt
+ben PUT /preferences {"tasks_default_visibility":"private"}
+ben PUT /preferences {"calendar_default_reminders":[15,60],"calendar_default_assign_me":true}
+ben PUT /preferences {"module_order":["tasks","calendar","notes"]}
+ben PUT /preferences {"visible_meal_types":["lunch","dinner"]}
+ben GET /preferences
+admin PUT /preferences {"date_format":"dmy","time_format":"24h","currency":"EUR"}
+admin PUT /preferences {"timezone":"Europe/Berlin","language":"de"}
+admin PUT /preferences {"disabled_modules":["pantry"]}
+admin PUT /preferences {"app_name":"Zuhause","tasks_show_creator":true,"countdown_grace_days":3,"calendar_default_duration":45,"schedule_hidden_templates":["night"]}
+ben GET /preferences
+ben GET /version
+admin PUT /preferences {"disabled_modules":[]}
+admin PATCH /family/members/reorder {"order":[2,1]}
+ben GET /family/members

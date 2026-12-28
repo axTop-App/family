@@ -1,0 +1,34 @@
+# Documents and folders.
+ben GET /documents
+ben GET /documents/folders
+ben GET /documents/meta/options
+ben POST /documents/folders {"name":"Verträge"} ^f1 > contracts
+ben POST /documents/folders {"name":"Strom","parent_id":"{contracts}"} > power
+ada POST /documents/folders {"name":"Schule"} > school
+ben GET /documents/folders
+ben POST /documents {"name":"Vertrag","original_name":"vertrag.pdf","content_data":"data:application/pdf;base64,JVBERi0xLjQKJcOkw7zDtsOfCjEgMCBvYmoKPDw+PgplbmRvYmoKdHJhaWxlcgo8PC9Sb290IDEgMCBSPj4KJSVFT0YK","category":"home","visibility":"family","folder_id":"{power}","expires_at":"{today+20}","expiry_reminder_days":7,"description":"Neu"} ^d1 > contract
+ben POST /documents {"name":"Bild","original_name":"bild.png","content_data":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==","category":"other","visibility":"private"} > picture
+ben POST /documents {"name":"Zettel","original_name":"zettel.txt","content_data":"data:text/plain;base64,SGFsbG8gV2VsdA==","visibility":"restricted","allowed_member_ids":[1],"subject_user_id":1} > slip
+ben POST /documents {"name":"Automatisch","original_name":"beleg.txt","content_data":"data:text/plain;base64,QmVsZWc=","folder_key":"budget","folder_name":"Budget"} > receipt
+ben GET /documents
+ada GET /documents
+ben GET /documents/folders
+ben GET /documents?folder_id={power}
+ben GET /documents?expiring=30
+ben GET /documents/{contract}/download
+ben GET /documents/{contract}/preview
+ben GET /documents/{slip}/preview
+ben GET /documents/{picture}/thumbnail !415
+ben GET /documents/{slip}/thumbnail !415
+ben PUT /documents/{contract} {"name":"Stromvertrag","category":"home","visibility":"family","folder_id":"{contracts}","allowed_member_ids":[]}
+ben PATCH /documents/{slip}/archive {"archived":true}
+ben GET /documents?status=archived
+ben GET /documents
+ben PUT /documents/folders/{power} {"name":"Energie"}
+ben GET /documents/folders/{contracts}/delete-impact > snapshot=data.snapshot
+ben DELETE /documents/folders/{school}
+ben DELETE /documents/folders/{contracts}?documents=unfile
+ben GET /documents/folders
+ben GET /documents
+ben DELETE /documents/{picture}
+ben GET /documents

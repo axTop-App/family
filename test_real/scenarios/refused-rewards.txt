@@ -1,0 +1,53 @@
+# What the rewards refuse: too few points, sold out, an account that ended.
+admin PUT /rewards/participants/2 {"enabled":true}
+admin POST /rewards/catalog {"name":"Kino","cost":50,"quantity":1} ^r1 > cinema
+admin POST /rewards/catalog {"name":"Theater","cost":50} ^r1 !409
+admin POST /rewards/catalog {"name":"Eis","cost":10} > ice
+ben POST /rewards/redemptions {"catalog_id":"{cinema}"} !400
+admin POST /rewards/bonus {"user_id":2,"delta":200} ^b1
+admin POST /rewards/bonus {"user_id":2,"delta":300} ^b1 !409
+admin POST /rewards/bonus {"user_id":2,"delta":0} !
+admin POST /rewards/bonus {"user_id":987654,"delta":5} !
+ben POST /rewards/redemptions {"catalog_id":"{cinema}"} ^x1 > first
+ben POST /rewards/redemptions {"catalog_id":"{ice}"} ^x1 !409
+admin PATCH /rewards/redemptions/{first} {"action":"reopen"} !409
+ben POST /rewards/redemptions {"catalog_id":"{cinema}"} > waiting
+admin PATCH /rewards/redemptions/{first} {"action":"fulfill"}
+ben POST /rewards/redemptions {"catalog_id":"{cinema}"} !409
+admin PATCH /rewards/redemptions/{waiting} {"action":"fulfill"} !409
+ben PATCH /rewards/redemptions/{first} {"action":"cancel"} !
+ben PATCH /rewards/redemptions/{first} {"action":"reopen"} !403
+ben POST /rewards/redemptions {"catalog_id":"{ice}"} > cone
+ada PATCH /rewards/redemptions/{cone} {"action":"cancel"} !
+ada PATCH /rewards/redemptions/{cone} {"action":"fulfill"} !
+ben PATCH /rewards/redemptions/{cone} {"action":"fulfill"} !
+admin PATCH /rewards/redemptions/{cone} {"action":"reject"}
+admin POST /rewards/bonus {"user_id":2,"delta":-150}
+admin PATCH /rewards/redemptions/{cone} {"action":"reopen"} !
+admin POST /rewards/bonus {"user_id":2,"delta":-999} !
+ben GET /rewards/overview
+# Pocket money.
+ben POST /rewards/redemptions {"kind":"withdrawal","amount":"4.00"} !400
+admin POST /rewards/money/entries {"user_id":2,"amount":"5","direction":"debit"} !
+admin POST /rewards/money/accounts {"user_id":2,"currency":"USD"} !
+admin POST /rewards/money/accounts {"user_id":2}
+admin POST /rewards/money/entries {"user_id":2,"amount":"5","direction":"credit"} ^m1
+admin POST /rewards/money/entries {"user_id":2,"amount":"6","direction":"credit"} ^m1 !409
+admin POST /rewards/money/entries {"user_id":2,"amount":"50","direction":"debit"} !400
+admin POST /rewards/money/entries {"user_id":2,"amount":"1.005","direction":"credit"} !400
+admin POST /rewards/money/entries {"user_id":2,"amount":"0","direction":"credit"} !400
+admin POST /rewards/money/entries {"user_id":2,"amount":"99999999999999","direction":"credit"} !400
+admin POST /rewards/money/entries {"user_id":2,"amount":"5","direction":"credit","currency":"USD"} !400
+ben POST /rewards/redemptions {"kind":"withdrawal","amount":"50.00"} !400
+ben POST /rewards/redemptions {"kind":"withdrawal","amount":"4.00","currency":"USD"} !400
+ben POST /rewards/redemptions {"kind":"withdrawal","amount":"4.005"} !400
+admin PUT /rewards/money/plans/2 {"amount":"3.50","frequency":"weekly","anchor_day":8} !400
+admin PUT /rewards/money/plans/2 {"amount":"3.50","frequency":"monthly","anchor_day":32} !400
+admin PUT /rewards/money/plans/2 {"amount":"0","frequency":"weekly","anchor_day":1} !400
+ben POST /rewards/redemptions {"kind":"withdrawal","amount":"4.00"} > cash
+ben POST /rewards/redemptions {"kind":"deposit","amount":"1.00"} > want
+admin POST /rewards/money/entries {"user_id":2,"amount":"3","direction":"debit"}
+admin PATCH /rewards/redemptions/{cash} {"action":"fulfill"} !409
+admin DELETE /rewards/money/accounts/2 !409
+admin POST /rewards/money/entries {"user_id":1,"amount":"10000000000","direction":"credit"} !
+ben GET /rewards/money

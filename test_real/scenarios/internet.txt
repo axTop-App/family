@@ -1,0 +1,24 @@
+# What the server asks of services on the internet: holidays, weather
+# places, pictures. Only the form of these answers is compared.
+env GRAVATAR_BASE_URL=https://www.gravatar.com
+admin GET /preferences/holidays/countries
+admin GET /preferences/holidays/subdivisions/DE?lang=de
+admin GET /preferences/holidays/groups/DE
+admin GET /preferences/holidays/groups/DE/DE-NW
+admin PUT /preferences {"holiday_country":"DE","holiday_subdivision":"DE-NW","holiday_group":null,"holiday_show_public":true,"holiday_show_school":false,"holiday_public_color":"#FF3B30","holiday_school_color":"#34C759"}
+admin POST /preferences/holidays/sync {}
+fake holidays
+ben GET /calendar/holidays?from=2027-01-01&to=2027-01-31
+ben GET /weather/geocode?name=K%C3%B6ln&lang=de
+ben GET /weather/geocode?name=K !400
+ben PUT /preferences {"weather_user":{"lat":50.94,"lon":6.96,"city":"Köln"}}
+admin PUT /preferences {"weather_provider":"open-meteo","weather_lat":50.94,"weather_lon":6.96,"weather_city":"Köln","weather_units":"metric","weather_auto_locate":false}
+fake weather
+ben GET /weather?lang=de
+fake gravatar
+benweb POST /auth/me/avatar/gravatar {"email":"niemand-hier@example.org"} !
+benweb PATCH /auth/me/profile {"email":"niemand-hier@example.org"}
+benweb POST /auth/me/avatar/gravatar {"email":"alt@example.org"} !409
+benweb POST /auth/me/avatar/gravatar {"email":"niemand-hier@example.org"} !
+fake logo
+ben POST /budget/subscriptions/logo-search {"query":"example"} !

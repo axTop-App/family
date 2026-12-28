@@ -1,0 +1,20 @@
+# Birthdays, their feed and the contacts that have one.
+ben GET /birthdays
+ben POST /birthdays {"name":"Oma","birth_date":"1948-03-14","notes":"Blumen","reminder_offset":"1440"} ^b1 > granny
+ben POST /birthdays {"name":"Tim","birth_date":"2000-12-31","year_unknown":true,"name_day":"01-24"} > tim
+ada POST /birthdays {"name":"Heute","birth_date":"1990-{today}"} !400
+ben GET /birthdays
+ada GET /birthdays
+ben PUT /birthdays/{granny} {"name":"Oma Erna","reminder_offset":""}
+ben GET /birthdays
+ben POST /contacts {"name":"Lea","birthday":"1999-05-02"} > lea
+ben GET /birthdays/import/candidates
+ben POST /birthdays/import {"contact_ids":["{lea}"]}
+ben GET /birthdays
+ben GET /birthdays/import/candidates
+ben GET /birthdays/feed
+ben POST /birthdays/feed/regenerate
+ben GET /birthdays/feed
+ben DELETE /birthdays/feed
+ben DELETE /birthdays/{tim}
+ben GET /birthdays

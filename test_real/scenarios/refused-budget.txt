@@ -1,0 +1,117 @@
+# What the budget refuses for the state it is in.
+ben GET /budget/categories > inkind=data.0.key
+ben POST /budget/accounts {"name":"Giro","starting_balance":1000} > giro
+ben POST /budget/accounts {"name":"Sparbuch","type":"savings","starting_balance":0} > savings
+ben POST /budget/accounts {"name":"Alt","starting_balance":0} > old
+ben POST /budget/accounts {"name":"Zu viel","starting_balance":1e300} !
+ben PUT /budget/accounts/{old} {"name":"Alt","archived":true}
+ben POST /budget/transfers {"title":"Sparen","amount":10,"date":"{month}-01","from_account_id":"{giro}","to_account_id":"{old}"} !
+ben POST /budget/transfers {"title":"Sparen","amount":10,"date":"{month}-01","from_account_id":"{giro}","to_account_id":"{savings}"} > move
+ben PUT /budget/transfers/{move} {"to_account_id":"{old}"} !
+ben DELETE /budget/accounts/{giro} !409
+ben POST /budget/accounts {"name":"Dollar","currency":"USD","starting_balance":0} > dollar
+ben POST /budget/transfers {"title":"Tausch","amount":10,"date":"{month}-01","from_account_id":"{giro}","to_account_id":"{dollar}"} !400
+ben POST /budget/transfers {"title":"Selbst","amount":10,"date":"{month}-01","from_account_id":"{giro}","to_account_id":"{giro}"} !400
+ben POST /budget/transfers {"title":"Nichts","amount":0,"date":"{month}-01","from_account_id":"{giro}","to_account_id":"{savings}"} !400
+ben POST /budget/loans {"title":"Reise","borrower":"Bank","start_month":"{month}","total_amount":600,"installment_count":3,"direction":"borrowed","account_id":"{dollar}"} > abroad
+ben POST /budget/loans/{abroad}/payments {"installment_number":1,"amount":200,"paid_date":"{month}-01"} !409
+# Categories in use, and the last one.
+ben POST /budget/categories {"name":"Garten","type":"expense"} > garden=data.key
+ben POST /budget/categories/{garden}/subcategories {"name":"Pflanzen"} > plants=data.key
+ben POST /budget/categories/{garden}/subcategories {"name":"Pflanzen"} !
+ben POST /budget/categories {"name":"Garten","type":"expense"} !
+ben POST /budget {"title":"{x201}","amount":-1,"date":"{month}-01"} !400
+ben POST /budget {"title":"Samen","amount":-3,"date":"{month}-01","category":"{garden}","subcategory":"{plants}"} > seeds
+ben POST /budget {"title":"Samen","amount":-3,"date":"{month}-01","category":"{garden}","subcategory":"rent"} !400
+ben POST /budget {"title":"Samen","amount":3,"date":"{month}-01","category":"{garden}"} > plus
+ben PUT /budget/{seeds} {"title":"{x201}"} !400
+ben PUT /budget/{seeds} {"subcategory":"rent"} !400
+ben PUT /budget/{seeds} {"category":"keine"} !400
+ben PUT /budget/{seeds} {"date":"2026-02-30"} !400
+ben PUT /budget/{seeds} {"account_id":987654} !400
+ben DELETE /budget/categories/{garden}/subcategories/{plants} !409
+ben DELETE /budget/categories/{garden} !409
+ben DELETE /budget/{seeds}
+ben DELETE /budget/{plus}
+ben DELETE /budget/categories/{garden}/subcategories/{plants} !409
+ben DELETE /budget/categories/{garden}
+# Repeated bookings.
+ben POST /budget {"title":"Abo","amount":-3,"date":"{month}-01","is_recurring":true,"recurrence_interval":"monthly","recurrence_interval_count":0} !400
+ben POST /budget {"title":"Abo","amount":-3,"date":"{month}-01","is_recurring":true,"recurrence_interval":"nie"} !400
+ben POST /budget {"title":"Miete","amount":-950,"date":"{month}-03","category":"housing","is_recurring":true,"recurrence_interval":"monthly"} > rent
+ben PUT /budget/{rent}/series {"start_date":"{month-1}-03"} !
+ben PUT /budget/{rent}/series {"title":"{x201}"} !400
+ben PUT /budget/{rent}/series {"subcategory":"keine"} !
+# Loans.
+ben POST /budget/loans {"title":"Auto","borrower":"Bank","start_month":"{month-1}","total_amount":600,"installment_count":3,"direction":"borrowed","account_id":"{giro}"} > car
+ben POST /budget/loans {"title":"{x201}","borrower":"Bank","start_month":"{month}","total_amount":600,"installment_count":3} !400
+ben POST /budget/loans {"title":"Auto","borrower":"","start_month":"{month}","total_amount":600,"installment_count":3} !400
+ben POST /budget/loans {"title":"Auto","borrower":"Bank","start_month":"2026-13","total_amount":600,"installment_count":3} !400
+ben POST /budget/loans {"title":"Auto","borrower":"Bank","start_month":"{month}","total_amount":0,"installment_count":3} !400
+ben POST /budget/loans {"title":"Auto","borrower":"Bank","start_month":"{month}","total_amount":600,"installment_count":0} !400
+ben POST /budget/loans {"title":"Auto","borrower":"Bank","start_month":"{month}","total_amount":600,"installment_count":3,"notes":"{x1001}"} !400
+ben POST /budget/loans {"title":"Auto","borrower":"Bank","start_month":"{month}","total_amount":600,"installment_count":3,"currency":"???"} !400
+ben POST /budget/loans {"title":"Auto","borrower":"Bank","start_month":"{month}","total_amount":600,"installment_count":3,"currency":"USD","exchange_rate":0} !400
+ben POST /budget/loans {"title":"Auto","borrower":"Bank","start_month":"{month}","total_amount":600,"installment_count":3,"account_id":987654} !400
+ben POST /budget/loans {"title":"Haus","borrower":"Bank","start_month":"{month-3}","interest_mode":"fixed","principal":1000,"fixed_rate":3,"initial_repayment_rate":50,"paid_installments":-1} !400
+ben POST /budget/loans {"title":"Haus","borrower":"Bank","start_month":"{month-3}","interest_mode":"fixed","principal":1000,"fixed_rate":3,"initial_repayment_rate":50,"paid_installments":999} !400
+ben POST /budget/loans/preview {"interest_mode":"fixed","principal":0,"fixed_rate":3,"initial_repayment_rate":2}
+ben POST /budget/loans/preview {"interest_mode":"fixed","principal":10000,"fixed_rate":101,"initial_repayment_rate":2}
+ben POST /budget/loans/preview {"interest_mode":"fixed","principal":10000,"fixed_rate":3,"initial_repayment_rate":0}
+ben POST /budget/loans/preview {"interest_mode":"fixed_then_variable","principal":10000,"fixed_rate":3,"initial_repayment_rate":2,"fixed_period_months":0,"followup_rate":3}
+ben POST /budget/loans/preview {"interest_mode":"fixed_then_variable","principal":10000,"fixed_rate":3,"initial_repayment_rate":2,"fixed_period_months":12,"followup_rate":-1}
+ben POST /budget/loans/preview {"interest_mode":"fixed_then_variable","principal":10000,"fixed_rate":1,"initial_repayment_rate":1,"fixed_period_months":12,"followup_rate":50}
+ben POST /budget/loans/preview {"interest_mode":"fixed","principal":10000,"fixed_rate":0,"initial_repayment_rate":0.1}
+ben POST /budget/loans {"title":"Haus","borrower":"Bank","start_month":"{month}","interest_mode":"fixed_then_variable","principal":10000,"fixed_rate":1,"initial_repayment_rate":1,"fixed_period_months":12,"followup_rate":50} !400
+ben POST /budget/loans/{car}/payments {"installment_number":1,"amount":700,"paid_date":"{month}-01"} !400
+ben POST /budget/loans/{car}/payments {"installment_number":1,"amount":0,"paid_date":"{month}-01"} !400
+ben POST /budget/loans/{car}/payments {"installment_number":0,"amount":200,"paid_date":"{month}-01"} !400
+ben POST /budget/loans/{car}/payments {"installment_number":1,"amount":200,"paid_date":"2026-02-30"} !400
+ben POST /budget/loans/{car}/payments {"installment_number":1,"amount":200,"paid_date":"{month}-01"} > entry=data.payment.budget_entry_id
+ben PUT /budget/{entry} {"amount":-700} !400
+ben POST /budget/loans/{car}/payments {"installment_number":2,"amount":200,"paid_date":"{month}-01"}
+ben PUT /budget/loans/{car} {"installment_count":1} !400
+ben PUT /budget/loans/{car} {"total_amount":100} !
+ben POST /budget/loans/{car}/payments {"installment_number":3,"amount":200,"paid_date":"{month}-01"} !
+ben POST /budget/loans/{car}/payments {"installment_number":3,"amount":1,"paid_date":"{month}-01"} !
+ben POST /budget/loans {"title":"Rad","borrower":"Bank","start_month":"{month}","total_amount":600,"installment_count":3,"direction":"borrowed"} > bike
+ben POST /budget/loans/{bike}/payments {"installment_number":1,"amount":200,"paid_date":"{month}-01"}
+ben POST /budget/loans/{bike}/payments {"installment_number":1,"amount":200,"paid_date":"{month}-01"} !409
+ben POST /budget/loans/{bike}/payments {"installment_number":4,"amount":1,"paid_date":"{month}-01"} !400
+ada PUT /budget/loans/{car} {"title":"Meins"} !
+# Subscriptions.
+ben POST /budget/subscriptions {"name":"Musik","amount":10,"currency":"EUR","billing_cycle":"monthly","next_payment_date":"{today+3}","end_type":"on_date","end_date":"{today+1}"} !400
+ben POST /budget/subscriptions {"name":"Musik","amount":10,"currency":"EUR","billing_cycle":"monthly","next_payment_date":"{today+3}","end_type":"on_date"} !400
+ben POST /budget/subscriptions {"name":"Musik","amount":10,"currency":"EUR","billing_cycle":"monthly","next_payment_date":"{today+3}","account_id":987654} !400
+ben POST /budget/subscriptions {"name":"Musik","amount":10,"currency":"EUR","billing_cycle":"monthly","next_payment_date":"{today+3}","logo_data":"data:image/png;base64,QUJD"} !400
+ben POST /budget/subscriptions {"name":"Kurs","amount":10,"currency":"EUR","billing_cycle":"monthly","next_payment_date":"{today+3}","end_type":"after_count","occurrence_count":1} > course
+ben POST /budget/subscriptions/{course}/renew
+ben POST /budget/subscriptions/{course}/renew !409
+ben POST /budget/subscriptions {"name":"Heft","amount":10,"currency":"EUR","billing_cycle":"monthly","next_payment_date":"{today+3}","end_type":"after_count","occurrence_count":3} > paper
+ben POST /budget/subscriptions/{paper}/renew
+ben PUT /budget/subscriptions/{paper} {"occurrence_count":1} !400
+ada POST /budget/subscriptions {"name":"Strom","amount":80,"currency":"EUR","billing_cycle":"monthly","next_payment_date":"{today+3}","visibility":"private"} > power
+ben PUT /budget/subscriptions/{power} {"name":"Meins"} !
+# Plans.
+ben PUT /budget/plans/keine {"amount":10} !400
+ben PUT /budget/plans/food {"amount":0} !400
+# Shared expenses.
+admin PATCH /auth/me/profile {"email":"ada@example.org"}
+ben POST /split-expenses/groups {"name":"Reise","type":"household","default_currency":"EUR"} > trip
+ben POST /split-expenses/groups/{trip}/members {"user_id":1}
+ben POST /split-expenses/groups/{trip}/members {"user_id":1} !
+ben POST /split-expenses/groups/{trip}/guests {"display_name":"Gast Gerda","password":"gast-passwort-123","email":"ada@example.org"} !409
+ben POST /split-expenses/groups/{trip}/expenses {"title":"Essen","amount":"30.00","split_method":"equal","participants":[1,2],"category":"groceries","expense_date":"{today}","payer_id":2,"budget_category":"keine"} !
+ben POST /split-expenses/groups/{trip}/expenses {"title":"Essen","amount":"30.00","split_method":"exact","splits":[{"user_id":1,"amount":"20.00"},{"user_id":2,"amount":"20.00"}],"participants":[1,2],"category":"groceries","expense_date":"{today}","payer_id":2} !
+ben POST /split-expenses/groups/{trip}/expenses {"title":"Essen","amount":"30.00","split_method":"equal","participants":[1,2],"category":"groceries","expense_date":"{today}","payer_id":2} > food
+ben POST /split-expenses/groups/{trip}/recurring {"title":"Internet","amount":"29.90","frequency":"monthly","next_run_date":"{today}","split_method":"equal","participants":[1,2],"category":"utilities","payer_id":2} > net
+ben PUT /split-expenses/recurring/{net} {"next_run_date":"{today-1}"} !
+ben DELETE /split-expenses/groups/{trip}/members/1 !
+ben DELETE /split-expenses/groups/{trip} !
+ben POST /split-expenses/groups/{trip}/archive
+ben POST /split-expenses/groups/{trip}/expenses {"title":"Mehr","amount":"3.00","split_method":"equal","participants":[1,2],"category":"groceries","expense_date":"{today}","payer_id":2} !409
+ben PUT /split-expenses/expenses/{food} {"title":"Essen mehr"} !
+ben DELETE /split-expenses/expenses/{food} !
+ben POST /split-expenses/groups/{trip}/settlements {"payer_id":1,"payee_id":2,"amount":"1.00","currency":"EUR"} !
+ben POST /split-expenses/groups/{trip}/members {"user_id":1} !
+ben GET /split-expenses/groups/{trip}/expenses

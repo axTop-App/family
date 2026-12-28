@@ -1,0 +1,46 @@
+# Unterschiede, die gewollt sind: „METHODE /route stelle art # Grund“,
+# * steht für alles, . für die ganze Antwort, ? hinter der Art für das, was
+# nur manchmal abweicht.
+
+# --- Zufällige Werte des echten Servers, im Nachbau fest ---
+POST /auth/devices/pair data.code value # Der Server würfelt den Kopplungscode.
+POST /auth/devices/pair data.link value # Enthält den gewürfelten Kopplungscode.
+POST /auth/devices/pair data.qr value # Bild des Links mit dem gewürfelten Code.
+POST /auth/2fa/setup data.uri value # Enthält das gewürfelte Geheimnis.
+POST /auth/2fa/setup data.qr value # Bild der Adresse mit dem gewürfelten Geheimnis.
+POST /auth/2fa/enable data.recovery_codes[] value # Gewürfelte Ersatzcodes.
+POST /auth/2fa/recovery-codes data.recovery_codes[] value # Gewürfelte Ersatzcodes.
+POST /displays/:p/pairing-code data.code value # Der Server würfelt den Kopplungscode.
+GET /auth/me user.username value # Der Server würfelt den Benutzernamen einer Wandanzeige; die App zeigt ihn nicht.
+GET /auth/users data[].avatar_color value? # Wer eine Einladung annimmt oder als Gast dazukommt, bekommt eine gewürfelte Farbe.
+GET /permissions/catalog data.members[].avatar_color value? # Wer eine Einladung annimmt oder als Gast dazukommt, bekommt eine gewürfelte Farbe.
+GET /displays/people data[].avatar_color value? # Wer eine Einladung annimmt oder als Gast dazukommt, bekommt eine gewürfelte Farbe.
+GET /dashboard users[].avatar_color value? # Wer eine Einladung annimmt oder als Gast dazukommt, bekommt eine gewürfelte Farbe.
+GET /split-expenses/groups/:p/members data[].avatar_color value? # Wer eine Einladung annimmt oder als Gast dazukommt, bekommt eine gewürfelte Farbe.
+POST /split-expenses/groups/:p/guests *avatar_color value? # Ein Gast bekommt eine gewürfelte Farbe.
+
+# --- Teile einer Antwort, die die App nicht liest ---
+GET /dashboard budget* * # Die App liest aus der Übersicht nur countdowns, quicklinks, wastePickups, myShiftsToday, pantryExpiring und housekeeping; alles andere rechnet sie aus den eigenen Daten.
+GET /dashboard rewards* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard health* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard fasting* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard nutrition* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard upcomingEvents* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard weekEvents* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard urgentTasks* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard openTaskCount* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard shoppingOpen* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard shoppingLists* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard pinnedNotes* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard notesTotal* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard birthday* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard memberTodayTasks* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard wallTasks* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+GET /dashboard todayMeals* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
+
+# --- Auskünfte fremder Dienste: verglichen wird nur die Form ---
+GET /preferences/holidays/countries data* * # Die Liste der Länder kommt von OpenHolidays; der Nachbau hält drei davon, darunter eines ohne Schulferien.
+GET /preferences/holidays/subdivisions/* data* length # Die Länder und Regionen kommen von OpenHolidays; der Nachbau hält zwei davon.
+GET /preferences/holidays/subdivisions/* data[].* value # Die Länder und Regionen kommen von OpenHolidays; der Nachbau hält zwei davon.
+GET /weather/geocode data length # Die Orte kommen von Open-Meteo; der Nachbau hält drei davon.
+GET /weather data.* value # Das Wetter von heute.

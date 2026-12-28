@@ -1,0 +1,25 @@
+# Contacts and their categories.
+ben GET /contacts
+ben GET /contacts/categories
+ben GET /contacts/meta
+ben POST /contacts {"name":"Dr. Weiß","category":"doctor","phone":"+49 221 12345","email":"praxis@example.org","address":"Hauptstr. 1, Köln","notes":"Zahnarzt"} ^c1 > doctor
+ben POST /contacts {"firstName":"Lea","lastName":"Sommer","category":"school","birthday":"2015-05-02","phones":[{"label":"Mobil","value":"0151 1","isPrimary":true},{"label":"Privat","value":"0221 2"}],"emails":[{"label":"Privat","value":"lea@example.org"}],"addresses":[{"label":"Privat","street":"Weg 2","city":"Bonn","postalCode":"53111","country":"Deutschland"}],"nickname":"Le","tags":["Schule"]} > lea
+ada POST /contacts {"name":"Zoe"} > zoe
+ben GET /contacts
+ben GET /contacts/{lea}
+ben GET /contacts/{doctor}
+ben GET /contacts?q=lea
+ben PUT /contacts/{doctor} {"name":"Dr. Weiß","category":"doctor","phone":"+49 221 99","photo":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}
+ben GET /contacts/{doctor}
+ben GET /contacts/{doctor}/photo
+ben GET /contacts
+ben POST /contacts/import {"contacts":[{"name":"Neu Eins","phone":"1"},{"name":"Neu Zwei","email":"zwei@example.org"}]}
+ben GET /contacts
+ben POST /contacts/categories {"name":"Verein","color":"var(--color-accent)"} > club=data.key
+ben PUT /contacts/categories/{club} {"name":"Sportverein"}
+ben PATCH /contacts/categories/reorder {"order":["{club}","doctor","school"]}
+ben GET /contacts/categories
+ben DELETE /contacts/categories/{club}
+ben DELETE /contacts/{zoe}
+ben DELETE /contacts {"ids":["{lea}"]}
+ben GET /contacts

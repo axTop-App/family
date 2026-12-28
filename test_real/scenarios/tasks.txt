@@ -1,0 +1,70 @@
+# Tasks: lists, one task, tags, categories, comments, order, archive.
+ben GET /tasks
+ben GET /tasks/categories
+ben GET /tasks/meta/options
+ben GET /tasks/tags
+ben GET /tasks/sync-targets
+ben POST /tasks {"title":"Müll","priority":"none","category":"household","visibility":"all"} ^t1 > bin
+ben POST /tasks {"title":"Steuer","description":"- [ ] Belege\n- [x] Bescheid","priority":"high","category":"misc","due_date":"{today+2}","due_time":"18:00","assigned_to":[1,2],"tags":["Amt","eilig"],"points":20,"visibility":"assignees"} ^t2 > tax
+ben POST /tasks {"title":"Belege suchen","parent_task_id":"{tax}"} > sub
+ben POST /tasks {"title":"Blumen gießen","due_date":"{today}","is_recurring":true,"recurrence_rule":"FREQ=DAILY;INTERVAL=2","assigned_to":[2]} > flowers
+ben POST /tasks {"title":"Nur ich","visibility":"private","countdown":true,"due_date":"{today+5}"} > mine
+ben POST /tasks {"title":"Bald","start_date":"{today+3}","due_date":"{today+6}","locked":true} > soon
+ada POST /tasks {"title":"Rasen","rotation_mode":"round_robin","rotation_pool":[1,2],"assigned_to":[1],"is_recurring":true,"recurrence_rule":"FREQ=WEEKLY","due_date":"{today}"} > lawn
+ben GET /tasks
+ada GET /tasks
+ben GET /tasks?include_future=1
+ben GET /tasks?status=done
+ben GET /tasks/{tax}
+ben GET /tasks/{flowers}
+ben GET /tasks/{lawn}
+ada GET /tasks/{mine} !404
+ben PUT /tasks/{bin} {"title":"Müll rausbringen","priority":"medium","due_date":"{today}"}
+ben PATCH /tasks/{tax}/check {"line":0,"checked":true}
+ben GET /tasks/{tax}
+ben PATCH /tasks/{sub}/status {"status":"done"}
+ben PATCH /tasks/{bin}/status {"status":"done"}
+ben PATCH /tasks/{flowers}/status {"status":"done"}
+ben GET /tasks?include_future=1
+ben GET /tasks/{flowers}
+ben GET /tasks/{flowers}/completions
+ben GET /tasks/{bin}/completions?limit=10
+ben GET /tasks/completions
+ben GET /tasks/completions?user_id=2&limit=1
+ben PATCH /tasks/{bin}/status {"status":"open"}
+ben GET /tasks/completions
+ben POST /tasks/{tax}/comments {"comment":"Bescheid ist da"} > comment
+ada POST /tasks/{tax}/comments {"comment":"Danke"}
+ben PATCH /tasks/{tax}/comments/{comment} {"comment":"Bescheid ist da, endlich"}
+ben GET /tasks/{tax}/comments
+ben DELETE /tasks/{tax}/comments/{comment}
+ben GET /tasks/{tax}/documents
+ben PUT /tasks/{tax}/documents {"document_ids":[]}
+ben GET /tasks/tags
+ben POST /tasks/tags/apply {"ids":["{bin}","{tax}"],"add":["Haus"],"remove":["eilig"]}
+ben PUT /tasks/tags/Haus {"name":"Zuhause"}
+ben DELETE /tasks/tags/Amt
+ben GET /tasks/tags
+ben GET /tasks/{tax}
+ben PATCH /tasks/reorder {"order":["{tax}","{bin}"]}
+ben GET /tasks
+ben POST /tasks/reorder/reset {"ids":["{tax}","{bin}"]}
+ben PATCH /tasks/{bin}/archive {"archived":true}
+ben GET /tasks?archived=only
+ben PATCH /tasks/{bin}/archive {"archived":false}
+ben PATCH /tasks/{bin}/status {"status":"done"}
+ben POST /tasks/archive {"ids":["{bin}"]}
+ben GET /tasks?archived=only
+ben GET /tasks?status=archived
+ben POST /tasks/categories {"name":"Garten"} > garden=data.key
+ben PUT /tasks/categories/{garden} {"name":"Garten und Hof"}
+ben GET /tasks/categories
+ben PATCH /tasks/categories/reorder {"order":["misc","household"]}
+ben DELETE /tasks/categories/{garden}
+ben GET /tasks/meta/options
+admin GET /tasks/points/affected?points=20
+admin POST /tasks/points/rebase {"from":20,"to":30}
+ben GET /tasks/{tax}
+ben DELETE /tasks/{bin}
+ben DELETE /tasks/{tax}
+ben GET /tasks?include_future=1

@@ -1,0 +1,44 @@
+# Shared expenses: groups, members, expenses, balances, payments, standing ones.
+ben GET /split-expenses/meta
+ben GET /split-expenses/dashboard
+ben GET /split-expenses/groups
+ben POST /split-expenses/groups {"name":"WG","type":"household","default_currency":"EUR","description":"Köln"} ^g1 > flat
+ben GET /split-expenses/groups/{flat}/members
+ben GET /split-expenses/groups/{flat}/member-candidates
+ben POST /split-expenses/groups/{flat}/members {"user_id":1}
+ben POST /split-expenses/groups/{flat}/guests {"display_name":"Gast Gerda","password":"gast-passwort-123","email":"gerda@example.org"} ^gg > gerda=data.id
+ben GET /split-expenses/groups/{flat}/members
+ben POST /split-expenses/groups/{flat}/expenses {"title":"Einkauf","amount":"30.00","split_method":"equal","participants":[1,2],"category":"groceries","expense_date":"{today}","payer_id":2} ^e1 > shop
+ada POST /split-expenses/groups/{flat}/expenses {"title":"Strom","amount":"60.50","split_method":"exact","splits":[{"user_id":1,"amount":"20.50"},{"user_id":2,"amount":"40.00"}],"participants":[1,2],"category":"utilities","expense_date":"{today-1}","payer_id":1} > power
+ben GET /split-expenses/groups/{flat}/expenses
+ben GET /split-expenses/groups/{flat}/expenses?limit=1
+ben GET /split-expenses/groups/{flat}/balances
+ben GET /split-expenses/dashboard
+ada GET /split-expenses/dashboard
+ben PUT /split-expenses/expenses/{shop} {"title":"Wocheneinkauf","amount":"36.00","description":null,"currency":"EUR","converted_amount":null,"converted_currency":"EUR","exchange_snapshot":null,"payer_id":2,"split_method":"percentage","participants":[1,2],"splits":[{"user_id":1,"percentage":"25"},{"user_id":2,"percentage":"75"}],"category":"groceries","expense_date":"{today}"}
+ben GET /split-expenses/groups/{flat}/expenses
+ben POST /split-expenses/groups/{flat}/settlements {"payer_id":2,"payee_id":1,"amount":"10.00","currency":"EUR","notes":"bar"} ^z1 > pay
+ben GET /split-expenses/groups/{flat}/balances
+ben GET /split-expenses/groups/{flat}/activity
+ben POST /split-expenses/groups/{flat}/settlements/{pay}/reverse
+ben GET /split-expenses/groups/{flat}/balances
+ben GET /split-expenses/groups/{flat}/activity
+ben POST /split-expenses/groups/{flat}/recurring {"title":"Internet","amount":"29.90","frequency":"monthly","next_run_date":"{today+5}","split_method":"shares","participants":[1,2],"splits":[{"user_id":1,"shares":2},{"user_id":2,"shares":1}],"category":"utilities","payer_id":1} > net
+ben GET /split-expenses/groups/{flat}/recurring
+ben PUT /split-expenses/recurring/{net} {"title":"Internet schnell","amount":"39.90"}
+ben POST /split-expenses/recurring/{net}/pause {}
+ben GET /split-expenses/groups/{flat}/recurring
+ben POST /split-expenses/recurring/{net}/pause {}
+ben DELETE /split-expenses/recurring/{net}
+ben GET /split-expenses/groups/{flat}/recurring
+ben PATCH /split-expenses/groups/{flat} {"name":"WG Köln"}
+ben DELETE /split-expenses/expenses/{shop}
+ben GET /split-expenses/groups/{flat}/expenses
+ben DELETE /split-expenses/groups/{flat}/members/{gerda}
+ben GET /split-expenses/groups
+ben POST /split-expenses/groups/{flat}/archive
+ben GET /split-expenses/groups?status=archived
+ben POST /split-expenses/groups/{flat}/unarchive
+ben POST /split-expenses/groups {"name":"Leer"} > empty
+ben DELETE /split-expenses/groups/{empty}
+ben GET /split-expenses/groups

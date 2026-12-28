@@ -1,0 +1,31 @@
+# Gründe, die die App unterscheidet und die sich am echten Server hier nicht
+# auslösen lassen: „grund # warum“. Der Nachbau folgt für sie dem Code des
+# Servers.
+
+# --- fremde Dienste ---
+google_reauth_required # Nur mit einem angemeldeten Google-Konto, dessen Zugriff abläuft.
+outlook_reauth_required # Nur mit einem angemeldeten Microsoft-Konto, dessen Zugriff abläuft.
+outlook_auto_sync_overrides # Nur mit einem angemeldeten Microsoft-Konto.
+gravatar_not_image # Gravatar müsste etwas anderes als ein Bild schicken.
+gravatar_too_large # Gravatar müsste ein zu großes Bild schicken.
+gravatar_rate_limited # Zehn Abrufe in kurzer Zeit; der Vergleich fragt den fremden Dienst nur einmal.
+recipe_providers_sync_certificate # Schon das Verbinden prüft das Zertifikat; es müsste danach ablaufen.
+
+# --- Zeit und Gleichzeitigkeit ---
+idempotency_in_progress # Zwei gleiche Anfragen müssten sich überholen.
+refresh_in_progress # Zwei Abrufe derselben Quelle müssten sich überholen.
+rewards_reopen_expired # Erst zehn Minuten nach der Entscheidung.
+next_run_not_after_last_booking # Erst nach der stündlichen Buchung einer Dauerbuchung.
+
+# --- Mengen ---
+balance_too_large # Der höchste Stand braucht rund 9.000 Buchungen.
+kitchen_transfer_too_large # Erst über 1.000 Zutaten in einer Übernahme.
+account_balance_invalid # JSON trägt keine unendliche Zahl; alles andere hält das Schema ab.
+
+# --- gleicher Name, anderer Ort ---
+too_large # So nennt die App selbst eine zu große Datei; am Server gehört der Grund zum Einspielen von Modulen, das die App nicht hat.
+private # In der App die Sichtbarkeit eines Eintrags; am Server ein Urteil über Push-Adressen, das nie hinausgeht.
+invalid # Am Server ein Urteil über Push-Adressen, das nie hinausgeht.
+scope # In der App der Name eines Feldes; am Server ein Urteil, das als eigener Text hinausgeht.
+guest # In der App die Rolle in einer Kostengruppe; am Server ein Urteil, das als eigener Text hinausgeht.
+busy # In der App eine Art der Verfügbarkeit; am Server gehört der Grund zum Einspielen von Modulen.

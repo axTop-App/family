@@ -1,0 +1,20 @@
+# Routen der App, deren Gelingen sich nicht vergleichen lässt:
+# „METHODE /route stelle art # Grund“. Die Absage ohne Anmeldung beim
+# fremden Dienst ist für jede davon verglichen; der Nachbau antwortet sonst
+# nach dem Code des Servers.
+
+# --- Google Kalender: braucht ein echtes Google-Konto und eine angemeldete Anwendung ---
+GET /calendar/google/calendars * * # Nur mit einem angemeldeten Google-Konto.
+PATCH /calendar/google/calendars * * # Nur mit einem angemeldeten Google-Konto.
+POST /calendar/google/sync * * # Nur mit einem angemeldeten Google-Konto.
+
+# --- Outlook: braucht ein echtes Microsoft-Konto und eine angemeldete Anwendung ---
+GET /calendar/outlook/accounts/:p/calendars * * # Nur mit einem angemeldeten Microsoft-Konto.
+PATCH /calendar/outlook/accounts/:p/calendars * * # Nur mit einem angemeldeten Microsoft-Konto.
+PUT /calendar/outlook/accounts/:p * * # Nur mit einem angemeldeten Microsoft-Konto.
+DELETE /calendar/outlook/accounts/:p * * # Nur mit einem angemeldeten Microsoft-Konto.
+POST /calendar/outlook/sync * * # Nur mit einem angemeldeten Microsoft-Konto.
+
+# --- Weitere Dienste von Google und Gravatar ---
+POST /documents/storage/google-drive/test * * # Nur mit einem angemeldeten Google-Konto.
+POST /auth/me/avatar/gravatar * * # Der Server fragt dafür Gravatar; ein Konto mit Bild gibt es hier nicht.

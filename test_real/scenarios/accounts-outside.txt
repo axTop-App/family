@@ -1,0 +1,57 @@
+# Calendars and address books of other servers.
+admin GET /calendar/caldav/accounts
+admin GET /calendar/apple/status
+admin GET /calendar/google/status
+admin GET /calendar/outlook/status
+admin POST /calendar/caldav/accounts {"name":"Radicale","caldavUrl":"http://host.docker.internal:5232","username":"anna","password":"anna-pass-123"} > dav=data.accountId
+admin GET /calendar/caldav/accounts
+admin GET /calendar/caldav/accounts/{dav}/calendars?refresh=true
+admin GET /calendar/caldav/accounts/{dav}/calendars > url=data.0.calendarUrl
+admin PATCH /calendar/caldav/accounts/{dav}/calendars {"calendarUrl":"{url}","enabled":true,"deleteEvents":false}
+admin GET /calendar/caldav/accounts/{dav}/calendars
+admin POST /calendar/caldav/sync
+admin GET /calendar/caldav/accounts
+ben GET /calendar/caldav/accounts !403
+ben GET /calendar/sync-targets
+admin GET /calendar/caldav/accounts/{dav}/reminder-lists > list=data.0.listUrl
+admin PATCH /calendar/caldav/accounts/{dav}/reminder-lists {"listUrl":"{list}","enabled":true,"targetModule":"tasks","defaultAssigneeUserIds":[2]}
+admin POST /calendar/caldav/reminders/sync
+admin GET /calendar/caldav/accounts/{dav}/reminder-lists
+ben GET /tasks/sync-targets
+admin PATCH /calendar/external-calendars {"source":"caldav","external_id":"{url}","default_assignee_user_ids":[2]}
+admin GET /calendar/external-calendars/default-assignee-backfill > count=data.count,token=data.token
+admin POST /calendar/external-calendars/default-assignee-backfill {"expected_count":"{count}","expected_token":"{token}","moves":[]}
+admin GET /calendar/external-calendars/default-assignee-backfill
+admin DELETE /calendar/caldav/accounts/{dav}?deleteEvents=true
+admin GET /calendar/caldav/accounts
+admin POST /calendar/apple/connect {"url":"http://host.docker.internal:5232","username":"anna","password":"anna-pass-123"}
+admin GET /calendar/apple/status
+admin POST /calendar/apple/sync
+admin DELETE /calendar/apple/mirrored-events
+admin DELETE /calendar/apple/disconnect?deleteEvents=true
+admin GET /calendar/google/calendars !
+admin PATCH /calendar/google/calendars {"calendarId":"a","enabled":true} !
+admin POST /calendar/google/sync !
+admin PUT /calendar/google/readonly {"readonly":true} !
+admin DELETE /calendar/google/mirrored-events !
+admin DELETE /calendar/google/disconnect?deleteEvents=true !
+admin GET /calendar/outlook/accounts/1/calendars !
+admin PATCH /calendar/outlook/accounts/1/calendars {"calendarId":"a","enabled":true} !
+admin PUT /calendar/outlook/accounts/1 {"name":"a"} !
+admin DELETE /calendar/outlook/accounts/1 !
+admin POST /calendar/outlook/sync !
+admin POST /documents/storage/google-drive/test !
+admin DELETE /documents/storage/google-drive/disconnect !
+admin GET /contacts/cardav/accounts
+admin POST /contacts/cardav/accounts {"name":"Adressen","cardavUrl":"http://host.docker.internal:5232","username":"anna","password":"anna-pass-123"} > card=data.account.id
+admin GET /contacts/cardav/accounts
+admin GET /contacts/cardav/accounts/{card}/addressbooks > book=data.0.id
+admin POST /contacts/cardav/accounts/{card}/addressbooks/refresh
+admin PUT /contacts/cardav/addressbooks/{book} {"enabled":true}
+admin POST /contacts/cardav/accounts/{card}/sync
+ben GET /contacts
+admin PUT /contacts/cardav/accounts/{card} {"name":"Adressbuch","cardavUrl":"http://host.docker.internal:5232","username":"anna"}
+admin GET /contacts/cardav/accounts
+admin DELETE /contacts/cardav/accounts/{card}
+ben GET /contacts
+admin GET /contacts/cardav/accounts

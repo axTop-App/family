@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_new_task_short">New task</string>
+    <string name="shortcut_new_task_long">New task</string>
+    <string name="shortcut_new_event_short">Appointment</string>
+    <string name="shortcut_new_event_long">New appointment</string>
+    <string name="shortcut_shopping_short">Shopping</string>
+    <string name="shortcut_shopping_long">Shopping</string>
+    <color name="shortcut_icon_background">#FFECE6FF</color>
+    <color name="shortcut_icon_foreground">#FF4B3F8F</color>
+</resources>

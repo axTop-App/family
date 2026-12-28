@@ -1,0 +1,144 @@
+# What documents, Paperless and the connected services refuse.
+ben POST /documents/folders {"name":"Eins"} > one
+ben POST /documents/folders {"name":"Eins"} !
+ben POST /documents/folders {"name":"Zwei","parent_id":"{one}"} > two
+ben POST /documents/folders {"name":"Drei","parent_id":"{two}"} > three
+ben POST /documents/folders {"name":"Vier","parent_id":"{three}"} > four
+ben POST /documents/folders {"name":"Fünf","parent_id":"{four}"} > five
+ben POST /documents/folders {"name":"Sechs","parent_id":"{five}"} !
+ben POST /documents/folders {"name":"Sieben","parent_id":987654} !
+ben PUT /documents/folders/{one} {"name":"Eins","parent_id":"{two}"} !
+ben POST /documents {"name":"Leer","original_name":"leer.txt","content_data":"data:text/plain;base64,"} !400
+ben POST /documents {"name":"Programm","original_name":"a.exe","content_data":"data:application/x-msdownload;base64,QUJD"} !400
+ben POST /documents {"name":"Falsch","original_name":"a.txt","content_data":"kein"} !400
+ben POST /documents {"name":"Zettel","original_name":"zettel.txt","content_data":"data:text/plain;base64,SGFsbG8gV2VsdA==","visibility":"family"} > slip
+ada PUT /documents/{slip} {"name":"Meins"} !
+ada DELETE /documents/{slip} !
+ada POST /documents {"name":"Geheim","original_name":"zettel.txt","content_data":"data:text/plain;base64,SGFsbG8gV2VsdA==","visibility":"private"} > secret
+ben GET /documents/{secret}/preview !
+ben DELETE /documents/{secret} !
+# Paperless.
+admin POST /documents/dms/accounts {"provider":"paperless","name":"Fort","base_url":"http://host.docker.internal:8099","api_token":"egal"} > gone=data.id
+admin POST /documents/dms/accounts/{gone}/test
+admin GET /documents/dms/search?account_id={gone}&q=strom !
+admin POST /documents/dms/link {"account_id":"{gone}","dms_document_id":"11"} !
+admin POST /documents/dms/push {"account_id":"{gone}","document_id":"{slip}"} !
+admin GET /documents/dms/paperless/filter-tags?account_id={gone}&page=1 !
+admin GET /documents/dms/paperless/saved-views?account_id={gone}&page=1 !
+admin POST /documents/dms/accounts {"provider":"paperless","name":"Falsch","base_url":"http://host.docker.internal:8091","api_token":"falsch"} > wrong=data.id
+admin POST /documents/dms/accounts/{wrong}/test
+admin GET /documents/dms/search?account_id={wrong}&q=strom !
+admin GET /documents/dms/paperless/filter-tags?account_id={wrong}&page=1 !
+admin POST /documents/dms/link {"account_id":"{wrong}","dms_document_id":"11"} !
+admin DELETE /documents/dms/accounts/{wrong}
+admin DELETE /documents/dms/accounts/{gone}
+admin DELETE /documents/dms/accounts/{gone} !404
+admin POST /documents/dms/accounts {"provider":"paperless","name":"Paperless","base_url":"http://host.docker.internal:8091","api_token":"paperless-token-123"} > dms=data.id
+admin POST /documents/dms/accounts {"provider":"paperless","name":"Paperless","base_url":"http://host.docker.internal:8091","api_token":"paperless-token-123"} !409
+admin POST /documents/dms/link {"account_id":"{dms}","dms_document_id":"999"} !
+admin POST /documents/dms/link {"account_id":"{dms}","dms_document_id":"11","visibility":"family"} > linked=data.id
+admin POST /documents/dms/link {"account_id":"{dms}","dms_document_id":"11","visibility":"family"} !
+admin POST /documents/dms/push {"account_id":"{dms}","document_id":"{linked}"} !400
+admin POST /documents/dms/push {"account_id":987654,"document_id":"{slip}"} !
+admin POST /documents/dms/push {"account_id":"{dms}","document_id":987654} !
+admin POST /documents/dms/paperless/folders {"name":"Rechnungen","visibility":"family","account_id":"{dms}","tag_filter":{"match":"any","tag_ids":[1]}} !
+admin POST /documents/dms/paperless/folders {"name":"Rechnungen","visibility":"family","confirm_share":true,"account_id":"{dms}","tag_filter":{"match":"any","tag_ids":[1]}} > bills
+admin POST /documents/dms/paperless/folders {"name":"Fehlt","visibility":"private","account_id":"{dms}","view_id":999} !
+admin POST /documents/dms/paperless/folders {"name":"Fehlt","visibility":"private","account_id":"{dms}","tag_filter":{"match":"any","tag_ids":[999]}} !
+ben POST /documents/dms/paperless/folders {"name":"Meins","visibility":"private","account_id":"{dms}","tag_filter":{"match":"any","tag_ids":[1]}} !
+ben GET /documents/dms/paperless/folders/{bills}/documents/999/preview !
+ben GET /documents/dms/paperless/folders/{bills}/documents/12/preview !
+ben GET /documents/dms/paperless/folders/987654/documents?page=1 !
+admin POST /documents/dms/paperless/folders {"name":"Besonderes","visibility":"private","account_id":"{dms}","view_id":8} !
+admin POST /documents/dms/paperless/folders {"name":"Steuer","visibility":"private","account_id":"{dms}","tag_filter":{"match":"any","tag_ids":[3]}} > taxes
+admin GET /documents/dms/paperless/folders/{taxes}/documents?page=1
+admin GET /documents/dms/paperless/folders/{taxes}/documents?page=2 !502
+admin GET /documents/{linked}/preview
+# Without its tag a document leaves the folder. Not document 11: dms.txt
+# changes that one, and both run at the same time.
+admin POST /documents/dms/link {"account_id":"{dms}","dms_document_id":"13","visibility":"family"} > car=data.id
+admin POST /documents/dms/paperless/folders {"name":"Auto","visibility":"private","account_id":"{dms}","tag_filter":{"match":"any","tag_ids":[4]}} > cars
+admin PUT /documents/dms/paperless/folders/{cars}/documents/13/tags {"tags":[2],"expected_tags":[2,4]}
+admin GET /documents/dms/paperless/folders/{cars}/documents/13/tags !404
+admin GET /documents/dms/paperless/folders/{cars}/documents?page=1
+admin PUT /documents/dms/paperless/documents/{car}/tags {"tags":[2,4],"expected_tags":[2]}
+admin GET /documents/dms/paperless/folders/{taxes}/documents/14/preview !415
+admin GET /documents/dms/paperless/folders/{taxes}/documents/14/download
+admin PUT /documents/dms/paperless/folders/{bills}/documents/11/tags {"tags":[1,3],"expected_tags":[2]} !
+admin PUT /documents/dms/paperless/live-settings/{dms} {"token_mode":"shared","allowed_tag_ids":[1,2],"expected_revision":0,"display_fields":["created"]}
+admin PUT /documents/dms/paperless/live-settings/{dms} {"token_mode":"shared","allowed_tag_ids":[1,2],"expected_revision":0,"display_fields":["created"]} !
+admin PUT /documents/dms/paperless/folders/{bills}/documents/11/tags {"tags":[1,3],"expected_tags":[1]} !400
+admin PUT /documents/dms/paperless/live-settings/{dms} {"token_mode":"personal","allowed_tag_ids":null,"expected_revision":1,"display_fields":["created"]}
+ben GET /documents/dms/paperless/folders/{bills}/documents?page=1 !
+ben GET /documents/dms/paperless/folders/{bills}/documents/11/preview !
+ben PUT /documents/dms/paperless/live-settings/{dms}/token {"api_token":"falsch"} !
+ben PUT /documents/dms/paperless/live-settings/987654/token {"api_token":"paperless-token-123"} !
+admin GET /documents/dms/search?account_id=987654&q=strom !
+admin DELETE /documents/dms/accounts/{dms}
+admin GET /documents/{linked}/preview !404
+admin GET /documents/{linked}/download !404
+admin GET /documents/{linked}/thumbnail !404
+admin GET /documents/dms/paperless/documents/{linked}/tags !404
+admin GET /documents
+# Pictures for the display, and channels.
+admin POST /screensaver/test !400
+admin PUT /screensaver/config {"url":"http://host.docker.internal:8095","albumId":"","apiKey":"falsch"}
+admin POST /screensaver/test !502
+fake immich 501
+admin PUT /screensaver/config {"url":"http://host.docker.internal:8094","albumId":"","apiKey":"immich-key-123"}
+admin POST /screensaver/test !502
+fake immich ok
+admin PUT /screensaver/config {"url":"http://host.docker.internal:8099","albumId":"","apiKey":"immich-key-123"}
+admin POST /screensaver/test !502
+admin PUT /screensaver/config {"apiKey":"{x1001}"} !400
+admin PUT /screensaver/config {"url":"kein"} !400
+admin PUT /screensaver/config {"albumId":"kein"} !400
+admin POST /recipe-providers/accounts {"provider":"mealie","name":"Mealie","base_url":"http://host.docker.internal:8092","api_token":"falsch"} !
+admin POST /recipe-providers/accounts {"provider":"mealie","name":"Mealie","base_url":"http://host.docker.internal:8099","api_token":"falsch"} !
+admin POST /recipe-providers/accounts {"provider":"mealie","name":"Mealie","base_url":"http://host.docker.internal:8092","api_token":"mealie-token-123"} > mealie=data.id
+admin POST /recipe-providers/accounts/{mealie}/sync
+ben GET /recipes > mirrored=data.0.id
+ben PUT /recipes/{mirrored} {"title":"Meins"} !403
+ben DELETE /recipes/{mirrored} !403
+admin DELETE /recipe-providers/accounts/{mealie}
+fake recipes 401
+admin POST /recipe-providers/accounts {"provider":"mealie","name":"Mealie","base_url":"http://host.docker.internal:8096","api_token":"mealie-401"} > a401=data.id
+admin POST /recipe-providers/accounts/{a401}/sync
+admin GET /recipe-providers/status
+admin DELETE /recipe-providers/accounts/{a401}
+fake recipes 404
+admin POST /recipe-providers/accounts {"provider":"mealie","name":"Mealie","base_url":"http://host.docker.internal:8096","api_token":"mealie-404"} > a404=data.id
+admin POST /recipe-providers/accounts/{a404}/sync
+admin GET /recipe-providers/status
+admin DELETE /recipe-providers/accounts/{a404}
+fake recipes 500
+admin POST /recipe-providers/accounts {"provider":"mealie","name":"Mealie","base_url":"http://host.docker.internal:8096","api_token":"mealie-500"} > a500=data.id
+admin POST /recipe-providers/accounts/{a500}/sync
+admin GET /recipe-providers/status
+admin DELETE /recipe-providers/accounts/{a500}
+fake recipes json
+admin POST /recipe-providers/accounts {"provider":"mealie","name":"Mealie","base_url":"http://host.docker.internal:8096","api_token":"mealie-json"} > ajson=data.id
+admin POST /recipe-providers/accounts/{ajson}/sync
+admin GET /recipe-providers/status
+admin DELETE /recipe-providers/accounts/{ajson}
+fake recipes weg
+admin POST /recipe-providers/accounts {"provider":"mealie","name":"Mealie","base_url":"http://host.docker.internal:8096","api_token":"mealie-weg"} > aweg=data.id
+admin POST /recipe-providers/accounts/{aweg}/sync
+admin GET /recipe-providers/status
+admin DELETE /recipe-providers/accounts/{aweg}
+fake recipes warten
+admin POST /recipe-providers/accounts {"provider":"mealie","name":"Mealie","base_url":"http://host.docker.internal:8096","api_token":"mealie-warten"} > awarten=data.id
+admin POST /recipe-providers/accounts/{awarten}/sync
+admin GET /recipe-providers/status
+fake recipes ok
+admin POST /recipe-providers/accounts/987654/sync !
+admin POST /documents/storage/test {"enabled":true,"url":"http://host.docker.internal:8090/dav","username":"anna","password":"falsch","path":"yuvomi"} !
+admin POST /documents/storage/test {"enabled":true,"url":"http://host.docker.internal:8099/dav","username":"anna","password":"falsch","path":"yuvomi"} !
+admin PUT /documents/storage/config {"enabled":true,"url":"http://host.docker.internal:8090/dav","username":"anna","password":"anna-pass-123","path":"yuvomi"}
+admin PUT /documents/storage/config {"enabled":true,"url":"http://host.docker.internal:8090/anders","username":"otto","path":"yuvomi"} !
+admin POST /notifications/channels {"provider":"ntfy","name":"Handy","enabled":true,"config":{"baseUrl":"http://host.docker.internal:8099","topic":"familie"},"secrets":{}} > channel=data.id
+admin POST /notifications/channels/{channel}/test !
+admin PUT /notifications/channels/987654 {"enabled":false} !
+admin POST /email/test {"to":"ada@example.org"} !
+admin PUT /email/config {"host":"host.docker.internal","port":8099,"secure":"none","user":"","pass":"","fromAddress":"yuvomi@example.org","fromName":"Yuvomi"}
+admin POST /email/test {"to":"ada@example.org"} !

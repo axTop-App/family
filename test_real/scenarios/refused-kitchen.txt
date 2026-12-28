@@ -1,0 +1,83 @@
+# What the kitchen and the lists refuse for the state they are in.
+ben POST /shopping {"name":"Woche"} > list
+ben GET /shopping/send-recipients
+ben POST /shopping/{list}/send {"userId":1} !422
+benweb PATCH /auth/me/profile {"email":"ben@example.org"}
+ben POST /shopping/{list}/send {"userId":2} !422
+admin PUT /email/config {"host":"host.docker.internal","port":2525,"secure":"none","user":"","pass":"","fromAddress":"yuvomi@example.org","fromName":"Yuvomi"}
+ben POST /shopping/{list}/send {"userId":2} !422
+ben POST /shopping/{list}/send {"userId":987654} !
+ben POST /shopping/{list}/items {"name":"Milch"} ^i1 > milk
+ben POST /shopping/{list}/items {"name":"Brot"} ^i1 !409
+ben POST /shopping/categories {"name":"Garten"} > garden
+ben POST /shopping/categories {"name":"Garten"} !
+ben POST /shopping/stores {"name":"Rewe"} > store
+ben POST /shopping/stores {"name":"Rewe"} !
+ben PATCH /shopping/items/{milk} {"store_id":987654} !
+ben PATCH /shopping/items/{milk} {"list_id":987654} !
+ben PATCH /shopping/items/{milk} {"price_cents":-1} !
+# Recipes and what they put on a list.
+ben POST /recipes {"title":"Pfannkuchen","ingredients":[{"name":"Mehl","quantity":"250 g"}]} > pancakes,flour=data.ingredients.0.id
+ben POST /recipes/{pancakes}/to-shopping-list {"listId":987654} !
+ben POST /recipes/{pancakes}/to-shopping-list {"listId":"{list}","ingredientIds":[987654],"quantities":["1 kg"]} !409
+ben POST /recipes/{pancakes}/to-shopping-list {"listId":"{list}","quantities":["1 kg"]} !
+ben POST /recipes/{pancakes}/take-from-pantry {"ingredient_ids":[987654]} !
+ben POST /meals/apply-plan {"assignments":[],"skip_occupied":true} !
+ben POST /meals {"date":"{today}","meal_type":"dinner","title":"Leer","recipe_id":987654} !
+ben POST /meals {"date":"{today}","meal_type":"dinner","title":"Nudeln","ingredients":[{"name":"Nudeln"}]} > noodles
+ben PUT /meals/{noodles} {"cook_user_id":987654} !
+ben POST /meals/{noodles}/to-shopping-list {"listId":987654} !
+# The pantry: places and products.
+ben POST /pantry {"name":"Salz","quantity":1,"unit":"pkg"} > salt,product=data.product_id
+ben DELETE /pantry/products/{product} !409
+ben PATCH /pantry/{salt} {"location_id":987654} !
+ben POST /pantry/{salt}/take {"amount":5} !
+ben POST /pantry/locations {"name":"Garage"} > garage
+ben POST /pantry/locations {"name":"Garage"} !
+ben DELETE /pantry/locations/{garage}
+ben DELETE /pantry/locations/1 !
+ben DELETE /pantry/locations/2 !
+ben DELETE /pantry/locations/3 !
+ben DELETE /pantry/locations/4 !
+ben DELETE /pantry/locations/5 !
+ben GET /pantry/locations
+# The last one of its kind stays.
+ben GET /shopping/categories > c0=data.0.id,c1=data.1.id,c2=data.2.id,c3=data.3.id,c4=data.4.id,c5=data.5.id,c6=data.6.id,c7=data.7.id,c8=data.8.id,c9=data.9.id
+ben DELETE /shopping/categories/{c1}
+ben DELETE /shopping/categories/{c2}
+ben DELETE /shopping/categories/{c3}
+ben DELETE /shopping/categories/{c4}
+ben DELETE /shopping/categories/{c5}
+ben DELETE /shopping/categories/{c6}
+ben DELETE /shopping/categories/{c7}
+ben DELETE /shopping/categories/{c8}
+ben DELETE /shopping/categories/{c9}
+ben DELETE /shopping/categories/{c0} !400
+# Quick links have a limit.
+ben POST /quick-links {"name":"Link 0","url":"https://example.org/0"}
+ben POST /quick-links {"name":"Link 1","url":"https://example.org/1"}
+ben POST /quick-links {"name":"Link 2","url":"https://example.org/2"}
+ben POST /quick-links {"name":"Link 3","url":"https://example.org/3"}
+ben POST /quick-links {"name":"Link 4","url":"https://example.org/4"}
+ben POST /quick-links {"name":"Link 5","url":"https://example.org/5"}
+ben POST /quick-links {"name":"Link 6","url":"https://example.org/6"}
+ben POST /quick-links {"name":"Link 7","url":"https://example.org/7"}
+ben POST /quick-links {"name":"Link 8","url":"https://example.org/8"}
+ben POST /quick-links {"name":"Link 9","url":"https://example.org/9"}
+ben POST /quick-links {"name":"Link 10","url":"https://example.org/10"}
+ben POST /quick-links {"name":"Link 11","url":"https://example.org/11"}
+ben POST /quick-links {"name":"Link 12","url":"https://example.org/12"}
+ben POST /quick-links {"name":"Link 13","url":"https://example.org/13"}
+ben POST /quick-links {"name":"Link 14","url":"https://example.org/14"}
+ben POST /quick-links {"name":"Link 15","url":"https://example.org/15"}
+ben POST /quick-links {"name":"Link 16","url":"https://example.org/16"}
+ben POST /quick-links {"name":"Link 17","url":"https://example.org/17"}
+ben POST /quick-links {"name":"Link 18","url":"https://example.org/18"}
+ben POST /quick-links {"name":"Link 19","url":"https://example.org/19"}
+ben POST /quick-links {"name":"Link 20","url":"https://example.org/20"}
+ben POST /quick-links {"name":"Link 21","url":"https://example.org/21"}
+ben POST /quick-links {"name":"Link 22","url":"https://example.org/22"}
+ben POST /quick-links {"name":"Link 23","url":"https://example.org/23"}
+ben POST /quick-links {"name":"Zu viel","url":"https://example.org/x"} !400
+ben PUT /quick-links/987654 {"name":"Fehlt","url":"https://example.org/x"} !
+ben PUT /quick-links/order {"ids":[987654]} !

@@ -1,0 +1,46 @@
+# The own account: profile, password, devices, second factor, ending.
+ben GET /auth/me
+ada GET /auth/me
+admin GET /auth/me
+ben GET /auth/devices
+benweb PATCH /auth/me/profile {"display_name":"Ben B.","avatar_color":"#5856D6","phone":"0221 77","email":"ben@example.org","birth_date":"1990-04-12"}
+ben GET /auth/me
+ben GET /auth/users
+ben GET /contacts
+ben GET /birthdays
+benweb POST /auth/devices/pair {"server":"https://yuvomi.example"} > code=data.code
+nobody POST /auth/devices/pair/redeem {"code":"{code}","name":"Tablet","platform":"android","device_id":"tablet-0001"}
+ben GET /auth/devices > tablet=data.1.id
+benweb GET /auth/devices
+ben DELETE /auth/devices/{tablet}
+ben GET /auth/devices
+benweb GET /auth/2fa
+ben GET /auth/2fa !403
+benweb POST /auth/2fa/setup > secret=data.secret
+benweb POST /auth/2fa/enable {"code":"000000"} !400
+benweb POST /auth/2fa/enable {"code":"{totp-1}"}
+benweb GET /auth/2fa
+nobody POST /auth/login {"username":"ben","password":"ben-passwort-123"}
+half POST /auth/login {"username":"ben","password":"ben-passwort-123"}
+half POST /auth/2fa/verify {"code":"000000"} !
+half POST /auth/2fa/verify {"code":"{totp}"}
+benweb POST /auth/2fa/recovery-codes {"code":"{totp+1}"} > recovery=data.recovery_codes.0
+benweb POST /auth/2fa/disable {"code":"{recovery}"}
+benweb GET /auth/2fa
+half GET /auth/me
+half POST /auth/devices {"name":"Zweitgerät","platform":"android","device_id":"zweitgeraet-01"}
+half POST /auth/logout
+benweb GET /auth/passkeys/config
+benweb GET /auth/passkeys
+nobody GET /auth/passkeys/config
+nobody GET /auth/oidc/config
+nobody POST /auth/forgot-password {"identifier":"ben"}
+nobody POST /auth/reset-password/check {"token":"gibtesnicht"}
+nobody POST /auth/reset-password {"token":"gibtesnicht","password":"neues-passwort-1"} !400
+nobody POST /auth/login {"username":"ben","password":"falsch-falsch-1"} !401
+ada DELETE /auth/devices/current
+ada GET /auth/me !401
+benweb PATCH /auth/me/password {"current_password":"ben-passwort-123","new_password":"ben-passwort-456"}
+nobody POST /auth/login {"username":"ben","password":"ben-passwort-456"}
+nobody GET /auth/me !401
+ben GET /auth/me !401

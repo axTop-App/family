@@ -1,0 +1,94 @@
+# What health, contacts, birthdays, notes and tasks refuse for their state.
+ben POST /health/vitals {"type":"bp","value_num":80,"value_num2":120,"unit":"mmHg","measured_at":"{today}T07:30"} !400
+ben POST /health/vitals {"type":"bp","value_num":120,"value_num2":80,"unit":"mmHg","measured_at":"{today}T07:30"} > pressure
+ben PATCH /health/vitals/{pressure} {"value_num":70} !400
+ben POST /health/vitals {"type":"weight","value_num":-1,"unit":"kg","measured_at":"{today}T07:30"} !400
+ada PATCH /health/vitals/{pressure} {"value_num":130} !
+ada DELETE /health/vitals/{pressure} !
+ben POST /health/medications {"name":"Vitamin D","stock_qty":30,"schedules":[{"time_of_day":"08:00","days_mask":127,"dose_qty":1}]} > vitamin
+ben GET /health/medications?include=schedules,logs&logs_from={today} > schedule=data.0.schedules.0.id
+ben POST /health/medications/{vitamin}/logs {"status":"pending","schedule_id":"{schedule}","scheduled_at":"{today}T08:00"} > planned
+ben POST /health/logs/{planned}/undo {"stock_credit":1} !409
+ben POST /health/logs/{planned}/skip
+ben POST /health/logs/{planned}/skip !
+ben POST /health/logs/{planned}/take {"stock_deduct":1} !
+ada POST /health/logs/{planned}/undo {} !
+ben POST /health/cycle/import {"csv":"start_date,end_date\n"} !400
+ben POST /health/cycle/import {"csv":""} !400
+ben POST /health/cycle/import {"csv":"{rows501}"} !400
+ben POST /health/cycle/import {"csv":"{x102401}"} !400
+ben POST /health/cycle/import {"csv":"start_date,end_date\n2026-13-40,quatsch\n"} !
+ben POST /health/cycle/periods {"start_date":"{today-4}","end_date":"{today-9}"} !400
+ben POST /health/cycle/periods {"start_date":"{today-4}"} > now
+ben POST /health/cycle/periods {"start_date":"{today-4}"} !
+ada PATCH /health/cycle/periods/{now} {"note":"x"} !
+ben POST /health/fasting {"start_tzid":"Europe/Berlin","start_at":"{at-3}","goal_minutes":960} !
+ben POST /health/fasting {"start_tzid":"Europe/Berlin","start_at":"{at-3}","goal_minutes":960,"acknowledge_safety":true} > fast,rev=data.revision
+ben POST /health/fasting {"start_tzid":"Europe/Berlin","start_at":"{at-2}","goal_minutes":960,"acknowledge_safety":true} !
+ben PATCH /health/fasting/{fast} {"goal_minutes":840,"expected_revision":99} !
+ben POST /health/fasting/{fast}/finish {"expected_revision":"{rev}","end_at":"{at-9}"} !
+# Contacts, their categories, and the birthdays tied to them.
+ben POST /contacts/categories {"name":"Verein"} > club=data.key
+ben POST /contacts/categories {"name":"Verein"} !
+ben POST /contacts {"name":"Trainer","category":"{club}","email":"trainer@example.org"} > coach
+ben DELETE /contacts/categories/{club} !409
+ben GET /contacts
+benweb PATCH /auth/me/profile {"email":"ben@example.org"}
+ada GET /contacts > first=data.0.id,second=data.1.id,third=data.2.id
+ben PUT /contacts/{first} {"name":"Ada","category":"misc","email":"fremd@example.org"} !
+ben DELETE /contacts/{first} !
+ben DELETE /contacts/{second} !
+ben DELETE /contacts {"ids":["{first}","{second}"]} !
+ben PUT /contacts/{first} {"name":"Ada","category":"misc","email":"ben@example.org"} !
+ben POST /contacts {"name":"Lea","birthday":"1999-05-02"} > lea
+ben POST /birthdays {"name":"Lea","birth_date":"1999-05-02","contact_id":"{lea}"} > bday
+ben POST /birthdays {"name":"Lea zwei","birth_date":"1999-05-02","contact_id":"{lea}"} !
+ben POST /birthdays {"name":"Lea drei","birth_date":"1999-05-02","contact_id":987654} !
+ben POST /birthdays/import {"contact_ids":[987654]} !
+ben POST /birthdays/import {"contact_ids":["{lea}"]} !
+benweb PATCH /auth/me/profile {"birth_date":"1990-04-12"}
+ben GET /birthdays > mine=data.0.id,second=data.1.id
+ben PUT /birthdays/{mine} {"name":"Ben","contact_id":"{lea}"} !
+ben PUT /birthdays/{second} {"name":"Ben","contact_id":"{coach}"} !
+ben DELETE /birthdays/{mine} !
+ben DELETE /birthdays/{second} !
+# Notes that are locked or of another person.
+ada POST /notes {"title":"Regeln","content":"- [ ] Leise","visibility":"all","locked":true} > rules
+ben PUT /notes/{rules} {"title":"Meins","content":"x"} !403
+ben PATCH /notes/{rules}/check {"line":0,"checked":true} !
+ben PATCH /notes/{rules}/pin {"pinned":true} !
+ben DELETE /notes/{rules} !403
+ada POST /notes {"title":"Geheim","content":"x","visibility":"private"} > secret
+ben PUT /notes/{secret} {"title":"Meins","content":"x"} !
+ben DELETE /notes/{secret} !
+ben POST /notes/categories {"name":"Alle","scope":"household"} !
+ben POST /notes/categories {"name":"Haus","scope":"personal"} > house
+ben POST /notes/categories {"name":"Haus","scope":"personal"} !
+ada PUT /notes/categories/{house} {"name":"Meins"} !
+ada DELETE /notes/categories/{house} !
+# Tasks.
+ben POST /tasks/categories {"name":"Garten"} > garden=data.key
+ben POST /tasks/categories {"name":"Garten"} !
+ben POST /tasks {"title":"Rasen","category":"{garden}"} > lawn
+ben DELETE /tasks/categories/{garden} !409
+ben GET /tasks/categories
+ada POST /tasks {"title":"Geschenk","visibility":"private"} > gift
+ben PATCH /tasks/{gift}/status {"status":"done"} !
+ben DELETE /tasks/{gift} !
+ada POST /tasks {"title":"Verschlossen","locked":true} > closed
+ben PUT /tasks/{closed} {"title":"Meins"} !
+ben DELETE /tasks/{closed} !
+ben PATCH /tasks/{closed}/status {"status":"done"} !
+ben POST /tasks {"title":"Teil","parent_task_id":"{lawn}"} > part
+ben POST /tasks {"title":"Teil vom Teil","parent_task_id":"{part}"} !
+ben POST /tasks {"title":"Teil","parent_task_id":987654} !
+ben POST /tasks {"title":"Reihum","rotation_mode":"round_robin","rotation_pool":[1,987654],"is_recurring":true,"recurrence_rule":"FREQ=WEEKLY","due_date":"{today}"} !
+ben PATCH /tasks/{lawn}/check {"line":0,"checked":true} !
+ada POST /tasks/{lawn}/comments {"comment":"Hallo"} > hello
+ben PATCH /tasks/{lawn}/comments/{hello} {"comment":"x"} !
+ben DELETE /tasks/{lawn}/comments/{hello} !
+ben PUT /tasks/tags/Fehlt {"name":"Da"} !
+ben POST /tasks/points/rebase {"from":20,"to":30} !
+# Availability.
+ben PUT /availability {"state":"busy","expires_at":"{at-3}"} !400
+ben PUT /availability {"state":"busy","expires_at":"quatsch"} !400

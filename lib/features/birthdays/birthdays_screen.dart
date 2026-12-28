@@ -1,0 +1,240 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/auth/auth_controller.dart';
+import '../../core/birthdays/birthdays.dart';
+import '../../core/birthdays/birthdays_held.dart';
+import '../../core/providers.dart';
+import '../../core/time/household_time.dart';
+import '../../core/widgets/area_scaffold.dart';
+import '../../core/widgets/common.dart';
+import '../../core/widgets/member_circle.dart';
+import 'birthdays_providers.dart';
+import '../../l10n/app_localizations.dart';
+
+/// "Today", "tomorrow" or "in N days".
+String birthdayWhen(AppLocalizations l, int days) =>
+    days == 0 ? l.today : l.birthdayInDays(days);
+
+/// The day of a birthday as the person reads it: without the year where
+/// it is unknown.
+String birthdayDayText(AppLocalizations l, Birthday birthday) =>
+    (birthday.yearUnknown
+            ? DateFormat.MMMMd(l.localeName)
+            : DateFormat.yMMMMd(l.localeName))
+        .format(birthday.birthDate);
+
+/// The birthdays of the household.
+class BirthdaysScreen extends ConsumerWidget {
+  const BirthdaysScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final session = ref.watch(authProvider).value;
+    final canWrite = session?.canWrite(birthdaysModule) ?? false;
+    // Taking over needs the contacts too.
+    final canImport = canWrite && (session?.canRead('contacts') ?? false);
+    final today = householdToday(ref.watch(householdZoneProvider).value);
+    void create() => context.push('/more/birthdays/new');
+    return AreaScaffold(
+      module: birthdaysModule,
+      rows: birthdaysArea,
+      title: l.moduleBirthdays,
+      menu: [
+        if (canImport)
+          (
+            label: l.birthdaysImport,
+            onTap: () => context.push('/more/birthdays/import'),
+          ),
+      ],
+      floatingActionButton: canWrite
+          ? FloatingActionButton.extended(
+              onPressed: create,
+              icon: const Icon(Icons.add),
+              label: Text(l.birthdaysAdd),
+            )
+          : null,
+      builder: (context) => BirthdaysList(
+        held: ref.watch(birthdaysHeldProvider) ?? BirthdaysHeld.empty,
+        today: today,
+        onOpen: (birthday) => context.push('/more/birthdays/${birthday.id}'),
+        onCreate: canWrite ? create : null,
+      ),
+    );
+  }
+}
+
+/// The content of the page: a search and the birthdays by the next one.
+class BirthdaysList extends StatefulWidget {
+  const BirthdaysList({
+    super.key,
+    required this.held,
+    required this.today,
+    required this.onOpen,
+    this.onCreate,
+  });
+
+  /// What the device holds of the birthdays.
+  final BirthdaysHeld held;
+
+  /// The household's today, from which the days are counted.
+  final DateTime today;
+  final void Function(Birthday birthday) onOpen;
+
+  /// Opens the form for a new birthday; `null` for an account that may
+  /// only read.
+  final VoidCallback? onCreate;
+
+  @override
+  State<BirthdaysList> createState() => _BirthdaysListState();
+}
+
+class _BirthdaysListState extends State<BirthdaysList> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final all = widget.held.upcoming(widget.today);
+    if (all.isEmpty) {
+      return ScrollableFill(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            EmptyState(
+              icon: Icons.cake_outlined,
+              title: l.birthdaysEmptyTitle,
+              description: l.birthdaysEmptyDescription,
+            ),
+            if (widget.onCreate case final create?)
+              FilledButton.icon(
+                onPressed: create,
+                icon: const Icon(Icons.add),
+                label: Text(l.birthdaysAdd),
+              ),
+          ],
+        ),
+      );
+    }
+    final shown = [
+      for (final birthday in all)
+        if (birthdayMatches(birthday, _search.text)) birthday,
+    ];
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      // Room for the button over the last birthday.
+      padding: const EdgeInsets.only(bottom: 96),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: TextField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: l.birthdaysSearch,
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: MaterialLocalizations.of(context)
+                          .deleteButtonTooltip,
+                      icon: const Icon(Icons.clear),
+                      onPressed: () => setState(_search.clear),
+                    ),
+            ),
+          ),
+        ),
+        if (shown.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 32),
+            child: EmptyState(
+              icon: Icons.search_off,
+              title: l.birthdaysNoMatch,
+            ),
+          ),
+        for (final birthday in shown)
+          ListTile(
+            leading: BirthdayAvatar(birthday: birthday),
+            title: Text(birthday.name),
+            subtitle: Text(
+              [
+                birthdayDayText(l, birthday),
+                if (birthday.nextAge(widget.today) case final age?)
+                  l.birthdayTurnsAge(age),
+              ].join(' · '),
+            ),
+            trailing: Text(
+              birthdayWhen(l, birthday.daysUntil(widget.today)),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: birthday.daysUntil(widget.today) == 0
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            onTap: () => widget.onOpen(birthday),
+          ),
+      ],
+    );
+  }
+}
+
+/// The first letter of a birthday in a circle; a member of the household
+/// with its picture or in its own colour.
+class BirthdayAvatar extends ConsumerWidget {
+  const BirthdayAvatar({super.key, required this.birthday, this.radius = 20});
+
+  final Birthday birthday;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final member = birthday.memberColor;
+    final name = birthday.name.trim();
+    final color = member == null
+        ? scheme.secondaryContainer
+        : parseHexColor(member);
+    final foreground = member == null
+        ? scheme.onSecondaryContainer
+        : Colors.white;
+    final initial = name.isEmpty
+        ? Icon(Icons.cake_outlined, size: radius)
+        : Text(
+            name.characters.first.toUpperCase(),
+            style: TextStyle(fontSize: radius * 0.9),
+          );
+    // The birthday's own photo comes before the member's picture, as in the
+    // web app.
+    final photo = ref.watch(
+      birthdayPhotosProvider.select((all) => all[birthday.id]),
+    );
+    if (photo != null) {
+      return CircleAvatar(
+        radius: radius,
+        backgroundColor: color,
+        foregroundColor: foreground,
+        foregroundImage: MemoryImage(photo),
+        onForegroundImageError: (_, _) {},
+        child: initial,
+      );
+    }
+    return MemberCircle(
+      id: birthday.memberId,
+      radius: radius,
+      color: color,
+      foregroundColor: foreground,
+      child: initial,
+    );
+  }
+}

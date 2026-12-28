@@ -1,0 +1,16 @@
+# A household that signs in elsewhere: accounts without a password.
+env OIDC_ISSUER=https://anmeldung.example.org
+env OIDC_CLIENT_ID=yuvomi
+env OIDC_CLIENT_SECRET=geheim-123
+env OIDC_REDIRECT_URI=https://yuvomi.test/api/v1/auth/oidc/callback
+env AUTH_ALLOW_PASSWORD_LOGIN=false
+fake oidc
+nobody GET /auth/oidc/config !
+admin POST /auth/users {"username":"clara","display_name":"Clara","avatar_color":"#34C759","sso_only":true} !400
+admin PATCH /auth/me/profile {"email":"ada@example.org"}
+admin POST /auth/users {"username":"clara","display_name":"Clara","avatar_color":"#34C759","sso_only":true,"email":"ada@example.org"} !400
+admin POST /auth/users {"username":"clara","display_name":"Clara","avatar_color":"#34C759","sso_only":true,"email":"clara@example.org","password":"clara-passwort-1"} !
+admin POST /auth/users {"username":"clara","display_name":"Clara","avatar_color":"#34C759","sso_only":true,"email":"clara@example.org"} > clara=user.id
+admin PATCH /auth/users/2 {"sso_only":true} !400
+admin PATCH /auth/users/{clara} {"sso_only":false} !
+nobody POST /auth/login {"username":"clara","password":"clara-passwort-1"} !401

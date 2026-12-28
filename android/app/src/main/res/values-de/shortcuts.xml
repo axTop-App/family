@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_new_task_short">Aufgabe</string>
+    <string name="shortcut_new_task_long">Neue Aufgabe</string>
+    <string name="shortcut_new_event_short">Termin</string>
+    <string name="shortcut_new_event_long">Neuer Termin</string>
+    <string name="shortcut_shopping_short">Einkauf</string>
+    <string name="shortcut_shopping_long">Einkauf</string>
+</resources>

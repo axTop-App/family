@@ -1,0 +1,57 @@
+# Shopping: lists, items, categories, stores, prices.
+ben GET /shopping
+ben GET /shopping/categories
+ben GET /shopping/stores
+ben GET /shopping/versions
+ben POST /shopping {"name":"Woche"} ^l1 > list
+ben POST /shopping/{list}/items {"name":"Milch","quantity":"2 l","category":"Sonstiges"} ^i1 > milk
+ben POST /shopping/{list}/items {"name":"Brot","category":"Backwaren","notes":"Roggen","url":"https://example.org/brot"} ^i2 > bread
+ada POST /shopping/{list}/items {"name":"Eier"} ^i3 > eggs
+ben GET /shopping
+ben GET /shopping/{list}/items
+ben GET /shopping/versions
+ben POST /shopping/stores {"name":"Rewe"} > store
+ben POST /shopping/stores {"name":"Hofladen"} > farm
+ben PUT /shopping/stores/{farm} {"name":"Hof"}
+ben GET /shopping/stores
+ben PATCH /shopping/items/{milk} {"price_cents":129,"store_id":"{store}"}
+ben PATCH /shopping/items/{milk} {"is_checked":1}
+ben PATCH /shopping/items/{bread} {"quantity":"1","notes":null}
+ben GET /shopping/{list}/items
+ben GET /shopping
+ben GET /shopping/price-history?name=Milch
+ben GET /shopping/price-history?name=Milch&limit=5&exclude_item_id={milk}
+ben GET /shopping/price-history?name=Nichts
+ben GET /shopping/suggestions?q=mi
+ben GET /shopping/suggestions
+ben PATCH /shopping/{list}/items/reorder {"order":["{eggs}","{milk}"],"category":"Sonstiges"}
+ben GET /shopping/{list}/items
+ben POST /shopping {"name":"Drogerie"} > other
+ben PATCH /shopping/items/{eggs} {"list_id":"{other}"}
+ben GET /shopping/{other}/items
+ben PUT /shopping/{other} {"name":"Drogerie und mehr"}
+ben POST /shopping/{list}/duplicate {"name":"Kopie","resetChecked":true,"keepQuantities":true,"keepNotes":false} > copy
+ben GET /shopping/{copy}/items
+ben DELETE /shopping/{list}/items/checked
+ben GET /shopping/{list}/items
+ben GET /shopping/versions
+ben POST /shopping/categories {"name":"Garten"} > garden
+ben PUT /shopping/categories/{garden} {"name":"Garten und Hof"}
+ben PATCH /shopping/categories/reorder {"order":[2,1]}
+ben GET /shopping/categories
+ben DELETE /shopping/categories/{garden}
+ben GET /shopping/send-recipients
+ben DELETE /shopping/items/{bread}
+ben GET /shopping/{list}/items
+ben DELETE /shopping/stores/{farm}
+ben DELETE /shopping/{copy}
+ben GET /shopping
+# What waits in the pantry and in the plan goes to a list.
+ben POST /pantry {"name":"Mehl","quantity":0,"unit":"kg","min_quantity":1} > flour
+ben POST /shopping/{list}/import-pantry {"items":[{"pantry_item_id":"{flour}","quantity":"1 kg"}]}
+ben GET /shopping/{list}/items
+ben POST /meals {"date":"{today+1}","meal_type":"dinner","title":"Nudeln","ingredients":[{"name":"Spaghetti","quantity":"500 g"},{"name":"Tomaten"}]} > meal
+ben POST /shopping/{list}/import-meal-plan {"from":"{today}","to":"{today+3}","preview":true}
+ben POST /shopping/{list}/import-meal-plan {"from":"{today}","to":"{today+3}"}
+ben GET /shopping/{list}/items
+ben POST /shopping/items/undo-transfer {"ids":[],"ingredient_ids":[]}

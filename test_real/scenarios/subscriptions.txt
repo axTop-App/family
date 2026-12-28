@@ -1,0 +1,28 @@
+# Subscriptions of the budget.
+ben GET /budget/subscriptions
+ben GET /budget/subscriptions/meta
+ben POST /budget/subscriptions/categories {"name":"Medien","color":"#FF9500"} > media
+ben POST /budget/subscriptions/payment-methods {"name":"Paypal zwei"} > paypal
+ben POST /budget/subscriptions {"name":"Musik","amount":10.99,"currency":"EUR","billing_cycle":"monthly","next_payment_date":"{today+3}","reminder_enabled":true,"reminder_days":2,"category_id":"{media}","payment_method_id":"{paypal}","website_url":"https://example.org","notes":"Familie"} ^s1 > music
+ben POST /budget/subscriptions {"name":"Zeitung","amount":240,"currency":"EUR","billing_cycle":"yearly","next_payment_date":"{today+90}","visibility":"private","end_type":"after_count","occurrence_count":3} > paper
+ada POST /budget/subscriptions {"name":"Strom","amount":80,"currency":"EUR","billing_cycle":"monthly","next_payment_date":"{today-1}","enabled":false}
+ben GET /budget/subscriptions
+ada GET /budget/subscriptions
+ben PUT /budget/subscriptions/{music} {"name":"Musik Familie","amount":17.99,"billing_cycle":"monthly"}
+ben POST /budget/subscriptions/{music}/renew > undo=undo.token
+ben GET /budget/subscriptions
+ben POST /budget/subscriptions/{music}/renew/undo {"token":"{undo}"}
+ben GET /budget/subscriptions
+ben PUT /budget/subscriptions/settings {"monthly_budget":100,"base_currency":"EUR"}
+ben GET /budget/subscriptions/meta
+ben PUT /budget/subscriptions/categories/{media} {"name":"Medien und mehr"}
+ben PUT /budget/subscriptions/payment-methods/{paypal} {"name":"Paypal alt"}
+ben GET /budget/subscriptions/meta > c1=data.categories.0.id,c2=data.categories.1.id
+ben PUT /budget/subscriptions/meta/order {"categories":["{media}","{c1}"]}
+ben PUT /budget/subscriptions/meta/order {"payment_methods":["{paypal}",1]}
+ben GET /budget/subscriptions/meta
+ben DELETE /budget/subscriptions/payment-methods/{paypal}
+ben DELETE /budget/subscriptions/categories/{media}
+ben GET /budget/subscriptions
+ben DELETE /budget/subscriptions/{paper}
+ben GET /budget/subscriptions

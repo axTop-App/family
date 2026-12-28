@@ -1,0 +1,67 @@
+# What the accounts refuse: the last admin, a wrong password, the order.
+admin PATCH /auth/users/1 {"display_name":"Ada","system_admin":false} !400
+admin DELETE /auth/users/1 !400
+admin DELETE /auth/users/987654 !
+admin POST /auth/users {"username":"ben","display_name":"Ben zwei","password":"ben-passwort-123"} !409
+admin POST /auth/users {"username":"kurz","display_name":"Kurz","password":"kurz"} !400
+admin PATCH /auth/users/2 {"homeassistant_user_id":"???"} !
+admin PATCH /auth/users/2 {"sso_only":true} !
+admin PATCH /auth/users/2 {"email":"kein"} !
+admin PATCH /family/members/reorder {"order":[1,1]} !400
+admin PATCH /family/members/reorder {"order":[1]} !400
+admin PATCH /family/members/reorder {"order":[1,2]}
+benweb PATCH /family/members/reorder {"order":[1,2]} !403
+stale PATCH /family/members/reorder {"order":[1,2]} !403
+ben PATCH /family/members/reorder {"order":[1,2]} !403
+benweb GET /auth/invites !403
+benweb PUT /preferences {"currency":"USD"} !403
+ada PUT /preferences {"currency":"USD"} !403
+# The own account.
+benweb PATCH /auth/me/password {"current_password":"falsch","new_password":"neues-passwort-123"} !400
+benweb PATCH /auth/me/password {"current_password":"ben-passwort-123","new_password":"kurz"} !400
+benweb POST /auth/2fa/enable {"code":"000000"} !
+benweb POST /auth/2fa/disable {"password":"ben-passwort-123","code":"000000"} !
+benweb POST /auth/2fa/recovery-codes {"password":"ben-passwort-123","code":"000000"} !
+admin PATCH /auth/me/profile {"email":"ada@example.org"}
+benweb PATCH /auth/me/profile {"email":"ada@example.org"} !409
+benweb PATCH /auth/me/profile {"email":"ben@example.org"}
+admin PATCH /auth/me/profile {"email":"kein"} !
+admin PATCH /auth/me/profile {"display_name":""} !
+admin PATCH /auth/me/profile {"birth_date":"2030-02-30"} !
+nobody POST /auth/login {"username":"ben","password":"falsch"} !401
+nobody POST /auth/invites/accept {"token":"keins","password":"oma-passwort-123"} !
+nobody GET /auth/invites/preview?token=keins !
+admin POST /auth/invites {"display_name":"Ben","username":"ben","email":"","family_role":"other","permission_preset":"role","system_admin":false,"send_email":false} !
+admin POST /auth/invites {"display_name":"Oma","username":"oma","email":"","family_role":"other","permission_preset":"role","system_admin":false,"send_email":true} !
+benweb POST /auth/me/avatar/gravatar {"email":"ben@example.org"} !404
+# The second factor.
+benweb POST /auth/2fa/setup > secret=data.secret
+benweb POST /auth/2fa/enable {"code":"{totp-1}"}
+benweb POST /auth/2fa/setup !409
+benweb POST /auth/2fa/enable {"code":"{totp}"} !
+benweb POST /auth/2fa/disable {"code":"000000"} !
+# Accounts that do not sign in: the household help, a member who left.
+admin POST /housekeeping/worker {"display_name":"Maria","daily_rate":80,"rate_type":"daily","payment_schedule":"daily","username":"maria","password":"maria-passwort-123"} !
+nobody POST /auth/login {"username":"maria","password":"maria-passwort-123"} !
+admin POST /auth/users {"username":"clara","display_name":"Clara","avatar_color":"#34C759","password":"clara-passwort-1"} > clara=user.id
+admin PATCH /auth/users/{clara} {"system_admin":true}
+admin PATCH /auth/users/{clara} {"system_admin":false}
+ada POST /tasks {"title":"Für Clara","assigned_to":["{clara}"]} > hers
+admin DELETE /auth/users/{clara}
+nobody POST /auth/login {"username":"clara","password":"clara-passwort-1"} !
+admin PATCH /auth/users/{clara} {"system_admin":true} !
+admin DELETE /auth/users/{clara} !
+# A display on the wall and its device.
+admin POST /displays {"display_name":"Flur"} > hall
+admin POST /displays {"display_name":""} !400
+admin POST /displays/{hall}/pairing-code > first=data.code
+admin POST /displays/{hall}/pairing-code > code=data.code
+wall POST /displays/pair {"code":"{first}","label":"Tablet"} !
+wall POST /displays/pair {"code":"{code}","label":"Tablet"}
+wall POST /displays/pair {"code":"{code}","label":"Tablet"} !
+admin GET /displays > device=data.0.devices.0.id
+admin POST /displays/{hall}/devices/{device}/remove !409
+admin POST /displays/{hall}/devices/987654/revoke !
+wall POST /tasks {"title":"Von der Wand"} !
+wall PUT /preferences {"date_format":"ymd"} !
+wall GET /notes !

@@ -1,0 +1,61 @@
+# The calendar: single events, series, calendars, search, feeds.
+ben GET /calendar/calendars
+ben GET /calendar/sync-targets
+ben GET /calendar?from={today}&to={today+14}
+ben GET /calendar/holidays?from={today}&to={today+30}
+ben POST /calendar {"title":"Zahnarzt","start_datetime":"{today+1}T09:00","end_datetime":"{today+1}T10:00","location":"Praxis","description":"Karte mitnehmen","assigned_to":[2],"color":"#FF2D55"} ^e1 > dentist
+ben POST /calendar {"title":"Urlaub","start_datetime":"{today+3}","end_datetime":"{today+5}","all_day":true,"countdown":true} > holiday
+ben POST /calendar {"title":"Geheim","start_datetime":"{today+2}T18:00","visibility":"private"} > secret
+ben POST /calendar {"title":"Training","start_datetime":"{today}T18:00","end_datetime":"{today}T19:30","recurrence_rule":"FREQ=DAILY;COUNT=6","assigned_to":[1,2]} > training
+ben GET /calendar?from={today}&to={today+14}
+ada GET /calendar?from={today}&to={today+14}
+ben GET /calendar?from={today}&to={today+14}&assigned_to=1
+ben GET /calendar/{dentist}
+ben GET /calendar/{training}
+ada GET /calendar/{secret} !404
+ben PUT /calendar/{dentist} {"title":"Zahnarzt Kontrolle","start_datetime":"{today+1}T11:00","end_datetime":"{today+1}T11:30"}
+ben GET /calendar/search?q=zahn
+ben GET /calendar/search?q=train
+ben GET /calendar?from={today+1}&to={today+2} > occurrence=data.1.recurrence_id
+ben PUT /calendar/{training}/occurrences/{occurrence} {"title":"Training Halle 2"}
+ben GET /calendar?from={today}&to={today+14}
+ben DELETE /calendar/{training}/occurrences/{occurrence}
+ben GET /calendar?from={today}&to={today+14}
+ben GET /calendar?from={today+4}&to={today+4} > later=data.2.recurrence_id
+ben PUT /calendar/{training}/occurrences/{later}/following {"title":"Training spät"} ^tf1 > late
+ben GET /calendar?from={today}&to={today+14}
+ben GET /calendar?from={today+5}&to={today+5} > last=data.2.recurrence_id
+ben DELETE /calendar/{late}/occurrences/{last}/following
+ben GET /calendar?from={today}&to={today+14}
+ben DELETE /calendar/{secret}
+admin POST /calendar/calendars {"name":"Verein","color":"#34C759"} > club
+admin PUT /calendar/calendars/{club} {"name":"Sportverein"}
+admin PATCH /calendar/calendars/reorder {"order":["{club}",1]}
+ben GET /calendar/calendars
+ben POST /calendar {"title":"Spiel","start_datetime":"{today+4}T15:00","local_calendar_id":"{club}"} > game
+ben GET /calendar/{game}
+admin POST /calendar/calendars/{club}/feed/regenerate
+admin GET /calendar/calendars
+admin DELETE /calendar/calendars/{club}/feed
+admin DELETE /calendar/calendars/{club} {"mode":"move","target_calendar_id":1}
+ben GET /calendar/{game}
+ben GET /calendar/feed
+ben POST /calendar/feed/regenerate
+ben GET /calendar/feed
+ben PUT /calendar/feed {"showAssignees":true}
+ben PUT /calendar/feed {"includeBirthdays":true}
+ben GET /calendar/feed
+ben DELETE /calendar/feed
+ben GET /calendar/subscriptions
+ben POST /calendar/subscriptions {"name":"Verein","url":"http://host.docker.internal:8094/verein.ics","color":"#34C759","shared":true} > feed
+ben GET /calendar/subscriptions
+ben GET /calendar?from=2026-01-01&to=2027-12-31 > foreign=data.0.id
+ben PUT /calendar/{foreign} {"title":"Sommerfest neu"}
+ben POST /calendar/{foreign}/reset
+ben GET /calendar/{foreign}
+ben PATCH /calendar/subscriptions/{feed} {"name":"Vereinstermine","shared":false}
+ben POST /calendar/subscriptions/{feed}/sync
+ben GET /calendar/subscriptions
+ben DELETE /calendar/subscriptions/{feed}
+ben POST /calendar/import {"color":"#007AFF","local_calendar_id":1,"ics":"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//EN\r\nBEGIN:VEVENT\r\nUID:a@b\r\nDTSTAMP:20261201T000000Z\r\nDTSTART;VALUE=DATE:20270110\r\nDTEND;VALUE=DATE:20270111\r\nSUMMARY:Import\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"}
+ben GET /calendar?from=2027-01-09&to=2027-01-12

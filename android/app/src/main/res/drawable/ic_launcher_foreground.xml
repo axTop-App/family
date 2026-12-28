@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's sign: a roof over two adults with two children in front. Same
+     paths as tool/icon/icon.svg. The children are cut out of the adults, so
+     the sign also works in a single colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.95"
+        android:scaleY="0.95">
+        <path
+            android:pathData="M28.5,47.5 L54,27 L79.5,47.5"
+            android:strokeColor="#FFD8C2"
+            android:strokeWidth="6.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"/>
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M35.2,53 a5.8,5.8 0 1 1 11.6,0 a5.8,5.8 0 1 1 -11.6,0 Z"/>
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M33 80a2 2 0 0 1 -2-2V70.6A10 10 0 0 1 43.19 60.84A6.1 6.1 0 0 0 44.43 69.55A7.2 7.2 0 0 0 40.8 75.8V80Z"/>
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M61.2,53 a5.8,5.8 0 1 1 11.6,0 a5.8,5.8 0 1 1 -11.6,0 Z"/>
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M75 80a2 2 0 0 0 2-2V70.6A10 10 0 0 0 62.59 61.63A5.8 5.8 0 0 1 63.96 71.58A7 7 0 0 1 67.4 77.6V80Z"/>
+        <path
+            android:fillColor="#FFD8C2"
+            android:pathData="M43.7,64.6 a4.3,4.3 0 1 1 8.6,0 a4.3,4.3 0 1 1 -8.6,0 Z"/>
+        <path
+            android:fillColor="#FFD8C2"
+            android:pathData="M42.6 78V75.8a5.4 5.4 0 0 1 10.8 0V78a2 2 0 0 1-2 2h-6.8a2 2 0 0 1-2-2Z"/>
+        <path
+            android:fillColor="#FFD8C2"
+            android:pathData="M56.4,67 a4,4 0 1 1 8,0 a4,4 0 1 1 -8,0 Z"/>
+        <path
+            android:fillColor="#FFD8C2"
+            android:pathData="M55.2 78V77.6a5.2 5.2 0 0 1 10.4 0V78a2 2 0 0 1-2 2h-6.4a2 2 0 0 1-2-2Z"/>
+    </group>
+</vector>

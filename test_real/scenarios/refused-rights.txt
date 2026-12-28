@@ -1,0 +1,71 @@
+# What a person may not do whose rights the administration narrowed.
+ben POST /shopping {"name":"Woche"} > list
+ben POST /shopping/{list}/items {"name":"Milch"} > milk
+ben POST /meals {"date":"{today}","meal_type":"dinner","title":"Nudeln","ingredients":[{"name":"Nudeln"}]} > noodles
+ben POST /recipes {"title":"Pfannkuchen","ingredients":[{"name":"Mehl","quantity":"250 g"}]} > pancakes
+ben POST /pantry {"name":"Salz","quantity":1,"unit":"pkg"} > salt
+ada POST /notes {"title":"Regeln","content":"x","visibility":"all"} > rules
+ada POST /tasks {"title":"Rasen"} > lawn
+ada POST /calendar {"title":"Zahnarzt","start_datetime":"{today+1}T09:00"} > dentist
+ben POST /contacts {"name":"Lea","birthday":"1999-05-02"} > lea
+admin POST /housekeeping/worker {"display_name":"Maria","daily_rate":80,"rate_type":"daily","payment_schedule":"daily"}
+ada GET /housekeeping/workers > maria=data.0.id
+ada POST /housekeeping/work-sessions/check-in {"worker_id":"{maria}","daily_rate":80,"timezone":"Europe/Berlin","local_date":"{today}"}
+ada GET /housekeeping/dashboard?local_date={today}&timezone=Europe/Berlin > visit=data.last_visit.id
+ada POST /housekeeping/work-sessions/check-out {"worker_id":"{maria}"}
+# Shopping, contacts and the calendar are closed, the meals only for reading.
+admin PUT /permissions/user/2 {"modules":{"shopping":"none","contacts":"none","calendar":"none","meals":"read","budget":"read","pantry":"read","health":"none"},"widgets":{},"capabilities":{}}
+ben GET /shopping !403
+ben POST /shopping/{list}/items {"name":"Brot"} !403
+ben PATCH /shopping/items/{milk} {"is_checked":1} !403
+ben GET /contacts !403
+ben GET /calendar?from={today}&to={today} !403
+ben GET /health/vitals !403
+ben POST /budget {"title":"Brot","amount":-3,"date":"{month}-01"} !403
+ben GET /budget?month={month}
+ben POST /meals {"date":"{today}","meal_type":"lunch","title":"Suppe"} !403
+ben POST /meals/{noodles}/to-shopping-list {"listId":"{list}"} !403
+ben POST /recipes/{pancakes}/to-shopping-list {"listId":"{list}"} !403
+ben POST /recipes/{pancakes}/take-from-pantry {} !403
+ben PATCH /pantry/{salt} {"quantity":2} !403
+ben POST /pantry/import-shopping {"list_id":"{list}","items":[{"shopping_item_id":"{milk}","quantity":1,"unit":"kg"}]} !403
+ben GET /birthdays/import/candidates !403
+ben POST /birthdays/import {"contact_ids":["{lea}"]} !403
+ben POST /birthdays {"name":"Lea","birth_date":"1999-05-02","contact_id":"{lea}"} !403
+ben POST /reminders {"entity_type":"event","entity_id":"{dentist}","remind_at":"{at+2}"} !403
+ben GET /reminders?entity_type=event&entity_id={dentist} !403
+ben PUT /reminders?entity_type=event&entity_id={dentist} {"remind_ats":["{at+2}"]} !403
+ben DELETE /reminders?entity_type=event&entity_id={dentist} !403
+ben GET /search?q=Milch
+ben GET /dashboard
+# Now the other way round: tasks, notes, documents and the plan of meals.
+admin PUT /permissions/user/2 {"modules":{"tasks":"read","notes":"read","documents":"none","meals":"none","pantry":"none","calendar":"read"},"widgets":{},"capabilities":{}}
+ben POST /tasks {"title":"Neu"} !403
+ben PATCH /tasks/{lawn}/status {"status":"done"} !403
+ben GET /tasks
+ben GET /tasks/{lawn}/documents !
+ben PUT /notes/{rules} {"title":"Meins","content":"x"} !403
+ben GET /documents !403
+ben POST /calendar {"title":"Neu","start_datetime":"{today+1}T09:00"} !403
+ben POST /calendar/feed/regenerate !
+ben POST /shopping/{list}/import-meal-plan {"from":"{today}","to":"{today+3}"} !403
+ben POST /shopping/{list}/import-pantry {"items":[{"pantry_item_id":"{salt}","quantity":"1"}]} !403
+ben POST /reminders {"entity_type":"task","entity_id":"{lawn}","remind_at":"{at+2}"} !
+ben GET /meals?from={today}&to={today} !403
+ben GET /pantry !403
+# Only what is one's own.
+admin PUT /permissions/user/2 {"modules":{},"widgets":{},"capabilities":{"tasks_reorder_family":"none","housekeeping_view_amounts":"none","calendar_edit_others":"none","notes_edit_others":"none","inventory_edit_others":"none","inventory_view_prices":"none","health_use_fasting":"none"}}
+ben PATCH /tasks/reorder {"order":["{lawn}"],"scope":"family"} !
+ben PATCH /tasks/reorder {"order":["{lawn}"]} !
+ben POST /tasks/reorder/reset {"ids":["{lawn}"]} !
+ben POST /housekeeping/visits/{visit}/pay !
+ben GET /housekeeping/visits?month={month}
+ben PUT /calendar/{dentist} {"title":"Meins"} !403
+ben DELETE /calendar/{dentist} !403
+ben PUT /notes/{rules} {"title":"Meins","content":"x"} !403
+ben DELETE /notes/{rules} !403
+ada POST /inventory/items {"name":"Fernseher"} > tv
+ben PUT /inventory/items/{tv} {"name":"Meins"} !
+ben DELETE /inventory/items/{tv} !
+ben GET /health/fasting !
+ben POST /health/fasting {"start_tzid":"Europe/Berlin","start_at":"{at-3}","goal_minutes":960,"acknowledge_safety":true} !
