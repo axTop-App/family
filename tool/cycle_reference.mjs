@@ -1,24 +1,29 @@
 // Writes test/health/cycle_reference.json: what the web app's own cycle
-// forecast (public/utils/health-cycle.js) gives for a set of histories, so
-// that the Dart port can be checked against it:
+// forecast (public/shared/health-cycle/*.ts) gives for a set of histories, so
+// that the Dart port can be checked against it. Runs in the web app's folder,
+// because its test loader resolves the paths of the modules:
 //
-//   node tool/cycle_reference.mjs <Yuvomi>/public/utils/health-cycle.js \
-//     test/health/cycle_reference.json
+//   cd <Yuvomi> && node --loader ./test/test-browser-loader.mjs \
+//     <app>/tool/cycle_reference.mjs public/shared/health-cycle \
+//     <app>/test/health/cycle_reference.json
 //
-// Only reads the web app's file. Every case passes its own "today", so the
+// Only reads the web app's files. Every case passes its own "today", so the
 // result does not depend on the day the script runs.
-import { writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 const [source, target] = process.argv.slice(2);
 if (!source || !target) {
   console.error(
-    'usage: node tool/cycle_reference.mjs <health-cycle.js> <target.json>',
+    'usage: node tool/cycle_reference.mjs <health-cycle folder> <target.json>',
   );
   process.exit(2);
 }
-const cycle = await import(pathToFileURL(resolve(source)).href);
+const cycle = {};
+for (const file of readdirSync(source).filter((f) => f.endsWith('.ts'))) {
+  Object.assign(cycle, await import(pathToFileURL(resolve(source, file)).href));
+}
 
 const day = (key, n) => {
   const d = new Date(`${key}T00:00:00Z`);
@@ -379,7 +384,7 @@ const usedSettings = Object.fromEntries(
 writeFileSync(
   target,
   `${JSON.stringify({
-    source: 'public/utils/health-cycle.js',
+    source: 'public/shared/health-cycle',
     histories: used,
     settings: usedSettings,
     cases,

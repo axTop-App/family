@@ -138,6 +138,58 @@ void main() {
         DateTime(2025),
       );
     });
+
+    test('months that start on another day: up to the 15th they carry the '
+        'month they start in, from the 16th the one they end in', () {
+      expect(budgetMonthOf(DateTime(2026, 10, 6), 6), '2026-10');
+      expect(budgetMonthOf(DateTime(2026, 11, 5), 6), '2026-10');
+      expect(budgetMonthDays('2026-10', 6), (
+        first: DateTime(2026, 10, 6),
+        last: DateTime(2026, 11, 5),
+      ));
+      expect(budgetMonthOf(DateTime(2026, 12, 26), 27), '2026-12');
+      expect(budgetMonthOf(DateTime(2026, 12, 27), 27), '2027-01');
+      expect(budgetMonthDays('2027-01', 27), (
+        first: DateTime(2026, 12, 27),
+        last: DateTime(2027, 1, 26),
+      ));
+      // The first keeps to the calendar.
+      expect(budgetMonthDays('2028-02'), (
+        first: DateTime(2028, 2),
+        last: DateTime(2028, 2, 29),
+      ));
+      // Every day lies in the month it is counted to.
+      for (final start in [1, 2, 15, 16, 28]) {
+        for (var ahead = 0; ahead < 400; ahead++) {
+          final day = DateTime(2027, 1, 1 + ahead);
+          final days = budgetMonthDays(budgetMonthOf(day, start), start);
+          expect(day.isBefore(days.first), isFalse, reason: '$day, $start');
+          expect(day.isAfter(days.last), isFalse, reason: '$day, $start');
+        }
+      }
+    });
+
+    test('the start day comes with the answer; an older server names none', () {
+      expect(budgetStartDayOf({'from': '2026-12-27', 'to': '2027-01-26'}), 27);
+      expect(budgetStartDayOf(null), 1);
+      expect(budgetStartDayOf({'from': 'x'}), 1);
+    });
+
+    test('a step from the running month is one month, whatever the start', () {
+      final now = DateTime(2026, 12, 28);
+      expect(
+        budgetAnchorShift(BudgetRange.month, now, -1, 27),
+        DateTime(2026, 11, 27),
+      );
+      expect(
+        budgetAnchorShift(BudgetRange.month, now, 1, 27),
+        DateTime(2027, 1, 27),
+      );
+      expect(
+        budgetAnchorShift(BudgetRange.year, now, -1, 27),
+        DateTime(2025, 12, 27),
+      );
+    });
   });
 
   group('Abgleich', () {

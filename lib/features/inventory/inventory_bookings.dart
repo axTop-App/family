@@ -114,7 +114,7 @@ class _InventoryBookingPickerState
     final label = DateFormat(
       'MMMM y',
       l.localeName,
-    ).format(budgetMonthStart(_month));
+    ).format(budgetMonthDate(_month));
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.7,

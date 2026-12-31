@@ -11,6 +11,7 @@ import 'budget_accounts.dart';
 import 'budget_categories.dart';
 import 'budget_loan_draft.dart';
 import 'budget_loans.dart';
+import 'budget_period.dart';
 import 'budget_plan.dart';
 import 'budget_subscriptions.dart';
 
@@ -19,6 +20,7 @@ export 'budget_categories.dart';
 export 'budget_loan_draft.dart';
 export 'budget_loans.dart';
 export 'budget_order.dart';
+export 'budget_period.dart';
 export 'budget_plan.dart';
 export 'budget_subscription_draft.dart';
 export 'budget_subscriptions.dart';
@@ -387,10 +389,14 @@ class BudgetSummary {
     this.pendingExpenses = 0,
     this.transfersOut = 0,
     this.transfersIn = 0,
+    this.startDay = budgetFirstDay,
   });
 
   /// `YYYY-MM`.
   final String month;
+
+  /// The day the months of the household start on.
+  final int startDay;
   final int income;
 
   /// Negative, or zero.
@@ -420,6 +426,7 @@ class BudgetSummary {
       pendingExpenses: budgetCents(open['expenses']) ?? 0,
       transfersOut: budgetCents(json['transfers']) ?? 0,
       transfersIn: budgetCents(json['transfers_in']) ?? 0,
+      startDay: budgetStartDayOf(json['period']),
     );
   }
 }
@@ -460,6 +467,9 @@ class BudgetHeld {
 
   /// The month the sync read last; `null` before the first read.
   final BudgetMonth? month;
+
+  /// The day the months of the household start on, as last read.
+  int get startDay => month?.summary.startDay ?? budgetFirstDay;
 }
 
 BudgetHeld budgetHeldOf(List<Map<String, dynamic>> rows) {
@@ -507,23 +517,6 @@ BudgetHeld budgetHeldOf(List<Map<String, dynamic>> rows) {
 
 final budgetMonthPattern = RegExp(r'^\d{4}-(0[1-9]|1[0-2])$');
 
-/// `2026-12` for any day of December 2026.
-String budgetMonthOf(DateTime day) =>
-    '${day.year.toString().padLeft(4, '0')}-'
-    '${day.month.toString().padLeft(2, '0')}';
-
-/// The month [steps] months after [month] (`YYYY-MM`); before it where
-/// negative.
-String budgetMonthShift(String month, int steps) {
-  final year = int.parse(month.substring(0, 4));
-  final number = int.parse(month.substring(5, 7));
-  return budgetMonthOf(DateTime(year, number + steps));
-}
-
-/// The first day of [month].
-DateTime budgetMonthStart(String month) =>
-    DateTime(int.parse(month.substring(0, 4)), int.parse(month.substring(5)));
-
 // ------------------------------------------------------------------ evaluation
 
 enum BudgetRange { week, month, year }
@@ -568,6 +561,10 @@ class BudgetStats {
   final BudgetTotals comparison;
   final List<BudgetPeriod> series;
   final List<BudgetCategoryTotal> categories;
+
+  /// The day the months start on; `null` for a week, which does not say.
+  int? get startDay =>
+      range == BudgetRange.week ? null : budgetStartDayOf({'from': from});
 
   static BudgetStats? fromJson(BudgetRange range, Map<String, dynamic> json) {
     final from = json['from'];

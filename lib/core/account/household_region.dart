@@ -18,6 +18,7 @@ import 'own_account.dart';
 /// name (measured: `PUT /preferences` refuses any other with 400).
 const dataLanguages = {
   'ar': 'العربية',
+  'ca': 'Català',
   'cs': 'Čeština',
   'de': 'Deutsch',
   'el': 'Ελληνικά',
@@ -52,10 +53,10 @@ const householdCurrencies = [
   'AED', 'ARS', 'AUD', 'BBD', 'BOB', 'BRL', 'BSD', 'BYN', 'BZD', 'CAD', //
   'CHF', 'CLP', 'CNY', 'COP', 'CRC', 'CUP', 'CZK', 'DKK', 'DOP', 'EUR', //
   'GBP', 'GTQ', 'GYD', 'HKD', 'HNL', 'HTG', 'HUF', 'IDR', 'ILS', 'INR', //
-  'IRR', 'JMD', 'JPY', 'KRW', 'KZT', 'MOP', 'MXN', 'MYR', 'NIO', 'NOK', //
-  'NZD', 'PAB', 'PEN', 'PHP', 'PLN', 'PYG', 'RSD', 'RUB', 'SAR', 'SEK', //
-  'SGD', 'SRD', 'TRY', 'TTD', 'TWD', 'UAH', 'USD', 'UYU', 'VES', 'VND', //
-  'XCD', 'ZAR',
+  'IRR', 'JMD', 'JPY', 'KRW', 'KYD', 'KZT', 'MOP', 'MXN', 'MYR', 'NIO', //
+  'NOK', 'NZD', 'PAB', 'PEN', 'PHP', 'PLN', 'PYG', 'RSD', 'RUB', 'SAR', //
+  'SEK', 'SGD', 'SRD', 'TRY', 'TTD', 'TWD', 'UAH', 'USD', 'UYU', 'VES', //
+  'VND', 'XCD', 'ZAR',
 ];
 
 /// A currency short, as the web app names it in a list: the code, and its

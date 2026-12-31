@@ -421,13 +421,50 @@ void main() {
       expect(server.requests.where((r) => r.startsWith('PATCH')), [
         'PATCH /pantry/$flour',
       ]);
-      expect(server.bodies['PATCH /pantry/$flour'], {'quantity': 3});
+      expect(server.bodies['PATCH /pantry/$flour'], {
+        'quantity': 3,
+        'expected_version': 1,
+      });
       expect(server.pantryItems.single['quantity'], 3);
 
       server.offline = true;
       await tap(tester, byKey('pantry decrease $flour'));
       expect(find.text('Das geht nur mit Verbindung.'), findsOneWidget);
       expect(inside('pantry item $flour', find.text('3 kg')), findsOneWidget);
+    });
+
+    testWidgets('an amount somebody else changed meanwhile stays, and the '
+        'page says so; the next tap counts from there', (tester) async {
+      final flour = server.addPantryItem('Mehl', quantity: 5, unit: 'kg');
+      await show(tester);
+      server.pantryItems.single
+        ..['quantity'] = 1
+        ..['version'] = 2;
+      await tap(tester, byKey('pantry decrease $flour'));
+      expect(server.pantryItems.single['quantity'], 1);
+      expect(
+        find.text(
+          'Der Artikel wurde inzwischen geändert. Du siehst jetzt den neuen '
+          'Stand.',
+        ),
+        findsOneWidget,
+      );
+      expect(inside('pantry item $flour', find.text('1 kg')), findsOneWidget);
+      await tap(tester, byKey('pantry increase $flour'));
+      expect(server.pantryItems.single['quantity'], 1.5);
+      // Its own change moves the version on: no refusal the next time.
+      await tap(tester, byKey('pantry increase $flour'));
+      expect(server.pantryItems.single['quantity'], 2);
+    });
+
+    testWidgets('a server that counts no versions gets the amount alone', (
+      tester,
+    ) async {
+      final flour = server.addPantryItem('Mehl', quantity: 2, unit: 'kg');
+      server.pantryVersions = false;
+      await show(tester);
+      await tap(tester, byKey('pantry increase $flour'));
+      expect(server.bodies['PATCH /pantry/$flour'], {'quantity': 2.5});
     });
 
     testWidgets('an amount taken out: the server subtracts, more than is '

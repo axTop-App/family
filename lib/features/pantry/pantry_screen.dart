@@ -670,23 +670,37 @@ class PantryBatchTile extends ConsumerStatefulWidget {
 const pantryStepWait = Duration(milliseconds: 450);
 
 class _PantryBatchTileState extends ConsumerState<PantryBatchTile> {
+  /// The amount shown and the version of the batch it was reckoned from.
+  /// Both move together: an amount somebody else set while taps wait or are
+  /// on their way does not mix with them, the server refuses instead.
   late double _quantity = widget.item.quantity;
-  Timer? _send;
+  late int? _version = widget.item.version;
+  Timer? _wait;
+  var _sending = false;
+
+  bool get _idle => _wait == null && !_sending;
+
+  void _follow() {
+    _quantity = widget.item.quantity;
+    _version = widget.item.version;
+  }
 
   @override
   void didUpdateWidget(PantryBatchTile old) {
     super.didUpdateWidget(old);
-    if (_send == null) _quantity = widget.item.quantity;
+    // Right after sending, the row may still come with what was before.
+    final now = widget.item.version;
+    if (_idle && (now == null || now >= (_version ?? now))) _follow();
   }
 
   @override
   void dispose() {
-    // What was tapped still goes.
-    if (_send?.isActive ?? false) {
-      _send!.cancel();
-      unawaited(
-        ref.read(pantryWriterProvider)?.setQuantity(widget.item.id, _quantity),
-      );
+    // What was tapped still goes; what is on its way takes it along.
+    if (_wait != null) {
+      _wait!.cancel();
+      _wait = null;
+      final writer = ref.read(pantryWriterProvider);
+      if (writer != null && !_sending) unawaited(_sendAll(writer));
     }
     super.dispose();
   }
@@ -694,21 +708,50 @@ class _PantryBatchTileState extends ConsumerState<PantryBatchTile> {
   void _step(double by) {
     final next = ((_quantity + by) * 100).roundToDouble() / 100;
     setState(() => _quantity = next < 0 ? 0 : next);
-    _send?.cancel();
-    _send = Timer(pantryStepWait, _commit);
+    _wait?.cancel();
+    _wait = Timer(pantryStepWait, _commit);
+  }
+
+  /// Sends the amount, and again what was tapped meanwhile: one request at
+  /// a time, each on top of the version the one before made.
+  Future<PantryFailure?> _sendAll(PantryWriter writer) async {
+    final item = widget.item.id;
+    _sending = true;
+    while (true) {
+      final quantity = _quantity;
+      final (:failure, :version) = await writer.setQuantity(
+        item,
+        quantity,
+        version: _version,
+      );
+      if (failure == null) _version = version;
+      if (failure != null || _quantity == quantity || _wait != null) {
+        _sending = false;
+        return failure;
+      }
+    }
   }
 
   Future<void> _commit() async {
+    _wait = null;
+    // The request on its way sends what was tapped since.
+    if (_sending) return;
     final l = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     final writer = ref.read(pantryWriterProvider);
     final failure = writer == null
         ? PantryFailure.offline
-        : await writer.setQuantity(widget.item.id, _quantity);
-    _send = null;
+        : await _sendAll(writer);
     if (!mounted) return;
-    if (failure == null) return;
-    setState(() => _quantity = widget.item.quantity);
+    if (failure == null) {
+      // Somebody else changed it right after.
+      final now = widget.item.version;
+      if (_idle && now != null && now > (_version ?? now)) setState(_follow);
+      return;
+    }
+    _wait?.cancel();
+    _wait = null;
+    setState(_follow);
     messenger
       ..clearSnackBars()
       ..showSnackBar(SnackBar(content: Text(pantryFailureText(l, failure))));

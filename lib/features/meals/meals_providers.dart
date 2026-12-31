@@ -210,7 +210,7 @@ Future<void> mealsToShopping(
     say(mealFailureText(l, failure));
     return;
   }
-  if (result.added.isEmpty) {
+  if (result.added.isEmpty && result.raised.isEmpty) {
     say(
       result.skipped > 0
           ? l.recipeTransferAllPresent
@@ -226,12 +226,7 @@ Future<void> mealsToShopping(
       SnackBar(
         persist: false,
         duration: recipeUndoTime,
-        content: Text(
-          [
-            l.recipeTransferred(result.added.length, list.name),
-            if (result.skipped > 0) l.recipeTransferSkipped(result.skipped),
-          ].join(' '),
-        ),
+        content: Text(mealTransferText(l, result, list.name)),
         action: SnackBarAction(
           label: l.undo,
           onPressed: () async {
@@ -239,7 +234,7 @@ Future<void> mealsToShopping(
             container.invalidate(mealWeekProvider);
             say(
               failure == null
-                  ? l.recipeTransferUndone
+                  ? mealTransferUndoneText(l, result)
                   : mealFailureText(l, failure),
             );
             if (failure == null) unawaited(sync.syncNow());
@@ -248,6 +243,25 @@ Future<void> mealsToShopping(
       ),
     );
 }
+
+/// What [transfer] did to the list called [list]: how many came on, how
+/// many were there and got more, and how many were left as they were.
+String mealTransferText(
+  AppLocalizations l,
+  MealTransfer transfer,
+  String list,
+) => [
+  if (transfer.added.isNotEmpty)
+    l.recipeTransferred(transfer.added.length, list),
+  if (transfer.raised.isNotEmpty) l.mealTransferRaised(transfer.raised.length),
+  if (transfer.skipped > 0) l.recipeTransferSkipped(transfer.skipped),
+].join(' ');
+
+/// What taking [transfer] back did.
+String mealTransferUndoneText(AppLocalizations l, MealTransfer transfer) =>
+    transfer.added.isEmpty
+    ? l.mealTransferAmountsUndone
+    : l.recipeTransferUndone;
 
 /// Another week, read when it is shown and not kept: the one with [day]
 /// (`YYYY-MM-DD`) in it.

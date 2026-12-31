@@ -85,12 +85,25 @@ class MonthDay {
 
 bool _leap(int year) => year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
 
+/// What a yearly day is. Since Yuvomi 2.104 the server keeps anniversaries
+/// and memorial days among the birthdays; an older one names no kind.
+enum YearlyDayKind {
+  birthday,
+  anniversary,
+  memorial,
+  other;
+
+  static YearlyDayKind of(Object? name) =>
+      values.asNameMap()[name] ?? YearlyDayKind.birthday;
+}
+
 /// One birthday as the device holds it.
 class Birthday {
   const Birthday({
     required this.id,
     required this.name,
     required this.birthDate,
+    this.kind = YearlyDayKind.birthday,
     this.yearUnknown = false,
     this.nameDay,
     this.notes,
@@ -128,6 +141,7 @@ class Birthday {
       id: id,
       name: name,
       birthDate: born,
+      kind: YearlyDayKind.of(row['kind']),
       yearUnknown: row['year_unknown'] == 1 || row['year_unknown'] == true,
       nameDay: MonthDay.parse(row['name_day']),
       notes: text('notes'),
@@ -156,6 +170,7 @@ class Birthday {
 
   /// UTC midnight; the year is [birthdayNoYear] where [yearUnknown].
   final DateTime birthDate;
+  final YearlyDayKind kind;
   final bool yearUnknown;
   final MonthDay? nameDay;
   final String? notes;
@@ -196,7 +211,8 @@ class Birthday {
 
   int daysUntil(DateTime today) => daysBetween(today, nextBirthday(today));
 
-  /// How old the person becomes on the next birthday; `null` without a year.
+  /// How old the person becomes on the next birthday, or how many years ago
+  /// the day then was; `null` without a year.
   int? nextAge(DateTime today) =>
       yearUnknown ? null : nextBirthday(today).year - birthDate.year;
 

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'cycle.dart';
 
-// The forecast of the web app (`public/utils/health-cycle.js`), carried
+// The forecast of the web app (`public/shared/health-cycle`), carried
 // over rule for rule: the cycle's statistics, the next period, ovulation
 // and the fertile window by the calendar method, a rise of the basal
 // temperature that confirms ovulation, pregnancy, the month's phases and

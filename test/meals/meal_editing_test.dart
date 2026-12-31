@@ -433,6 +433,55 @@ void main() {
       expect(find.text('2 Zutaten'), findsOneWidget);
     });
 
+    testWidgets('an amount on the list goes up and back with "Undo"', (
+      tester,
+    ) async {
+      final shop = await list(tester, 'Wocheneinkauf');
+      final id = server.addMeal(
+        day(1),
+        'dinner',
+        'Pfannkuchen',
+        ingredients: [('Mehl', '250 g')],
+      );
+      final flour = server.addItem(shop, 'Mehl');
+      server.items[flour]!['quantity'] = '500 g';
+      await show(tester);
+      await tap(tester, byKey('meal $id'));
+      await tap(tester, byKey('meal to shopping'));
+      expect(
+        find.text('Schon auf der Liste, Menge erhöht: 1.'),
+        findsOneWidget,
+      );
+      expect(server.items[flour]!['quantity'], '750 g');
+      await tap(tester, find.text('Rückgängig'));
+      expect(
+        find.text('Mengen auf der Einkaufsliste zurückgesetzt.'),
+        findsOneWidget,
+      );
+      expect(server.items[flour]!['quantity'], '500 g');
+    });
+
+    testWidgets('an older server leaves the amount on the list', (
+      tester,
+    ) async {
+      server.raisesAmounts = false;
+      final shop = await list(tester, 'Wocheneinkauf');
+      final id = server.addMeal(
+        day(1),
+        'dinner',
+        'Pfannkuchen',
+        ingredients: [('Mehl', '250 g')],
+      );
+      server.addItem(shop, 'Mehl');
+      await show(tester);
+      await tap(tester, byKey('meal $id'));
+      await tap(tester, byKey('meal to shopping'));
+      expect(
+        find.text('Alle Zutaten stehen schon auf der Liste.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('the week shown goes on the list from the menu', (
       tester,
     ) async {

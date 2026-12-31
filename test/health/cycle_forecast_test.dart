@@ -7,7 +7,7 @@ import 'package:yuvomi_mobile/core/health/cycle_forecast.dart';
 
 /// The forecast against what the web app's own code gives for the same
 /// histories: test/health/cycle_reference.json, written by
-/// tool/cycle_reference.mjs from public/utils/health-cycle.js.
+/// tool/cycle_reference.mjs from public/shared/health-cycle.
 void main() {
   final reference = jsonDecode(
     File('test/health/cycle_reference.json').readAsStringSync(),

@@ -323,6 +323,12 @@ void main() {
                       child: const Text('CSV'),
                     ),
                   ),
+                  Consumer(
+                    builder: (context, ref, _) => TextButton(
+                      onPressed: () => exportBudgetRange(context, ref),
+                      child: const Text('Zeitraum'),
+                    ),
+                  ),
                 ],
               ),
               body: const BudgetMonthView(),
@@ -413,6 +419,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(held(), [rechnung]);
       expect(find.text('Bon Semmeln'), findsNothing);
+    });
+
+    testWidgets('the stretch to export begins with the days of the month '
+        'shown, also where it starts on another day', (tester) async {
+      server.budgetMonthStart = 6;
+      await tester.runAsync(() => engine.run(fresh: true));
+      await pump(tester);
+      // The square glyphs of the test font need the room in the picker.
+      tester.view.physicalSize = const Size(2700, 2400);
+      await tester.tap(find.text('Zeitraum'));
+      await tester.pumpAndSettle();
+      final picker = tester.widget<DateRangePickerDialog>(
+        find.byType(DateRangePickerDialog),
+      );
+      expect(
+        picker.initialDateRange,
+        DateTimeRange(start: DateTime(2026, 12, 6), end: DateTime(2027, 1, 5)),
+      );
     });
 
     testWidgets('a receipt the device holds opens its document', (

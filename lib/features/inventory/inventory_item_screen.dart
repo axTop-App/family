@@ -24,6 +24,7 @@ import '../../core/time/clock.dart';
 import '../../core/time/household_time.dart';
 import '../../core/widgets/common.dart';
 import '../documents/documents_providers.dart';
+import '../budget/budget_providers.dart' show budgetHeldProvider;
 import 'inventory_bookings.dart';
 import 'inventory_form_screen.dart';
 import 'inventory_history.dart';
@@ -164,7 +165,7 @@ class _InventoryItemScreenState extends ConsumerState<InventoryItemScreen> {
     final DateTime from = item.purchaseDate ?? now;
     final entry = await pickInventoryBooking(
       context,
-      month: budgetMonthOf(from),
+      month: budgetMonthOf(from, ref.read(budgetHeldProvider).startDay),
     );
     if (entry?.id == null || !mounted) return;
     final role = await pickInventoryBookingRole(context);

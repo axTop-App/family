@@ -24,6 +24,7 @@ import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
 import '../documents/documents_providers.dart' show documentSourceProvider;
 import '../../core/widgets/square_photo_flow.dart';
+import '../budget/budget_providers.dart' show budgetHeldProvider;
 import 'inventory_bookings.dart';
 import 'inventory_providers.dart';
 
@@ -177,7 +178,10 @@ class _InventoryFormScreenState extends ConsumerState<InventoryFormScreen> {
               !session.switchedOff(budgetArea)
           ? (context, from) => pickInventoryBooking(
               context,
-              month: budgetMonthOf(from ?? ref.read(clockProvider)),
+              month: budgetMonthOf(
+                from ?? ref.read(clockProvider),
+                ref.read(budgetHeldProvider).startDay,
+              ),
             )
           : null,
       restored: switch (_rescued) {

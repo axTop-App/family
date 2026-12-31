@@ -31,7 +31,8 @@ class _BudgetPlanScreenState extends ConsumerState<BudgetPlanScreen> {
     final l = context.l10n;
     final held = ref.watch(budgetHeldProvider);
     final current =
-        held.month?.month ?? budgetMonthOf(ref.watch(clockProvider));
+        held.month?.month ??
+        budgetMonthOf(ref.watch(clockProvider), held.startDay);
     final month = _month ?? current;
     final key = (month, ref.watch(budgetScopeProvider));
     final shown = ref.watch(budgetPlanProvider(key));
@@ -54,6 +55,7 @@ class _BudgetPlanScreenState extends ConsumerState<BudgetPlanScreen> {
         children: [
           BudgetMonthBar(
             month: month,
+            startDay: held.startDay,
             onPrevious: () => go(budgetMonthShift(month, -1)),
             onNext: () => go(budgetMonthShift(month, 1)),
             onCurrent: month == current ? null : () => go(current),

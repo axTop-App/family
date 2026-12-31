@@ -149,15 +149,23 @@ typedef MealPlanPreview = ({
   MealFailure? failure,
   int transferred,
   int added,
+  int raised,
   int skipped,
   int meals,
 });
 
+/// An item that was on the list already and got a meal's amount added, with
+/// its amount before and after. Since Yuvomi 2.104; an older server leaves
+/// such an item as it is and counts it as skipped.
+typedef RaisedItem = ({int id, String? before, String after});
+
 /// What putting ingredients on a shopping list did: the items that went
-/// on, the ingredients marked, and how many were there already, open.
+/// on, those whose amount went up, the ingredients marked, and how many
+/// were there already, open.
 typedef MealTransfer = ({
   MealFailure? failure,
   List<int> added,
+  List<RaisedItem> raised,
   List<int> ingredients,
   int transferred,
   int skipped,
@@ -168,6 +176,20 @@ Map<String, dynamic> _ingredient(MealIngredientDraft ingredient) => {
   'quantity': ingredient.quantity,
   'category': ingredient.category,
 };
+
+List<RaisedItem> _raised(Object? list) => [
+  if (list is List)
+    for (final item in list)
+      if (item case {'id': final int id, 'after': final String after})
+        (
+          id: id,
+          before: switch (item['before']) {
+            final String before => before,
+            _ => null,
+          },
+          after: after,
+        ),
+];
 
 List<int> _ids(Object? list) => [
   if (list is List)
@@ -353,6 +375,7 @@ class MealWriter {
       failure: failure,
       transferred: count('transferred'),
       added: count('added'),
+      raised: count('updated'),
       skipped: count('skipped'),
       meals: count('meals'),
     );
@@ -369,12 +392,21 @@ class MealWriter {
         failureOf: mealImportFailureOf,
       );
 
-  /// Takes what [transfer] put on the list off again; the ingredients are
-  /// no longer marked.
+  /// Takes what [transfer] put on the list off again and sets the amounts it
+  /// raised back, except where somebody changed them since; the ingredients
+  /// are no longer marked.
   Future<MealFailure?> undoTransfer(MealTransfer transfer) => _write(
     () => api.post(
       '/shopping/items/undo-transfer',
-      body: {'ids': transfer.added, 'ingredient_ids': transfer.ingredients},
+      body: {
+        'ids': transfer.added,
+        'ingredient_ids': transfer.ingredients,
+        if (transfer.raised.isNotEmpty)
+          'updated_items': [
+            for (final item in transfer.raised)
+              {'id': item.id, 'before': item.before, 'after': item.after},
+          ],
+      },
     ),
   );
 
@@ -423,6 +455,7 @@ class MealWriter {
     return (
       failure: failure,
       added: _ids(data is Map ? data['added_ids'] : null),
+      raised: _raised(data is Map ? data['updated_items'] : null),
       ingredients: _ids(data is Map ? data['ingredient_ids'] : null),
       transferred: count('transferred'),
       skipped: count('skipped'),

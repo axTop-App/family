@@ -69,7 +69,9 @@ class _BirthdayScreenState extends ConsumerState<BirthdayScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final sure = await confirmAction(
       context,
-      title: l.birthdayDeleteTitle,
+      title: birthday.kind == YearlyDayKind.birthday
+          ? l.birthdayDeleteTitle
+          : l.yearlyDayDeleteTitle,
       detail: birthday.memberId == null
           ? l.birthdayDeleteBody
           : l.birthdayDeleteMember(birthday.memberName ?? birthday.name),
@@ -86,9 +88,11 @@ class _BirthdayScreenState extends ConsumerState<BirthdayScreen> {
       ..showSnackBar(
         SnackBar(
           content: Text(
-            failure == null
+            failure != null
+                ? birthdayFailureText(l, failure)
+                : birthday.kind == YearlyDayKind.birthday
                 ? l.birthdayDeleted
-                : birthdayFailureText(l, failure),
+                : l.yearlyDayDeleted,
           ),
         ),
       );
@@ -121,7 +125,9 @@ class _BirthdayScreenState extends ConsumerState<BirthdayScreen> {
         actions: [
           if (canWrite && birthday != null)
             IconButton(
-              tooltip: l.birthdayEditTitle,
+              tooltip: birthday.kind == YearlyDayKind.birthday
+                  ? l.birthdayEditTitle
+                  : l.yearlyDayEditTitle,
               icon: const Icon(Icons.edit_outlined),
               onPressed: () => context.push('/more/birthdays/$id/edit'),
             ),
@@ -188,11 +194,13 @@ class BirthdayView extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final days = birthday.daysUntil(today);
-    final age = birthday.nextAge(today);
     final nameDay = birthday.nameDay;
     final nameDayNext = birthday.nextNameDay(today);
     final notes = birthday.notes;
     final dayMonth = DateFormat.MMMMd(l.localeName);
+    final next = DateFormat.yMMMMEEEEd(l.localeName)
+        .format(birthday.nextBirthday(today));
+    final ofBirthday = birthday.kind == YearlyDayKind.birthday;
 
     Widget entry(
       IconData icon,
@@ -227,7 +235,7 @@ class BirthdayView extends StatelessWidget {
         Text(
           [
             birthdayWhen(l, days),
-            if (age != null) l.birthdayTurnsAge(age),
+            ?birthdayYearsText(l, birthday, today),
           ].join(' · '),
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(color: muted),
@@ -243,12 +251,9 @@ class BirthdayView extends StatelessWidget {
           ),
         const SizedBox(height: 16),
         entry(
-          Icons.cake_outlined,
+          yearlyDayIcon(birthday.kind),
           birthdayDayText(l, birthday),
-          l.birthdayNextOn(
-            DateFormat.yMMMMEEEEd(l.localeName)
-                .format(birthday.nextBirthday(today)),
-          ),
+          ofBirthday ? l.birthdayNextOn(next) : l.yearlyDayNextOn(next),
         ),
         if (nameDay != null && nameDayNext != null)
           entry(
@@ -261,7 +266,7 @@ class BirthdayView extends StatelessWidget {
         entry(
           Icons.notifications_outlined,
           birthdayReminderText(l, birthday),
-          l.birthdayReminderTime,
+          ofBirthday ? l.birthdayReminderTime : l.yearlyDayReminderTime,
         ),
         // Without the contacts the server leaves the name out, and the line
         // with it.

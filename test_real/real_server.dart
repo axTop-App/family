@@ -6,7 +6,8 @@ import 'package:http/io_client.dart';
 
 /// The image of the Yuvomi server the fake is measured against; another one
 /// with `YUVOMI_IMAGE`.
-final image = Platform.environment['YUVOMI_IMAGE'] ?? 'yuvomi-lokal:bbc3eb25c';
+final image =
+    Platform.environment['YUVOMI_IMAGE'] ?? 'ghcr.io/ulsklyc/yuvomi:2.104.0';
 
 /// What an answer says, taken apart: JSON where the server sends JSON.
 class Answer {

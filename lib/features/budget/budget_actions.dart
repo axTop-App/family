@@ -325,7 +325,10 @@ var _exporting = false;
 String _shownMonth(WidgetRef ref) =>
     ref.read(budgetShownMonthProvider) ??
     ref.read(budgetHeldProvider).month?.month ??
-    budgetMonthOf(ref.read(clockProvider));
+    budgetMonthOf(
+      ref.read(clockProvider),
+      ref.read(budgetHeldProvider).startDay,
+    );
 
 /// Reads the month the budget page shows as the CSV file of the server, in
 /// the view chosen, and hands it to the share menu of the system.
@@ -335,20 +338,16 @@ Future<void> exportBudgetMonth(BuildContext context, WidgetRef ref) =>
 /// Asks for a first and a last day, the shown month to begin with, and
 /// hands the CSV file of these days to the share menu.
 Future<void> exportBudgetRange(BuildContext context, WidgetRef ref) async {
-  final month = _shownMonth(ref);
-  final first = DateTime(
-    int.parse(month.substring(0, 4)),
-    int.parse(month.substring(5, 7)),
+  final (:first, :last) = budgetMonthDays(
+    _shownMonth(ref),
+    ref.read(budgetHeldProvider).startDay,
   );
   final now = ref.read(clockProvider);
   final range = await showDateRangePicker(
     context: context,
     firstDate: DateTime(2000),
     lastDate: DateTime(now.year + 5, 12, 31),
-    initialDateRange: DateTimeRange(
-      start: first,
-      end: DateTime(first.year, first.month + 1, 0),
-    ),
+    initialDateRange: DateTimeRange(start: first, end: last),
   );
   if (range == null || !context.mounted) return;
   String day(DateTime date) =>

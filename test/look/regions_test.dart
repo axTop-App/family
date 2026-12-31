@@ -24,10 +24,10 @@ void main() {
     });
 
     test('the currencies are the web app\'s, sorted by code; the Serbian '
-        'dinar came with 2.99', () {
-      expect(householdCurrencies, hasLength(62));
+        'dinar came with 2.99, the Cayman dollar with 2.104', () {
+      expect(householdCurrencies, hasLength(63));
       expect(householdCurrencies, [...householdCurrencies]..sort());
-      expect(householdCurrencies, contains('RSD'));
+      expect(householdCurrencies, containsAll(['RSD', 'KYD']));
     });
 
     test('have a name in German and in English, sorted by it', () {

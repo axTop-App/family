@@ -109,15 +109,16 @@ void main() {
       },
     );
 
-    test('takes an end before the start and whole days with a time as they '
-        'come', () async {
+    test('refuses an end before the start and takes whole days with a time '
+        'as they come', () async {
       final (status, body) = await call('POST', '/calendar', {
         'title': 'Verkehrt',
         'start_datetime': '2026-12-10T10:00',
         'end_datetime': '2026-12-10T09:00',
       });
-      expect(status, 201);
-      expect(body['data']['end_datetime'], '2026-12-10T09:00');
+      expect(status, 400);
+      expect(body['reason'], 'calendar_end_before_start');
+      expect(server.events, isEmpty);
 
       final (_, whole) = await call('POST', '/calendar', {
         'title': 'Ganztag mit Zeit',

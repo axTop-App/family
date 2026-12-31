@@ -20,6 +20,7 @@ import '../../core/widgets/square_photo_flow.dart';
 import '../documents/documents_providers.dart';
 import '../../core/widgets/common.dart';
 import 'birthdays_providers.dart';
+import 'birthdays_screen.dart' show yearlyDayIcon;
 
 /// The longest name and notes the server takes.
 const _nameMax = 200;
@@ -47,6 +48,7 @@ class _BirthdayFormScreenState extends ConsumerState<BirthdayFormScreen> {
   /// What the birthday was when the form opened: a member's has no contact,
   /// and a linked contact keeps its name where the device holds no row.
   bool _member = false;
+  YearlyDayKind _kind = YearlyDayKind.birthday;
   String? _linkedName;
 
   @override
@@ -74,6 +76,7 @@ class _BirthdayFormScreenState extends ConsumerState<BirthdayFormScreen> {
           ? const BirthdayDraft()
           : BirthdayDraft.of(birthday);
       _member = birthday?.memberId != null;
+      _kind = birthday?.kind ?? YearlyDayKind.birthday;
       _linkedName = birthday?.contactName;
     }
     final session = ref.watch(authProvider).value;
@@ -86,11 +89,12 @@ class _BirthdayFormScreenState extends ConsumerState<BirthdayFormScreen> {
         ? held.freeContacts(id, contactsHeld)
         : null;
     return BirthdayForm(
-      title: title,
+      title: _kind == YearlyDayKind.birthday ? title : l.yearlyDayEditTitle,
       birthdayId: id,
       initial: initial,
       contacts: contacts,
       linkedName: _linkedName,
+      kind: _kind,
       pickPhoto: widget.pickPhoto,
       onSaved: () {
         if (context.canPop()) context.pop();
@@ -109,6 +113,7 @@ class BirthdayForm extends ConsumerStatefulWidget {
     required this.onSaved,
     this.contacts,
     this.linkedName,
+    this.kind = YearlyDayKind.birthday,
     this.pickPhoto,
   });
 
@@ -123,6 +128,10 @@ class BirthdayForm extends ConsumerStatefulWidget {
 
   /// The name of the contact linked when the form opened.
   final String? linkedName;
+
+  /// What the day is. The server refuses a name day for an anniversary or
+  /// a memorial day, so the form leaves it out there.
+  final YearlyDayKind kind;
 
   final String title;
 
@@ -266,7 +275,9 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
                   ? birthdayFailureText(l, failure!)
                   : id == null
                   ? l.birthdayCreated
-                  : l.birthdayUpdated,
+                  : widget.kind == YearlyDayKind.birthday
+                  ? l.birthdayUpdated
+                  : l.yearlyDayUpdated,
             ),
           ),
         );
@@ -327,7 +338,7 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
         backgroundColor: scheme.secondaryContainer,
         foregroundColor: scheme.onSecondaryContainer,
         child: name.isEmpty
-            ? const Icon(Icons.cake_outlined, size: 36)
+            ? Icon(yearlyDayIcon(widget.kind), size: 36)
             : Text(
                 name.characters.first.toUpperCase(),
                 style: const TextStyle(fontSize: 32),
@@ -432,7 +443,8 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
                   ),
                 ),
               ..._photoNameDate(draft: draft, birthDate: birthDate),
-              ..._nameDayFields(months: months),
+              if (widget.kind == YearlyDayKind.birthday)
+                ..._nameDayFields(months: months),
               ..._reminderContactNotes(draft: draft),
             ],
           ),
@@ -468,8 +480,12 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
       ListTile(
         key: const Key('birthday date'),
         contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.cake_outlined),
-        title: Text(l.birthdayDate),
+        leading: Icon(yearlyDayIcon(widget.kind)),
+        title: Text(
+          widget.kind == YearlyDayKind.birthday
+              ? l.birthdayDate
+              : l.yearlyDayDate,
+        ),
         subtitle: Text(
           birthDate == null
               ? (_showFault ? l.birthdayDateMissing : l.birthdayDatePick)
@@ -643,7 +659,9 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
       Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Text(
-          l.birthdayReminderTime,
+          widget.kind == YearlyDayKind.birthday
+              ? l.birthdayReminderTime
+              : l.yearlyDayReminderTime,
           style: theme.textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
           ),

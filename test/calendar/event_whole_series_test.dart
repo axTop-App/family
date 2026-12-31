@@ -251,6 +251,71 @@ void main() {
       expect(find.text('Kalenderseite'), findsOneWidget);
     });
 
+    testWidgets('an occurrence that was changed there cannot go alone: the '
+        'whole series is offered and goes with it', (tester) async {
+      final id = connected();
+      final changed = server.addForeignOccurrence(
+        id,
+        'Chorprobe später',
+        '${_day(8)}T20:00',
+      );
+      final row = await held(tester, changed);
+      await pump(tester, row);
+
+      Future<void> ask() async {
+        await tester.tap(find.byTooltip(l.delete));
+        await settle(tester);
+        await tester.tap(find.text(l.delete).last);
+        await settle(tester);
+      }
+
+      await ask();
+      expect(find.text(l.eventConnectedSeriesDeleteTitle), findsOneWidget);
+      // The series by its own name, not by that of the occurrence.
+      expect(
+        find.text(l.eventConnectedSeriesDeleteDetail('Chorprobe')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(l.cancel));
+      await settle(tester);
+      expect(writes(), ['DELETE /calendar/$changed']);
+      expect(find.text('Chorprobe später'), findsOneWidget);
+
+      await ask();
+      await tester.tap(find.text(l.eventConnectedSeriesDeleteConfirm));
+      await settle(tester);
+      expect(writes().last, 'DELETE /calendar/$id');
+      expect(server.events, isEmpty);
+      expect(find.text('Kalenderseite'), findsOneWidget);
+      final left = await tester.runAsync(
+        () => db.select(db.calendarEvents).get(),
+      );
+      expect(left, isEmpty);
+    });
+
+    testWidgets('where the series is not theirs to delete, it says where the '
+        'occurrence can go', (tester) async {
+      final id = connected();
+      final changed = server.addForeignOccurrence(
+        id,
+        'Chorprobe später',
+        '${_day(8)}T20:00',
+      );
+      server.foreignSeriesHidden = true;
+      final row = await held(tester, changed);
+      await pump(tester, row);
+      await tester.tap(find.byTooltip(l.delete));
+      await settle(tester);
+      await tester.tap(find.text(l.delete).last);
+      await settle(tester);
+      expect(find.text(l.eventConnectedSeriesDeleteTitle), findsNothing);
+      expect(
+        find.text(l.eventDeleteFailure('foreignOccurrence')),
+        findsOneWidget,
+      );
+      expect(server.events, isNotEmpty);
+    });
+
     testWidgets('an own one says so, still leads to the web app and asks '
         'in its own words', (tester) async {
       final id = ownWholeOnly();

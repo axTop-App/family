@@ -31,6 +31,7 @@ ben POST /meals/{noodles}/to-shopping-list {"listId":987654} !
 ben POST /pantry {"name":"Salz","quantity":1,"unit":"pkg"} > salt,product=data.product_id
 ben DELETE /pantry/products/{product} !409
 ben PATCH /pantry/{salt} {"location_id":987654} !
+ben PATCH /pantry/{salt} {"quantity":5,"expected_version":7} !409
 ben POST /pantry/{salt}/take {"amount":5} !
 ben POST /pantry/locations {"name":"Garage"} > garage
 ben POST /pantry/locations {"name":"Garage"} !

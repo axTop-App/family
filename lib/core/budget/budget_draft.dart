@@ -253,7 +253,9 @@ class BudgetDraft {
     'title': title.trim(),
     'amount': _signed,
     'category': category,
-    'subcategory': ?subcategory,
+    // Empty where the category has none: left out, the server checks the one
+    // the entry had against the new category and refuses (measured).
+    'subcategory': subcategory ?? '',
     'account_id': accountId,
     'responsible_user_ids': [...responsible]..sort(),
     if (personal) 'visibility': visibility,

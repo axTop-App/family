@@ -6,6 +6,7 @@
 google_reauth_required # Nur mit einem angemeldeten Google-Konto, dessen Zugriff abläuft.
 outlook_reauth_required # Nur mit einem angemeldeten Microsoft-Konto, dessen Zugriff abläuft.
 outlook_auto_sync_overrides # Nur mit einem angemeldeten Microsoft-Konto.
+calendar_foreign_series_occurrence # Nur an einer Serie mit verschobenem Termin in einem CalDAV-Konto; am 29.12.2026 an 2.103.0 von Hand gemessen (Radicale).
 gravatar_not_image # Gravatar müsste etwas anderes als ein Bild schicken.
 gravatar_too_large # Gravatar müsste ein zu großes Bild schicken.
 gravatar_rate_limited # Zehn Abrufe in kurzer Zeit; der Vergleich fragt den fremden Dienst nur einmal.
@@ -29,3 +30,4 @@ invalid # Am Server ein Urteil über Push-Adressen, das nie hinausgeht.
 scope # In der App der Name eines Feldes; am Server ein Urteil, das als eigener Text hinausgeht.
 guest # In der App die Rolle in einer Kostengruppe; am Server ein Urteil, das als eigener Text hinausgeht.
 busy # In der App eine Art der Verfügbarkeit; am Server gehört der Grund zum Einspielen von Modulen.
+location_id # In der App und am Server der Name eines Feldes; ein Helfer mit „refuse“ im Namen bekommt ihn als Spalte.

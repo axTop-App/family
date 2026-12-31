@@ -239,16 +239,18 @@ class BirthdayOccasionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final birthday = occasion.birthday;
-    final age = birthday.nextAge(today);
+    final says =
+        yearlyDayName(l, birthday.kind) ??
+        birthdayYearsText(l, birthday, today);
     return ListTile(
       leading: BirthdayAvatar(birthday: birthday),
       title: Text(birthday.name),
       subtitle: Text(when),
       trailing: occasion.nameDay
           ? Text(l.birthdayNameDay)
-          : age == null
+          : says == null
           ? null
-          : Text(l.birthdayTurnsAge(age)),
+          : Text(says),
       onTap: () => context.push('/more/birthdays/${birthday.id}'),
     );
   }

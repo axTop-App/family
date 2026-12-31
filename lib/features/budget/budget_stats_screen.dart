@@ -11,18 +11,33 @@ import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
 import 'budget_providers.dart';
+import 'budget_screen.dart' show BudgetMonthName;
 
-/// The day [steps] stretches of [range] after [anchor].
-DateTime budgetAnchorShift(BudgetRange range, DateTime anchor, int steps) =>
-    switch (range) {
-      BudgetRange.week => DateTime(
-        anchor.year,
-        anchor.month,
-        anchor.day + 7 * steps,
-      ),
-      BudgetRange.month => DateTime(anchor.year, anchor.month + steps),
-      BudgetRange.year => DateTime(anchor.year + steps),
-    };
+/// The day [steps] stretches of [range] after [anchor], for months that
+/// start on [startDay].
+DateTime budgetAnchorShift(
+  BudgetRange range,
+  DateTime anchor,
+  int steps, [
+  int startDay = budgetFirstDay,
+]) {
+  final month = budgetMonthOf(anchor, startDay);
+  return switch (range) {
+    BudgetRange.week => DateTime(
+      anchor.year,
+      anchor.month,
+      anchor.day + 7 * steps,
+    ),
+    BudgetRange.month => budgetMonthDays(
+      budgetMonthShift(month, steps),
+      startDay,
+    ).first,
+    BudgetRange.year => budgetMonthDays(
+      '${'${budgetMonthDate(month).year + steps}'.padLeft(4, '0')}-01',
+      startDay,
+    ).first,
+  };
+}
 
 /// "Auswertung": a week, a month or a year with its sums, the stretch
 /// before, the course and the categories. Only with a connection.
@@ -37,18 +52,37 @@ class _BudgetStatsScreenState extends ConsumerState<BudgetStatsScreen> {
   var _range = BudgetRange.month;
   DateTime? _anchor;
 
-  String _label(AppLocalizations l, DateTime anchor, BudgetStats? stats) {
+  String _label(
+    AppLocalizations l,
+    DateTime anchor,
+    BudgetStats? stats,
+    int startDay,
+  ) {
+    final named = budgetMonthDate(budgetMonthOf(anchor, startDay));
     switch (_range) {
       case BudgetRange.year:
-        return DateFormat.y(l.localeName).format(anchor);
+        return DateFormat.y(l.localeName).format(named);
       case BudgetRange.month:
-        return DateFormat.yMMMM(l.localeName).format(anchor);
+        return DateFormat.yMMMM(l.localeName).format(named);
       case BudgetRange.week:
         final from = DateTime.tryParse(stats?.from ?? '');
         final to = DateTime.tryParse(stats?.to ?? '');
         if (from == null || to == null) return numericDate(anchor);
         return '${numericDayMonth(from)} – ${numericDate(to)}';
     }
+  }
+
+  /// The days a month or a year covers where they are not those of the
+  /// calendar.
+  BudgetDays? _days(DateTime anchor, int startDay) {
+    if (_range == BudgetRange.week || startDay == budgetFirstDay) return null;
+    final month = budgetMonthOf(anchor, startDay);
+    if (_range == BudgetRange.month) return budgetMonthDays(month, startDay);
+    final year = month.substring(0, 4);
+    return (
+      first: budgetMonthDays('$year-01', startDay).first,
+      last: budgetMonthDays('$year-12', startDay).last,
+    );
   }
 
   @override
@@ -59,9 +93,12 @@ class _BudgetStatsScreenState extends ConsumerState<BudgetStatsScreen> {
     final scope = ref.watch(budgetScopeProvider);
     final key = (_range, anchor, scope);
     final stats = ref.watch(budgetStatsProvider(key));
+    final startDay =
+        stats.value?.startDay ?? ref.watch(budgetHeldProvider).startDay;
 
-    void shift(int steps) =>
-        setState(() => _anchor = budgetAnchorShift(_range, anchor, steps));
+    void shift(int steps) => setState(
+      () => _anchor = budgetAnchorShift(_range, anchor, steps, startDay),
+    );
 
     return Scaffold(
       appBar: AppBar(title: Text(l.budgetStats)),
@@ -100,10 +137,9 @@ class _BudgetStatsScreenState extends ConsumerState<BudgetStatsScreen> {
                   icon: const Icon(Icons.chevron_left),
                 ),
                 Expanded(
-                  child: Text(
-                    _label(l, anchor, stats.value),
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleMedium,
+                  child: BudgetMonthName(
+                    _label(l, anchor, stats.value, startDay),
+                    days: _days(anchor, startDay),
                   ),
                 ),
                 IconButton(
@@ -316,7 +352,9 @@ class _BudgetStatsScreenState extends ConsumerState<BudgetStatsScreen> {
         switch (stats.range) {
           BudgetRange.week => named('E', period.period),
           BudgetRange.month =>
-            index == 0 || (index + 1) % 5 == 0 ? '${index + 1}' : '',
+            index == 0 || (index + 1) % 5 == 0
+                ? '${DateTime.tryParse(period.period)?.day ?? ''}'
+                : '',
           BudgetRange.year => named('MMMMM', '${period.period}-01'),
         },
     ];

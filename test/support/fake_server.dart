@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:flutter_test/flutter_test.dart' show addTearDown, fail;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -374,6 +375,8 @@ class FakeServer {
       'color': '#007AFF',
       'is_default': true,
       'sort_order': 0,
+      'default_visibility': 'all',
+      'default_assignee_user_ids': <int>[],
     },
   ];
 
@@ -791,7 +794,12 @@ class FakeServer {
       return _json(404, {'error': 'Not found.', 'code': 404});
     }
     if (rest.length == 1 && method == 'GET') {
-      return _json(200, {'data': caldavAccounts});
+      return _json(200, {
+        'data': [
+          for (final account in caldavAccounts)
+            {'lastErrorReason': null, 'lastErrorParams': null, ...account},
+        ],
+      });
     }
     if (rest.length == 1 && method == 'POST') {
       for (final key in ['name', 'caldavUrl', 'username', 'password']) {
@@ -6346,6 +6354,7 @@ class FakeServer {
       'carddav_origin': contact['carddav_origin'],
       'job_title': contact['job_title'],
       'nickname': contact['nickname'],
+      'display_name': contact['name'],
       'family_display_name': _nameOf(member) ?? contact['family_display_name'],
       // Every account has a colour, one the test does not name as well.
       'family_avatar_color': member == null
@@ -8372,6 +8381,9 @@ class FakeServer {
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     'application/vnd.ms-excel',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.oasis.opendocument.text',
+    'application/vnd.oasis.opendocument.spreadsheet',
+    'application/vnd.oasis.opendocument.presentation',
   ];
 
   /// Documents whose file the storage does not let go: deleting a folder
@@ -8554,6 +8566,8 @@ class FakeServer {
       'recipe_url': url,
       'recipe_id': recipe,
       'cook_user_id': cook,
+      'start_time': null,
+      'duration_minutes': null,
       'cook_name': cookName,
       'cook_color': cook == null ? null : '#007AFF',
       'recurrence_template_id': recurring ? series : null,
@@ -8568,11 +8582,19 @@ class FakeServer {
       'recipe_has_own_image': fromRecipe?['has_own_image'] == true ? 1 : 0,
       'recipe_image_version': null,
       'ingredients': [
-        for (final (name, quantity) in ingredients)
-          _mealIngredient(id, name, quantity, onList: onList),
+        for (final (at, (name, quantity)) in ingredients.indexed)
+          _mealIngredient(id, name, quantity, onList: onList, position: at),
       ],
     });
     return id;
+  }
+
+  /// Numbers the ingredients of a meal in their order.
+  static List<Map<String, dynamic>> _placed(List<Map<String, dynamic>> rows) {
+    for (final (at, row) in rows.indexed) {
+      row['position'] = at;
+    }
+    return rows;
   }
 
   Map<String, dynamic> _mealIngredient(
@@ -8581,6 +8603,7 @@ class FakeServer {
     Object? quantity, {
     Object? category,
     bool onList = false,
+    int position = 0,
   }) => {
     'id': _id(),
     'meal_id': meal,
@@ -8588,6 +8611,7 @@ class FakeServer {
     'quantity': quantity,
     'category': category ?? 'Sonstiges',
     'on_shopping_list': onList ? 1 : 0,
+    'position': position,
     'created_at': _now(),
     'updated_at': _now(),
   };
@@ -8629,7 +8653,7 @@ class FakeServer {
         'id': id,
         'date': date,
         'recurrence_end_date': end,
-        'ingredients': [
+        'ingredients': _placed([
           for (final i in first['ingredients'] as List)
             _mealIngredient(
               id,
@@ -8637,7 +8661,7 @@ class FakeServer {
               i['quantity'],
               category: i['category'],
             ),
-        ],
+        ]),
       });
     }
   }
@@ -8714,7 +8738,7 @@ class FakeServer {
         url: text(body['recipe_url']),
       );
       final meal = meals.last..addAll(_cook(body['cook_user_id']));
-      meal['ingredients'] = [
+      meal['ingredients'] = _placed([
         for (final i in (body['ingredients'] as List? ?? const []).cast<Map>())
           if (text(i['name']) case final name?)
             _mealIngredient(
@@ -8723,7 +8747,7 @@ class FakeServer {
               text(i['quantity']),
               category: text(i['category']),
             ),
-      ];
+      ]);
       if (meal['recurrence_template_id'] case final int series) {
         _mealSeries[series] = {...meal};
       }
@@ -8775,7 +8799,7 @@ class FakeServer {
           url: text(a['recipe_url']),
         );
         final meal = meals.last;
-        meal['ingredients'] = [
+        meal['ingredients'] = _placed([
           for (final i in (a['ingredients'] as List? ?? const []).cast<Map>())
             _mealIngredient(
               id,
@@ -8783,7 +8807,7 @@ class FakeServer {
               text(i['quantity']),
               category: text(i['category']),
             ),
-        ];
+        ]);
         created.add(_mealOut(meal));
       }
       return _json(201, {'data': created, if (skipping) 'skipped': skipped});
@@ -8857,7 +8881,7 @@ class FakeServer {
           }
           m['recurrence_end_date'] = until;
           if (body['ingredients'] case final List ingredients) {
-            m['ingredients'] = [
+            m['ingredients'] = _placed([
               for (final i in ingredients.cast<Map>())
                 if (text(i['name']) case final name?)
                   _mealIngredient(
@@ -8866,7 +8890,7 @@ class FakeServer {
                     text(i['quantity']),
                     category: text(i['category']),
                   ),
-            ];
+            ]);
           }
           _touch(m);
         }
@@ -8951,6 +8975,7 @@ class FakeServer {
             name,
             text(body['quantity']),
             category: text(body['category']),
+            position: (meal['ingredients'] as List).length,
           );
           (meal['ingredients'] as List).add(ingredient);
           return _json(201, {'data': ingredient});
@@ -8990,7 +9015,9 @@ class FakeServer {
       return _json(404, {'error': 'Shopping list not found.', 'code': 404});
     }
     final added = <int>[];
+    final raised = <Map<String, Object?>>[];
     final marked = <int>[];
+    final wanted = <String, Map<String, dynamic>>{};
     var skipped = 0;
     for (final meal in from) {
       final own = meal['ingredients'] as List;
@@ -9005,40 +9032,104 @@ class FakeServer {
               i['name'],
               i['quantity'],
               category: i['category'],
+              position: own.length,
             ),
           );
         }
       }
       for (final ingredient in own.cast<Map<String, dynamic>>()) {
         if (ingredient['on_shopping_list'] == 1) continue;
-        final name = ingredient['name'] as String;
         ingredient['on_shopping_list'] = 1;
         marked.add(ingredient['id'] as int);
-        final open = items.values.any(
-          (item) =>
-              item['list_id'] == list &&
-              item['is_checked'] == 0 &&
-              (item['name'] as String).toLowerCase() == name.toLowerCase(),
-        );
-        if (open) {
-          skipped++;
-          continue;
-        }
-        final item = addItem(list as int, name);
-        items[item]!
-          ..['quantity'] = ingredient['quantity']
-          ..['category'] = ingredient['category'];
-        added.add(item);
+        _want(wanted, ingredient);
       }
+    }
+    for (final row in wanted.values) {
+      final name = row['name'] as String;
+      if (_openItem(list as int, name) case final open?) {
+        final change = _raise(open, row['quantity']);
+        change == null ? skipped++ : raised.add(change);
+        continue;
+      }
+      final item = addItem(list, name);
+      items[item]!
+        ..['quantity'] = row['quantity']
+        ..['category'] = row['category'];
+      added.add(item);
     }
     return _json(200, {
       'data': {
         'transferred': added.length,
+        if (raisesAmounts) ...{
+          'updated': raised.length,
+          'updated_items': raised,
+        },
         'skipped': skipped,
         'added_ids': added,
         'ingredient_ids': marked,
       },
     });
+  }
+
+  /// Whether a meal's amount is added to an item open on the list already,
+  /// as since v2.104.0; an older server skips the ingredient.
+  bool raisesAmounts = true;
+
+  /// Notes [ingredient] among those [wanted]: one name comes once, with the
+  /// amounts of all its rows.
+  static void _want(Map<String, Map<String, dynamic>> wanted, Map ingredient) {
+    wanted.update(
+      (ingredient['name'] as String).toLowerCase(),
+      (row) => row
+        ..['quantity'] =
+            _addedAmount(row['quantity'], ingredient['quantity']) ??
+            row['quantity'],
+      ifAbsent: () => {...ingredient.cast<String, dynamic>()},
+    );
+  }
+
+  /// The oldest item called [name] open on [list].
+  Map<String, dynamic>? _openItem(int list, String name) => items.values
+      .where(
+        (item) =>
+            item['list_id'] == list &&
+            item['is_checked'] == 0 &&
+            (item['name'] as String).toLowerCase() == name.toLowerCase(),
+      )
+      .firstOrNull;
+
+  /// The amount [present] with [more] added: summed where a part has the
+  /// same unit, joined otherwise; `null` where there is nothing to add. Of
+  /// the server's rules only plain numbers with a unit.
+  static String? _addedAmount(Object? present, Object? more) {
+    if (more is! String || more.trim().isEmpty) return null;
+    final plain = RegExp(r'^(\d+(?:[.,]\d{1,2})?)\s*([^\d\s].*)?$');
+    final parts = [
+      if (present is String && present.isNotEmpty) ...present.split(' + '),
+    ];
+    final match = plain.firstMatch(more.trim());
+    for (final (at, part) in parts.indexed) {
+      final known = plain.firstMatch(part);
+      if (match == null || known == null || known[2] != match[2]) continue;
+      double number(String text) => double.parse(text.replaceAll(',', '.'));
+      final sum = number(known[1]!) + number(match[1]!);
+      final text = sum == sum.roundToDouble() ? '${sum.round()}' : '$sum';
+      parts[at] = [text, ?match[2]].join(' ');
+      return parts.join(' + ');
+    }
+    return [...parts, more.trim()].join(' + ');
+  }
+
+  /// Adds [more] to the amount of [item]; what the answer names as changed,
+  /// `null` where the item stays as it is.
+  Map<String, Object?>? _raise(Map<String, dynamic> item, Object? more) {
+    if (!raisesAmounts) return null;
+    final before = item['quantity'];
+    final after = _addedAmount(before, more);
+    if (after == null) return null;
+    item['quantity'] = after;
+    _bump(item['list_id'] as int);
+    return {'id': item['id'], 'before': before, 'after': after};
   }
 
   /// The week of the plan with `week` in it, or the current one.
@@ -9073,6 +9164,12 @@ class FakeServer {
                 (meal['date'] as String).compareTo(to) <= 0)
               {
                 ...meal,
+                'has_reminder': reminders.values.any(
+                  (r) =>
+                      r['entity_type'] == 'meal' &&
+                      r['entity_id'] == meal['id'] &&
+                      r['dismissed'] != 1,
+                ),
                 'recipe_ingredient_count':
                     (meal['ingredients'] as List).isEmpty &&
                         meal['recipe_id'] != null
@@ -12088,6 +12185,7 @@ class FakeServer {
       'entity_type': entityType,
       'entity_id': entityId,
       'remind_at': _naiveUtc(at),
+      'note': null,
       'created_by': 1,
       'dismissed': 0,
       'assigned_from': null,
@@ -13312,6 +13410,7 @@ class FakeServer {
           'region': householdRegion,
           'app_name': appName,
           'budget_mode': budgetMode,
+          'budget_month_start': budgetMonthStart,
           'housekeeping_payment_tasks': paymentTasks,
           'tasks_subtasks_expanded': subtasksExpanded,
           'tasks_show_creator': ?showTaskCreator,
@@ -13670,6 +13769,39 @@ class FakeServer {
     return '${now.year}-${now.month.toString().padLeft(2, '0')}';
   }
 
+  /// `budget_month_start` of `/preferences`: the day the months of the
+  /// budget start on.
+  int budgetMonthStart = 1;
+
+  /// The first and the last day of [month]. Measured on 2.103.0: a start
+  /// from the 16th on names the month it ends in.
+  (String, String) _budgetSpan(String month) {
+    final named = DateTime.parse('$month-01T00:00:00Z');
+    final first = named.month - (budgetMonthStart > 15 ? 1 : 0);
+    return (
+      _dayOf(DateTime.utc(named.year, first, budgetMonthStart)),
+      _dayOf(DateTime.utc(named.year, first + 1, budgetMonthStart - 1)),
+    );
+  }
+
+  /// The month of the budget [day] falls in.
+  String _budgetMonthWith(DateTime day) {
+    for (final step in const [-1, 0, 1]) {
+      final month = _dayOf(DateTime.utc(day.year, day.month + step))
+          .substring(0, 7);
+      final (first, last) = _budgetSpan(month);
+      final key = _dayOf(day);
+      if (key.compareTo(first) >= 0 && key.compareTo(last) <= 0) return month;
+    }
+    throw StateError('no month for $day');
+  }
+
+  /// The running month of the budget.
+  String _budgetMonthRunning() {
+    final now = clock();
+    return _budgetMonthWith(DateTime.utc(now.year, now.month, now.day));
+  }
+
   /// The shared expenses as the server sends them, by group. A group not
   /// in [splitGroups] answers 404 without a reason, as measured.
   /// The dashboard, the balances and the activity are reckoned from the
@@ -13727,7 +13859,7 @@ class FakeServer {
   static final splitCurrencies =
       ('AED ARS AUD BBD BOB BRL BSD BYN BZD CAD CHF CLP CNY COP CRC CUP '
               'CZK DKK DOP EUR GBP GTQ GYD HKD HNL HTG HUF IDR ILS INR IRR JMD '
-              'JPY KRW KZT MOP MXN MYR NIO NOK NZD PAB PEN PHP PLN PYG RSD RUB '
+              'JPY KRW KYD KZT MOP MXN MYR NIO NOK NZD PAB PEN PHP PLN PYG RSD RUB '
               'SAR SEK SGD SRD TRY TTD TWD UAH USD UYU VES VND XCD ZAR')
           .split(' ');
 
@@ -15302,7 +15434,7 @@ class FakeServer {
     Map<String, dynamic> body = const {},
   ]) {
     if (method != 'GET') return _budgetWrite(method, segments, body);
-    final month = query['month'] ?? _budgetMonthNow();
+    final month = query['month'] ?? _budgetMonthRunning();
     if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month)) {
       return _json(400, {
         'error': 'The request does not match the documented schema.',
@@ -15310,10 +15442,12 @@ class FakeServer {
         'reason': 'validation',
       });
     }
+    final (firstDay, lastDay) = _budgetSpan(month);
     final account = int.tryParse(query['account_id'] ?? '');
     List<Map<String, dynamic>> inMonth() => [
       for (final entry in _budgetSeen(query))
-        if ((entry['date'] as String).startsWith(month) &&
+        if ((entry['date'] as String).compareTo(firstDay) >= 0 &&
+            (entry['date'] as String).compareTo(lastDay) <= 0 &&
             (account == null || entry['account_id'] == account))
           entry,
     ]..sort(_budgetNewestFirst);
@@ -15346,7 +15480,12 @@ class FakeServer {
             ],
           });
         }
-        _repeatBudget(month);
+        for (final named in {
+          firstDay.substring(0, 7),
+          lastDay.substring(0, 7),
+        }) {
+          _repeatBudget(named);
+        }
         final category = query['category'];
         // Of one day and moment the newest comes first, in the list of one
         // account the oldest: the server leaves that to its index.
@@ -15495,7 +15634,7 @@ class FakeServer {
       case ['plans']:
         // Measured on 2.95.0: booked entries of the month in the view, no
         // transfers; a month other than the running one is not judged.
-        final current = month == _budgetMonthNow();
+        final current = month == _budgetMonthRunning();
         final booked = [
           for (final e in inMonth())
             if (e['is_pending'] != 1 && e['transfer_entry_id'] == null) e,
@@ -15524,6 +15663,7 @@ class FakeServer {
         return _json(200, {
           'data': {
             'month': month,
+            'period': {'from': firstDay, 'to': lastDay},
             'isCurrentMonth': current,
             'plans': rows,
             'totalPlanned': round(
@@ -15569,13 +15709,14 @@ class FakeServer {
             e['is_recurring'] == 1 ? 'Yes' : 'No',
             e['is_pending'] == 1 ? 'Expected' : 'Booked',
             '"${e['creator_name']}"',
+            e['currency'] ?? currency,
           ].join(','),
         );
         budgetExports.add(ranged ? '$from..$to' : month);
         return http.Response.bytes(
           utf8.encode(
             '\uFEFFDate,Title,Amount,Category,Subcategory,Recurring,Status,'
-            'Created by\n${rows.join('\n')}',
+            'Created by,Currency\n${rows.join('\n')}',
           ),
           200,
           headers: {
@@ -15600,10 +15741,29 @@ class FakeServer {
         return _json(200, {
           'data': {
             'month': month,
+            'period': {'from': firstDay, 'to': lastDay},
             'income': _cents(income),
             'expenses': _cents(expenses),
             'balance': _cents(income + expenses),
-            'byCategory': _budgetByCategory(plain),
+            'byCategory': [
+              ..._budgetByCategory(plain),
+              // As measured: what was moved stands at the end, by category.
+              for (final MapEntry(:key, value: out) in groupBy(
+                moves.where((r) => (r['amount'] as num) < 0),
+                (Map<String, dynamic> r) =>
+                    r['category'] == 'financial_other' &&
+                        r['subcategory'] == 'saving'
+                    ? '__saving__'
+                    : r['category'] as String,
+              ).entries)
+                {
+                  'category': key,
+                  'transfers': -sum(out, false),
+                  'income': 0,
+                  'expenses': 0,
+                  'total': 0,
+                },
+            ],
             'transfers': -sum(moves, false),
             if (account != null) 'transfers_in': sum(moves, true),
             'pending': {
@@ -15758,6 +15918,12 @@ class FakeServer {
     final at = DateTime.parse(
       '${query['anchor'] ?? _budgetDayNow()}T00:00:00Z',
     );
+    final named = _budgetMonthWith(at);
+    (DateTime, DateTime) span(String first, [String? last]) => (
+      DateTime.parse('${_budgetSpan(first).$1}T00:00:00Z'),
+      DateTime.parse('${_budgetSpan(last ?? first).$2}T00:00:00Z'),
+    );
+    final year = int.parse(named.substring(0, 4));
     final (from, to, before, until) = switch (range) {
       'week' => () {
         final first = at.subtract(Duration(days: at.weekday - 1));
@@ -15768,18 +15934,19 @@ class FakeServer {
           first.subtract(const Duration(days: 1)),
         );
       }(),
-      'year' => (
-        DateTime.utc(at.year),
-        DateTime.utc(at.year, 12, 31),
-        DateTime.utc(at.year - 1),
-        DateTime.utc(at.year - 1, 12, 31),
-      ),
-      _ => (
-        DateTime.utc(at.year, at.month),
-        DateTime.utc(at.year, at.month + 1, 0),
-        DateTime.utc(at.year, at.month - 1),
-        DateTime.utc(at.year, at.month, 0),
-      ),
+      'year' => () {
+        final (first, last) = span('$year-01', '$year-12');
+        final (before, until) = span('${year - 1}-01', '${year - 1}-12');
+        return (first, last, before, until);
+      }(),
+      _ => () {
+        final (first, last) = span(named);
+        final month = DateTime.parse('$named-01T00:00:00Z');
+        final (before, until) = span(
+          _dayOf(DateTime.utc(month.year, month.month - 1)).substring(0, 7),
+        );
+        return (first, last, before, until);
+      }(),
     };
     List<Map<String, dynamic>> booked(DateTime from, DateTime to) => [
       for (final entry in _budgetSeen(query))
@@ -15806,7 +15973,7 @@ class FakeServer {
     final periods = range == 'year'
         ? [
             for (var month = 1; month <= 12; month++)
-              '${at.year}-${'$month'.padLeft(2, '0')}',
+              '$year-${'$month'.padLeft(2, '0')}',
           ]
         : [
             for (
@@ -15825,7 +15992,16 @@ class FakeServer {
         for (final period in periods)
           {
             'period': period,
-            ...totals(rows.where((r) => '${r['date']}'.startsWith(period))),
+            ...totals(
+              range == 'year'
+                  ? rows.where((r) {
+                      final (first, last) = _budgetSpan(period);
+                      final day = '${r['date']}';
+                      return day.compareTo(first) >= 0 &&
+                          day.compareTo(last) <= 0;
+                    })
+                  : rows.where((r) => r['date'] == period),
+            ),
           },
       ],
       'byCategory': _budgetByCategory(rows),
@@ -15885,7 +16061,7 @@ class FakeServer {
         for (final row in known['subcategories'] as List)
           (row as Map<String, dynamic>)['key'],
       ];
-      if (sub != null && !subs.contains(sub)) {
+      if ((sub ?? '') != '' && !subs.contains(sub)) {
         return _budgetRefuse(
           'entry_subcategory_invalid',
           'Invalid subcategory.',
@@ -15921,6 +16097,15 @@ class FakeServer {
       if (body.containsKey(key) && (body[key] ?? '') != '') {
         entry[key] = body[key];
       }
+    }
+    // An empty one stands for the first of the category, where it has some.
+    if (body['subcategory'] == '') {
+      final subs =
+          budgetCategories
+                  .where((row) => row['key'] == entry['category'])
+                  .firstOrNull?['subcategories']
+              as List?;
+      entry['subcategory'] = (subs?.firstOrNull as Map?)?['key'] ?? '';
     }
     if (body.containsKey('account_id')) {
       entry['account_id'] = body['account_id'];
@@ -16480,8 +16665,10 @@ class FakeServer {
         for (final sub in known?['subcategories'] as List? ?? const [])
           sub as Map<String, dynamic>,
       ];
-      final subcategory =
-          body['subcategory'] as String? ?? subs.firstOrNull?['key'] as String?;
+      final named = body['subcategory'] as String? ?? '';
+      final subcategory = named.isEmpty
+          ? (subs.firstOrNull?['key'] as String?)
+          : named;
       final title = (body['title'] as String? ?? '').trim();
       final kind =
           subs.where((sub) => sub['key'] == subcategory).firstOrNull ?? known;
@@ -16639,15 +16826,19 @@ class FakeServer {
             _budgetSeriesOf(
               budgetEntries.firstWhere((row) => row['id'] == anchorId),
             );
-        // A subcategory that does not fit leaves the series as it is.
-        final fits =
-            _budgetCheck({
-              'category': body['category'] ?? heldNow['category'],
-              'subcategory': body['subcategory'],
-            }) ==
-            null;
         final refused = _budgetCheck({...body}..remove('subcategory'));
         if (refused != null) return refused;
+        // Measured on 2.103.0: a subcategory that does not fit the category
+        // is refused, sent or held; `null` keeps the one held.
+        final subcategory = body['subcategory'] ?? heldNow['subcategory'];
+        if ((body.containsKey('category') || body['subcategory'] != null) &&
+            subcategory != null) {
+          final unfit = _budgetCheck({
+            'category': body['category'] ?? heldNow['category'],
+            'subcategory': subcategory,
+          });
+          if (unfit != null) return unfit;
+        }
         // From today on; what lies before and the first entry stay.
         final today = clock().toIso8601String().substring(0, 10);
         final first =
@@ -16664,7 +16855,7 @@ class FakeServer {
           );
         }
         final values = {...body}..remove('start_date');
-        if (!fits) values.remove('subcategory');
+        if (body['subcategory'] == null) values.remove('subcategory');
         // As measured: the rhythm and the spreading follow on the first
         // entry, its amounts stay. An amount sent from the first entry is
         // that of the period: spread, the occurrences get the share of a
@@ -26124,6 +26315,9 @@ class FakeServer {
     return product['id'] as int;
   }
 
+  /// Whether the server counts the changes of a batch (from 2.102 on).
+  bool pantryVersions = true;
+
   Map<String, dynamic> _pantryItemJson(Map<String, dynamic> item) {
     final product = pantryProducts
         .where((p) => p['id'] == item['product_id'])
@@ -26132,7 +26326,7 @@ class FakeServer {
       ...item,
       'min_quantity': product?['min_quantity'],
       'created_by': userId,
-    };
+    }..removeWhere((key, _) => key == 'version' && !pantryVersions);
   }
 
   List<Map<String, dynamic>> _pantryLocationsSorted() => [
@@ -26386,6 +26580,17 @@ class FakeServer {
         return http.Response('', 204);
       case 'PUT' || 'PATCH':
         if (invalid() case final refused?) return refused;
+        // Measured on 2.103.0: only where the version is sent along.
+        if (method == 'PATCH' &&
+            body.containsKey('expected_version') &&
+            body['expected_version'] != item['version']) {
+          return _json(409, {
+            'error': 'The pantry item changed since you last read it.',
+            'code': 409,
+            'reason': 'pantry_item_changed',
+            'data': _pantryItemJson(item),
+          });
+        }
         final put = method == 'PUT';
         void take(String field, [Object? otherwise]) {
           if (body.containsKey(field)) {
@@ -26654,27 +26859,26 @@ class FakeServer {
         'params': {'limit': mealImportLimit},
       });
     }
-    bool open(String name) => items.values.any(
-      (item) =>
-          item['list_id'] == list &&
-          item['is_checked'] == 0 &&
-          (item['name'] as String).toLowerCase() == name.toLowerCase(),
-    );
-    final names = <String, Map>{};
+    final names = <String, Map<String, dynamic>>{};
     for (final row in source) {
-      names.putIfAbsent(
-        (row.ingredient['name'] as String).toLowerCase(),
-        () => row.ingredient,
-      );
+      _want(names, row.ingredient);
     }
     final fresh = [
       for (final i in names.values)
-        if (!open(i['name'] as String)) i,
+        if (_openItem(list, i['name'] as String) == null) i,
+    ];
+    final more = [
+      for (final i in names.values)
+        if (_openItem(list, i['name'] as String) case final item?
+            when raisesAmounts &&
+                _addedAmount(item['quantity'], i['quantity']) != null)
+          i,
     ];
     final counts = {
       'transferred': source.length,
       'added': fresh.length,
-      'skipped': names.length - fresh.length,
+      if (raisesAmounts) 'updated': more.length,
+      'skipped': names.length - fresh.length - more.length,
       'meals': {for (final row in source) row.meal}.length,
     };
     if (body['preview'] == true) {
@@ -26684,12 +26888,30 @@ class FakeServer {
           // Only where there is nothing to take over.
           if (source.isEmpty) ...{
             'added_ids': const <int>[],
+            if (raisesAmounts) 'updated_items': const <Object>[],
             'ingredient_ids': const <int>[],
           },
           'preview': true,
+          if (raisesAmounts && source.isNotEmpty)
+            'items': [
+              for (final i in names.values)
+                {
+                  'name': i['name'],
+                  'quantity': i['quantity'],
+                  'outcome': fresh.contains(i)
+                      ? 'added'
+                      : more.contains(i)
+                      ? 'updated'
+                      : 'skipped',
+                },
+            ],
         },
       });
     }
+    final raised = [
+      for (final i in more)
+        ?_raise(_openItem(list, i['name'] as String)!, i['quantity']),
+    ];
     final added = <int>[];
     for (final i in fresh) {
       final item = addItem(list, i['name'] as String);
@@ -26703,6 +26925,7 @@ class FakeServer {
       'data': {
         ...counts,
         'added_ids': added,
+        if (raisesAmounts) 'updated_items': raised,
         'ingredient_ids': [for (final row in source) row.ingredient['id']],
       },
     });
@@ -26776,6 +26999,9 @@ class FakeServer {
     birthdays.add({
       'id': id,
       'name': name,
+      'kind': 'birthday',
+      'people': <Object>[],
+      'person_ids': <int>[],
       'birth_date': birthDate,
       'year_unknown': 0,
       'name_day': null,
@@ -27989,7 +28215,7 @@ class FakeServer {
   bool get calendarDeleteChoice => !version.startsWith('2.95');
 
   /// What `GET /version` names to a signed-in caller.
-  String version = '2.101.1';
+  String version = '2.104.0';
 
   /// `POST`, `PUT`, `DELETE /calendar/calendars[/:id]` and `PATCH
   /// /calendar/calendars/reorder`, as measured on 13.12.2026.
@@ -28066,6 +28292,8 @@ class FakeServer {
         'color': ((color as String?) ?? '#007AFF').toUpperCase(),
         'is_default': false,
         'sort_order': localCalendars.length,
+        'default_visibility': 'all',
+        'default_assignee_user_ids': <int>[],
       };
       localCalendars.add(calendar);
       return _json(201, {'data': shown(calendar)});
@@ -28356,6 +28584,32 @@ class FakeServer {
     return id;
   }
 
+  /// An occurrence of the connected [series] that was changed at its
+  /// provider: a single event on the server, part of the series there.
+  /// Measured on 2.103.0 with a CalDAV calendar: it cannot be deleted alone,
+  /// and only its own answer names the series, where the account may delete
+  /// that.
+  int addForeignOccurrence(int series, String title, String start) {
+    final id = _id();
+    events.add(
+      _eventRow(id, title, start, null, false, {
+        'external_source': 'caldav',
+        'local_calendar_id': null,
+        'local_calendar_name': null,
+        'cal_name': 'Familie',
+        'external_calendar_id': 'serie-$series::${start.substring(0, 10)}',
+      }),
+    );
+    _foreignOccurrences[id] = series;
+    return id;
+  }
+
+  final _foreignOccurrences = <int, int>{};
+
+  /// The account may delete a changed occurrence, but not its series: the
+  /// answer names none.
+  bool foreignSeriesHidden = false;
+
   http.Response _ineligibleSeries() => _json(400, {
     'error':
         'Occurrence overrides are only available for local series without '
@@ -28373,7 +28627,29 @@ class FakeServer {
     final row = eventRow(id);
     return row == null || !_seesEvent(row)
         ? _eventGone()
-        : _json(200, {'data': _eventOut(row)});
+        : _json(200, {
+            'data': {
+              ..._eventOut(row),
+              if (_foreignOccurrences[id] case final series?) ...{
+                'foreign_series_occurrence': true,
+                'foreign_series_id':
+                    !foreignSeriesHidden && _notOwner(_master(series)!) == null
+                    ? series
+                    : null,
+              },
+            },
+          });
+  }
+
+  /// Since v2.104.0 no event ends before it starts.
+  http.Response? _endRefusal(Object? start, Object? end) {
+    if (start is! String || end is! String || end.isEmpty) return null;
+    if (!_wall(end).isBefore(_wall(start))) return null;
+    return _json(400, {
+      'error': 'end_datetime: the end cannot be before the start.',
+      'code': 400,
+      'reason': 'calendar_end_before_start',
+    });
   }
 
   http.Response _createEvent(Map<String, dynamic> body) {
@@ -28394,6 +28670,8 @@ class FakeServer {
       {'created_by': userId},
     );
     _apply(row, body);
+    final early = _endRefusal(row['start_datetime'], row['end_datetime']);
+    if (early != null) return early;
     final rule = body['recurrence_rule'];
     if (rule is! String || rule.isEmpty) {
       events.add(row);
@@ -28448,6 +28726,23 @@ class FakeServer {
     }
     final refused = _notOwner(_isSeries(id) ? _master(id)! : row!);
     if (refused != null) return refused;
+    if (_foreignOccurrences.containsKey(id)) {
+      return _json(409, {
+        'error':
+            'This event is one occurrence of a series in a synced calendar. '
+            'It cannot be deleted on its own; delete the series instead.',
+        'code': 409,
+        'reason': 'calendar_foreign_series_occurrence',
+      });
+    }
+    // The changed occurrences go with their series.
+    for (final changed in [
+      for (final MapEntry(:key, :value) in _foreignOccurrences.entries)
+        if (value == id) key,
+    ]) {
+      _foreignOccurrences.remove(changed);
+      removeEvent(changed);
+    }
     removeEvent(id);
     return http.Response('', 204);
   }
@@ -28625,6 +28920,9 @@ class FakeServer {
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     'application/vnd.ms-excel',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.oasis.opendocument.text',
+    'application/vnd.oasis.opendocument.spreadsheet',
+    'application/vnd.oasis.opendocument.presentation',
   };
 
   ({String type, List<int> bytes})? _attachmentFile(String data) {
@@ -29892,6 +30190,7 @@ class FakeServer {
           texts: const ['notes'],
         ))
           {
+            'kind': 'birthday',
             ...hit,
             'year_unknown':
                 hit['year_unknown'] == true || hit['year_unknown'] == 1,
@@ -30402,6 +30701,7 @@ class FakeServer {
 
   static const _householdOptions = {
     'budget_mode',
+    'budget_month_start',
     'health_cycle_enabled',
     'housekeeping_payment_tasks',
     'tasks_subtasks_expanded',
@@ -30421,6 +30721,7 @@ class FakeServer {
       appName = name.isEmpty ? 'Yuvomi' : name;
     }
     if (body['budget_mode'] case final String mode) budgetMode = mode;
+    if (body['budget_month_start'] case final int day) budgetMonthStart = day;
     if (body.containsKey('countdown_grace_days')) {
       countdownGrace = int.parse('${body['countdown_grace_days'] ?? 0}');
     }
@@ -31762,6 +32063,15 @@ class FakeServer {
         removed++;
         _bump(item['list_id'] as int);
       }
+      // An amount goes back only where nobody changed it since.
+      var restored = 0;
+      for (final row in (body['updated_items'] as List? ?? const [])) {
+        final item = items[(row as Map)['id']];
+        if (item == null || item['quantity'] != row['after']) continue;
+        item['quantity'] = row['before'];
+        restored++;
+        _bump(item['list_id'] as int);
+      }
       // The meals' ingredients count as not on a list again.
       final marked = (body['ingredient_ids'] as List? ?? const []).toSet();
       for (final meal in meals) {
@@ -31770,7 +32080,7 @@ class FakeServer {
         }
       }
       return _json(200, {
-        'data': {'removed': removed},
+        'data': {'removed': removed, if (raisesAmounts) 'restored': restored},
       });
     }
     if (s.first == 'items') {
@@ -31787,7 +32097,9 @@ class FakeServer {
       final before = versions[listId]!;
       if (method == 'DELETE') {
         items.remove(id);
-        purchases.removeWhere((p) => p['shopping_item_id'] == id);
+        final bought = _purchaseOf(id);
+        purchases.remove(bought);
+        _historyMoved(bought, null);
         _bump(listId);
         return _json(200, {'ok': true, 'list_change': _change(listId, before)});
       }
@@ -31883,7 +32195,8 @@ class FakeServer {
       if (changed) item['updated_at'] = _now();
       // The history as measured: a checked item with a price is a
       // purchase; without the tick or the price it is none.
-      purchases.removeWhere((p) => p['shopping_item_id'] == id);
+      final bought = _purchaseOf(id);
+      purchases.remove(bought);
       if (item['is_checked'] == 1 && item['price_cents'] != null) {
         purchases.add({
           'id': _id(),
@@ -31894,6 +32207,7 @@ class FakeServer {
           'shopping_item_id': id,
         });
       }
+      _historyMoved(bought, _purchaseOf(id));
       if (changed) _bump(listId);
       return _json(200, {
         'data': _itemOut(item)..remove('tags'),
@@ -33647,6 +33961,29 @@ class FakeServer {
 
   /// `GET /shopping/price-history` as measured: newest first, the name
   /// case aside, with the store's name.
+  Map<String, dynamic>? _purchaseOf(int item) =>
+      purchases.where((p) => p['shopping_item_id'] == item).firstOrNull;
+
+  /// Since v2.104.0 a purchase noted, changed or gone counts as a change of
+  /// every list with an item of that name without a price: its estimate
+  /// comes from the history.
+  void _historyMoved(Map<String, dynamic>? was, Map<String, dynamic>? now) {
+    if (was?['item_name'] == now?['item_name'] &&
+        was?['price_cents'] == now?['price_cents']) {
+      return;
+    }
+    final names = {
+      for (final p in [?was, ?now]) (p['item_name'] as String).toLowerCase(),
+    };
+    final moved = {
+      for (final i in items.values)
+        if (i['price_cents'] == null &&
+            names.contains((i['name'] as String).toLowerCase()))
+          i['list_id'] as int,
+    };
+    moved.forEach(_bump);
+  }
+
   http.Response _priceHistory(Map<String, String> query) {
     final name = (query['name'] ?? '').trim().toLowerCase();
     if (name.isEmpty) return _json(200, {'data': <Object>[]});

@@ -99,6 +99,7 @@ String pantryFailureText(AppLocalizations l, PantryFailure failure) =>
       PantryFailure.noAccess => l.pantryFailNoAccess,
       PantryFailure.noShopping => l.recipeFailNoShopping,
       PantryFailure.gone => l.pantryFailGone,
+      PantryFailure.changed => l.pantryFailChanged,
       PantryFailure.listGone => l.recipeFailListGone,
       PantryFailure.locationGone => l.pantryErrorLocationGone,
       PantryFailure.locationExists => l.pantryErrorLocationExists,

@@ -611,7 +611,7 @@
       }
     }
   },
-  "eventDeleteFailure": "{failure, select, offline{Keine Verbindung zum Server. Ohne Netz kann nicht gelöscht werden.} unanswered{Es ist unklar, ob gelöscht wurde: Die Antwort des Servers blieb aus. Der Kalender zeigt es, sobald er neu gelesen ist.} temporary{Der Server konnte gerade nicht löschen. Versuch es gleich noch einmal.} rateLimited{Zu viele Anfragen in kurzer Zeit. Versuch es in Kürze noch einmal.} readOnly{Der Kalender ist für dieses Konto nur lesbar.} notOwner{Du kannst nur Termine löschen, die du angelegt hast oder denen du zugewiesen bist.} noAccess{Dieses Konto hat keinen Zugriff auf den Kalender mehr.} stale{Die Serie wurde inzwischen geändert. Der Kalender zeigt ihren neuen Stand.} other{Der Server hat das Löschen nicht angenommen.}}",
+  "eventDeleteFailure": "{failure, select, offline{Keine Verbindung zum Server. Ohne Netz kann nicht gelöscht werden.} unanswered{Es ist unklar, ob gelöscht wurde: Die Antwort des Servers blieb aus. Der Kalender zeigt es, sobald er neu gelesen ist.} temporary{Der Server konnte gerade nicht löschen. Versuch es gleich noch einmal.} rateLimited{Zu viele Anfragen in kurzer Zeit. Versuch es in Kürze noch einmal.} readOnly{Der Kalender ist für dieses Konto nur lesbar.} notOwner{Du kannst nur Termine löschen, die du angelegt hast oder denen du zugewiesen bist.} noAccess{Dieses Konto hat keinen Zugriff auf den Kalender mehr.} stale{Die Serie wurde inzwischen geändert. Der Kalender zeigt ihren neuen Stand.} foreignOccurrence{Dieser geänderte Termin gehört zu einer Serie in einem synchronisierten Kalender und lässt sich hier nicht einzeln löschen. Lösche ihn in dem Kalender, aus dem er stammt.} other{Der Server hat das Löschen nicht angenommen.}}",
   "@eventDeleteFailure": {
     "placeholders": {
       "failure": {
@@ -5917,6 +5917,7 @@
   "pantryFailReadOnly": "Du darfst den Vorrat nur ansehen.",
   "pantryFailNoAccess": "Du hast keinen Zugriff mehr auf den Vorrat.",
   "pantryFailGone": "Diesen Artikel gibt es nicht mehr.",
+  "pantryFailChanged": "Der Artikel wurde inzwischen geändert. Du siehst jetzt den neuen Stand.",
   "pantryQuantityInvalid": "Bitte eine Menge ab 0 eingeben.",
   "kitchenShoppingOpen": "{count, plural, =1{{count} offener Artikel} other{{count} offene Artikel}}",
   "@kitchenShoppingOpen": {"placeholders": {"count": {"type": "int"}}},
@@ -6879,5 +6880,24 @@
   "cameraDenied": "Die Kamera ist für die App nicht erlaubt. Gib sie in den Einstellungen des Geräts frei.",
   "privacyTitle": "Datenschutz",
   "privacyNoBrowser": "Hier lässt sich keine Webseite öffnen. Die Datenschutzerklärung steht unter {url}.",
-  "@privacyNoBrowser": {"placeholders": {"url": {"type": "String"}}}
+  "@privacyNoBrowser": {"placeholders": {"url": {"type": "String"}}},
+  "mealTransferRaised": "Schon auf der Liste, Menge erhöht: {count}.",
+  "@mealTransferRaised": {"placeholders": {"count": {"type": "int"}}},
+  "mealTransferAmountsUndone": "Mengen auf der Einkaufsliste zurückgesetzt.",
+  "shoppingImportMealsPreviewRaised": "Schon auf der Liste, Menge wird erhöht: {count}.",
+  "@shoppingImportMealsPreviewRaised": {"placeholders": {"count": {"type": "int"}}},
+  "yearlyDayAnniversary": "Jahrestag",
+  "yearlyDayMemorial": "Gedenktag",
+  "yearlyDayOther": "Anderer Jahrestag",
+  "yearlyDayYears": "{count, plural, =1{1 Jahr} other{{count} Jahre}}",
+  "@yearlyDayYears": {"placeholders": {"count": {"type": "int"}}},
+  "yearlyDayNextOn": "Nächstes Mal am {date}",
+  "@yearlyDayNextOn": {"placeholders": {"date": {"type": "String"}}},
+  "yearlyDayEditTitle": "Eintrag bearbeiten",
+  "yearlyDayDeleteTitle": "Eintrag löschen?",
+  "yearlyDayUpdated": "Eintrag aktualisiert.",
+  "yearlyDayDeleted": "Eintrag gelöscht.",
+  "yearlyDayOpen": "Eintrag öffnen",
+  "yearlyDayReminderTime": "Erinnert wird um 12 Uhr, nur die Person, die den Eintrag angelegt hat.",
+  "yearlyDayDate": "Datum"
 }

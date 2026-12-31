@@ -78,3 +78,20 @@ ben DELETE /budget/loans/{car}/payments/{payment}
 ben GET /budget/loans
 ben DELETE /budget/loans/{house}
 ben GET /budget/loans
+# A month that starts on another day: up to the 15th it carries the month it
+# starts in, from the 16th the one it ends in.
+ben POST /budget {"title":"Vor dem Sechsten","amount":-1,"date":"{month}-05","category":"food"}
+ben POST /budget {"title":"Ab dem Sechsten","amount":-2,"date":"{month}-06","category":"food"}
+admin PUT /preferences {"budget_month_start":6}
+ben GET /budget?month={month}
+ben GET /budget/summary?month={month}
+ben GET /budget/plans?month={month-1}
+ben GET /budget/stats?range=month&anchor={month}-05
+ben GET /budget/stats?range=year&anchor={month}-06
+admin PUT /preferences {"budget_month_start":27}
+ben GET /budget/summary?month={month}
+ben GET /budget/summary?month={month+1}
+ben GET /budget/stats?range=month&anchor={month}-28
+ben GET /budget/stats?range=year&anchor={month}-26
+ben GET /budget/export?month={month}
+admin PUT /preferences {"budget_month_start":1}

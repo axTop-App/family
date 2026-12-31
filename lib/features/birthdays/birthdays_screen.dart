@@ -19,6 +19,37 @@ import '../../core/widgets/search_field.dart';
 String birthdayWhen(AppLocalizations l, int days) =>
     days == 0 ? l.today : l.birthdayInDays(days);
 
+/// What an anniversary, a memorial day or another yearly day is called;
+/// `null` for a birthday.
+String? yearlyDayName(AppLocalizations l, YearlyDayKind kind) => switch (kind) {
+  YearlyDayKind.birthday => null,
+  YearlyDayKind.anniversary => l.yearlyDayAnniversary,
+  YearlyDayKind.memorial => l.yearlyDayMemorial,
+  YearlyDayKind.other => l.yearlyDayOther,
+};
+
+/// The sign of a yearly day: a cake only for a birthday.
+IconData yearlyDayIcon(YearlyDayKind kind) => kind == YearlyDayKind.birthday
+    ? Icons.cake_outlined
+    : Icons.event_repeat_outlined;
+
+/// How old somebody becomes on the next birthday; of another yearly day
+/// what it is and how many years it then was. `null` where there is
+/// nothing to say.
+String? birthdayYearsText(
+  AppLocalizations l,
+  Birthday birthday,
+  DateTime today,
+) {
+  final years = birthday.nextAge(today);
+  final name = yearlyDayName(l, birthday.kind);
+  if (name == null) return years == null ? null : l.birthdayTurnsAge(years);
+  return [
+    name,
+    if (years != null && years > 0) l.yearlyDayYears(years),
+  ].join(' · ');
+}
+
 /// The day of a birthday as the person reads it: without the year where
 /// it is unknown.
 String birthdayDayText(AppLocalizations l, Birthday birthday) =>
@@ -171,8 +202,7 @@ class _BirthdaysListState extends State<BirthdaysList> {
             subtitle: Text(
               [
                 birthdayDayText(l, birthday),
-                if (birthday.nextAge(widget.today) case final age?)
-                  l.birthdayTurnsAge(age),
+                ?birthdayYearsText(l, birthday, widget.today),
               ].join(' · '),
             ),
             trailing: Text(
@@ -210,7 +240,7 @@ class BirthdayAvatar extends ConsumerWidget {
         ? scheme.onSecondaryContainer
         : Colors.white;
     final initial = name.isEmpty
-        ? Icon(Icons.cake_outlined, size: radius)
+        ? Icon(yearlyDayIcon(birthday.kind), size: radius)
         : Text(
             name.characters.first.toUpperCase(),
             style: TextStyle(fontSize: radius * 0.9),

@@ -130,6 +130,9 @@ final class NotReset extends ResetOutcome {
 /// series and stay as appointments of their own.
 typedef ConfirmCutLoose = Future<bool> Function(int count);
 
+/// A series of a synced calendar, by its id and title.
+typedef ForeignSeries = ({int id, String title});
+
 class EventWriter {
   EventWriter({
     required this.api,
@@ -349,6 +352,46 @@ class EventWriter {
     calendarChanged?.call();
     await refreshPlan();
     return EventDeleted(calendarFresh: fresh);
+  }
+
+  /// The series the changed occurrence [target] belongs to in its synced
+  /// calendar, with its title, where the account may delete it; `null` where
+  /// it may not, or where that cannot be read.
+  Future<ForeignSeries?> foreignSeriesOf(EventTarget target) async {
+    Future<Map<String, dynamic>?> read(int id) async {
+      final answer = await api.get('/calendar/$id');
+      final data = answer is Map<String, dynamic> ? answer['data'] : null;
+      return data is Map<String, dynamic> ? data : null;
+    }
+
+    try {
+      final id = (await read(target.eventId))?['foreign_series_id'];
+      if (id is! int) return null;
+      final title = (await read(id))?['title'];
+      return title is String ? (id: id, title: title) : null;
+    } on ApiException catch (error) {
+      await _react(writeFailureOf(error));
+      return null;
+    }
+  }
+
+  /// Deletes [series] with every occurrence, [changed] among them: the row
+  /// of that one stands alone on the device.
+  Future<DeleteOutcome> deleteForeignSeries(
+    ForeignSeries series,
+    EventTarget changed,
+  ) async {
+    final outcome = await delete(
+      EventTarget(eventId: series.id),
+      EventScope.single,
+    );
+    if (outcome is EventDeleted && !outcome.calendarFresh) {
+      await _removeRows(changed, EventScope.single);
+    }
+    if (outcome is EventDeleted) {
+      await _dropPlanned(reminderOwners(changed), deleted: true);
+    }
+    return outcome;
   }
 
   // ------------------------------------------------------------ resetting

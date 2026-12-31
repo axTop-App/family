@@ -1154,6 +1154,7 @@ class AppLocalizationsDe extends AppLocalizations {
       'notOwner': 'Du kannst nur Termine löschen, die du angelegt hast oder denen du zugewiesen bist.',
       'noAccess': 'Dieses Konto hat keinen Zugriff auf den Kalender mehr.',
       'stale': 'Die Serie wurde inzwischen geändert. Der Kalender zeigt ihren neuen Stand.',
+      'foreignOccurrence': 'Dieser geänderte Termin gehört zu einer Serie in einem synchronisierten Kalender und lässt sich hier nicht einzeln löschen. Lösche ihn in dem Kalender, aus dem er stammt.',
       'other': 'Der Server hat das Löschen nicht angenommen.',
     });
     return '$_temp0';
@@ -17418,6 +17419,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get pantryFailGone => 'Diesen Artikel gibt es nicht mehr.';
 
   @override
+  String get pantryFailChanged =>
+      'Der Artikel wurde inzwischen geändert. Du siehst jetzt den neuen Stand.';
+
+  @override
   String get pantryQuantityInvalid => 'Bitte eine Menge ab 0 eingeben.';
 
   @override
@@ -20609,4 +20614,65 @@ class AppLocalizationsDe extends AppLocalizations {
   String privacyNoBrowser(String url) {
     return 'Hier lässt sich keine Webseite öffnen. Die Datenschutzerklärung steht unter $url.';
   }
+
+  @override
+  String mealTransferRaised(int count) {
+    return 'Schon auf der Liste, Menge erhöht: $count.';
+  }
+
+  @override
+  String get mealTransferAmountsUndone =>
+      'Mengen auf der Einkaufsliste zurückgesetzt.';
+
+  @override
+  String shoppingImportMealsPreviewRaised(int count) {
+    return 'Schon auf der Liste, Menge wird erhöht: $count.';
+  }
+
+  @override
+  String get yearlyDayAnniversary => 'Jahrestag';
+
+  @override
+  String get yearlyDayMemorial => 'Gedenktag';
+
+  @override
+  String get yearlyDayOther => 'Anderer Jahrestag';
+
+  @override
+  String yearlyDayYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Jahre',
+      one: '1 Jahr',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String yearlyDayNextOn(String date) {
+    return 'Nächstes Mal am $date';
+  }
+
+  @override
+  String get yearlyDayEditTitle => 'Eintrag bearbeiten';
+
+  @override
+  String get yearlyDayDeleteTitle => 'Eintrag löschen?';
+
+  @override
+  String get yearlyDayUpdated => 'Eintrag aktualisiert.';
+
+  @override
+  String get yearlyDayDeleted => 'Eintrag gelöscht.';
+
+  @override
+  String get yearlyDayOpen => 'Eintrag öffnen';
+
+  @override
+  String get yearlyDayReminderTime =>
+      'Erinnert wird um 12 Uhr, nur die Person, die den Eintrag angelegt hat.';
+
+  @override
+  String get yearlyDayDate => 'Datum';
 }

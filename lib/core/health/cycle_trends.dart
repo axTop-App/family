@@ -5,7 +5,7 @@ import 'package:collection/collection.dart';
 import 'cycle.dart';
 import 'cycle_forecast.dart';
 
-// The trends of the web app (`public/utils/health-cycle.js`), carried over
+// The trends of the web app (`public/shared/health-cycle`), carried over
 // rule for rule: symptoms and feelings by phase, a symptom's pattern over
 // the cycle days and the days it is likely, pain, bleeding, the PMS window
 // and the series behind the charts. test/health/cycle_reference.json holds

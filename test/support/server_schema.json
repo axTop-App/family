@@ -56,9 +56,6 @@
    "rights": {
     "modules": [
      "calendar"
-    ],
-    "writes": [
-     "calendar"
     ]
    }
   },
@@ -456,9 +453,6 @@
   "DELETE /calendar/feed": {
    "rights": {
     "modules": [
-     "calendar"
-    ],
-    "writes": [
      "calendar"
     ]
    }
@@ -905,9 +899,6 @@
    "rights": {
     "modules": [
      "health"
-    ],
-    "writes": [
-     "health"
     ]
    }
   },
@@ -1243,9 +1234,6 @@
    "rights": {
     "modules": [
      "inventory"
-    ],
-    "writes": [
-     "inventory"
     ]
    }
   },
@@ -1371,6 +1359,13 @@
     ],
     "writes": [
      "inventory"
+    ]
+   }
+  },
+  "DELETE /meals/feed": {
+   "rights": {
+    "modules": [
+     "meals"
     ]
    }
   },
@@ -1528,6 +1523,15 @@
      "productId"
     ]
    },
+   "query": {
+    "type": "object",
+    "properties": {
+     "batches": {
+      "type": "integer",
+      "minimum": 0
+     }
+    }
+   },
    "rights": {
     "modules": [
      "pantry"
@@ -1641,7 +1645,8 @@
        "document_expiry",
        "fasting_goal",
        "fasting_next_start",
-       "shopping_move_returned"
+       "shopping_move_returned",
+       "meal"
       ]
      },
      "entity_id": {
@@ -1781,9 +1786,6 @@
   "DELETE /schedule/feed": {
    "rights": {
     "modules": [
-     "schedule"
-    ],
-    "writes": [
      "schedule"
     ]
    }
@@ -2193,9 +2195,6 @@
    "rights": {
     "modules": [
      "waste"
-    ],
-    "writes": [
-     "waste"
     ]
    }
   },
@@ -2329,22 +2328,6 @@
   "GET /auth/invites": {
    "rights": {
     "browser": "admin_required",
-    "device": "device_credential"
-   }
-  },
-  "GET /auth/invites/preview": {
-   "query": {
-    "type": "object",
-    "properties": {
-     "token": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "token"
-    ]
-   },
-   "rights": {
     "device": "device_credential"
    }
   },
@@ -3594,7 +3577,14 @@
      },
      "to": {
       "type": "string"
-     }
+     },
+     "updated_since": {
+      "type": "string"
+     },
+     "cursor": {
+      "type": "string"
+     },
+     "limit": {}
     }
    },
    "rights": {
@@ -4153,7 +4143,19 @@
      },
      "to": {
       "type": "string"
-     }
+     },
+     "latest": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "updated_since": {
+      "type": "string"
+     },
+     "cursor": {
+      "type": "string"
+     },
+     "limit": {}
     }
    },
    "rights": {
@@ -4550,7 +4552,8 @@
        "document_expiry",
        "fasting_goal",
        "fasting_next_start",
-       "shopping_move_returned"
+       "shopping_move_returned",
+       "meal"
       ]
      },
      "entity_id": {
@@ -4590,7 +4593,8 @@
        "document_expiry",
        "fasting_goal",
        "fasting_next_start",
-       "shopping_move_returned"
+       "shopping_move_returned",
+       "meal"
       ]
      },
      "entity_id": {
@@ -4656,7 +4660,8 @@
         "document_expiry",
         "fasting_goal",
         "fasting_next_start",
-        "shopping_move_returned"
+        "shopping_move_returned",
+        "meal"
        ]
       },
       "comma": true
@@ -5266,6 +5271,13 @@
        "type": "string"
       }
      },
+     "synced_list": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
      "include_future": {
       "type": "string"
      }
@@ -5340,6 +5352,65 @@
     ]
    }
   },
+  "GET /tasks/stats": {
+   "query": {
+    "type": "object",
+    "properties": {
+     "days": {
+      "type": "integer",
+      "enum": [
+       7,
+       30,
+       90
+      ]
+     },
+     "created_by": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "priority": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "assigned_to": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     "category": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "tag": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "synced_list": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     "include_future": {
+      "type": "string"
+     }
+    }
+   },
+   "rights": {
+    "modules": [
+     "tasks"
+    ]
+   }
+  },
   "GET /tasks/sync-targets": {
    "rights": {
     "modules": [
@@ -5347,7 +5418,21 @@
     ]
    }
   },
+  "GET /tasks/synced-lists": {
+   "rights": {
+    "modules": [
+     "tasks"
+    ]
+   }
+  },
   "GET /tasks/tags": {
+   "rights": {
+    "modules": [
+     "tasks"
+    ]
+   }
+  },
+  "GET /tasks/templates": {
    "rights": {
     "modules": [
      "tasks"
@@ -6012,13 +6097,17 @@
          120,
          300,
          600,
-         900
+         900,
+         0
         ]
        },
        "show_clock": {
         "type": "boolean"
        },
        "cover_photo": {
+        "type": "boolean"
+       },
+       "night_only": {
         "type": "boolean"
        }
       }
@@ -7534,6 +7623,13 @@
       ],
       "pattern": "^(?:\\d{4}-\\d{2}-\\d{2})?$"
      },
+     "purchased_on": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^(?:\\d{4}-\\d{2}-\\d{2})?$"
+     },
      "min_quantity": {
       "type": [
        "number",
@@ -7924,6 +8020,7 @@
        "JMD",
        "JPY",
        "KRW",
+       "KYD",
        "KZT",
        "MOP",
        "MXN",
@@ -8235,15 +8332,6 @@
     "device": "device_credential"
    }
   },
-  "POST /auth/invites/accept": {
-   "body": {
-    "$ref": "InviteAcceptRequest"
-   },
-   "bodyRequired": true,
-   "rights": {
-    "device": "device_credential"
-   }
-  },
   "POST /auth/login": {
    "body": {
     "$ref": "LoginRequest"
@@ -8507,6 +8595,72 @@
        "minimum": 1
       },
       "maxItems": 100
+     },
+     "split": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "required": [
+       "group_id"
+      ],
+      "properties": {
+       "group_id": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "payer_id": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "split_method": {
+        "type": "string",
+        "enum": [
+         "equal",
+         "exact",
+         "percentage",
+         "shares"
+        ]
+       },
+       "participants": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+         "type": "integer",
+         "minimum": 1
+        }
+       },
+       "splits": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+         "type": "object",
+         "properties": {
+          "user_id": {
+           "anyOf": [
+            {
+             "type": "integer"
+            },
+            {
+             "type": "string",
+             "pattern": "^[0-9]+$"
+            }
+           ]
+          },
+          "amount": {
+           "type": "string"
+          },
+          "percentage": {
+           "type": "string"
+          },
+          "shares": {
+           "type": "integer",
+           "maximum": 1000000
+          }
+         }
+        }
+       }
+      }
      }
     }
    },
@@ -8855,7 +9009,24 @@
      "reminder_enabled": {
       "type": "boolean"
      },
+     "auto_renew": {
+      "type": "boolean"
+     },
+     "missed": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "skip",
+       "book",
+       null
+      ]
+     },
      "enabled": {
+      "type": "boolean"
+     },
+     "book_expense": {
       "type": "boolean"
      },
      "category_id": {
@@ -9031,6 +9202,15 @@
     "required": [
      "id"
     ]
+   },
+   "body": {
+    "type": "object",
+    "properties": {
+     "due_date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     }
+    }
    },
    "rights": {
     "modules": [
@@ -9734,6 +9914,12 @@
        "var(--color-text-secondary)",
        "",
        null
+      ]
+     },
+     "icon": {
+      "type": [
+       "string",
+       "null"
       ]
      }
     }
@@ -13033,6 +13219,21 @@
        }
       ]
      },
+     "start_time": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^(?:(?:[01]\\d|2[0-3]):[0-5]\\d)?$"
+     },
+     "duration_minutes": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 1,
+      "maximum": 1440
+     },
      "repeat_weekly": {
       "type": "boolean"
      },
@@ -13171,6 +13372,21 @@
            "type": "null"
           }
          ]
+        },
+        "start_time": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "pattern": "^(?:(?:[01]\\d|2[0-3]):[0-5]\\d)?$"
+        },
+        "duration_minutes": {
+         "type": [
+          "integer",
+          "null"
+         ],
+         "minimum": 1,
+         "maximum": 1440
         },
         "ingredients": {
          "type": "array",
@@ -13473,6 +13689,13 @@
       ],
       "pattern": "^(?:\\d{4}-\\d{2}-\\d{2})?$"
      },
+     "purchased_on": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^(?:\\d{4}-\\d{2}-\\d{2})?$"
+     },
      "min_quantity": {
       "type": [
        "number",
@@ -13559,6 +13782,16 @@
           "string",
           "null"
          ]
+        },
+        "target_item_id": {
+         "type": [
+          "integer",
+          "null"
+         ],
+         "minimum": 1
+        },
+        "create_new": {
+         "type": "boolean"
         }
        }
       }
@@ -13607,6 +13840,21 @@
         },
         "expires_set": {
          "type": "boolean"
+        },
+        "purchased_on": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "purchased_previous": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "version": {
+         "type": "integer"
         }
        }
       }
@@ -13923,6 +14171,70 @@
       ],
       "minimum": 1,
       "maximum": 99
+     },
+     "nutrition_energy_kcal": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_fat_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_saturated_fat_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_carbs_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_sugar_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_protein_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_salt_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_fiber_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
      },
      "ingredients": {
       "type": "array",
@@ -14755,6 +15067,12 @@
      "name": {
       "type": "string",
       "pattern": "^[^\\u0000]*$"
+     },
+     "icon": {
+      "type": [
+       "string",
+       "null"
+      ]
      }
     },
     "required": [
@@ -14789,6 +15107,34 @@
       "items": {
        "type": "integer",
        "minimum": 1
+      }
+     },
+     "updated_items": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "after"
+       ],
+       "properties": {
+        "id": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "before": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "maxLength": 123000
+        },
+        "after": {
+         "type": "string",
+         "maxLength": 100
+        }
+       }
       }
      }
     }
@@ -14894,6 +15240,22 @@
      },
      "preview": {
       "type": "boolean"
+     },
+     "exclude": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+       "type": "string",
+       "maxLength": 200
+      }
+     },
+     "include": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+       "type": "string",
+       "maxLength": 200
+      }
      }
     },
     "required": [
@@ -15116,6 +15478,7 @@
        "JMD",
        "JPY",
        "KRW",
+       "KYD",
        "KZT",
        "MOP",
        "MXN",
@@ -15260,6 +15623,7 @@
        "JMD",
        "JPY",
        "KRW",
+       "KYD",
        "KZT",
        "MOP",
        "MXN",
@@ -15333,6 +15697,7 @@
        "JMD",
        "JPY",
        "KRW",
+       "KYD",
        "KZT",
        "MOP",
        "MXN",
@@ -15452,6 +15817,12 @@
       ]
      },
      "budget_category": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "budget_subcategory": {
       "type": [
        "string",
        "null"
@@ -15694,6 +16065,7 @@
        "JMD",
        "JPY",
        "KRW",
+       "KYD",
        "KZT",
        "MOP",
        "MXN",
@@ -15821,7 +16193,8 @@
       ]
      },
      "next_run_date": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^(?![01]\\d{3}-)"
      },
      "missed": {
       "type": [
@@ -15930,6 +16303,7 @@
        "JMD",
        "JPY",
        "KRW",
+       "KYD",
        "KZT",
        "MOP",
        "MXN",
@@ -16010,6 +16384,17 @@
      "id",
      "settlementId"
     ]
+   },
+   "body": {
+    "type": "object",
+    "properties": {
+     "remove_budget_income": {
+      "type": "boolean"
+     },
+     "confirm_edited_budget_income": {
+      "type": "boolean"
+     }
+    }
    },
    "rights": {
     "modules": [
@@ -16942,7 +17327,24 @@
      "reminder_enabled": {
       "type": "boolean"
      },
+     "auto_renew": {
+      "type": "boolean"
+     },
+     "missed": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "skip",
+       "book",
+       null
+      ]
+     },
      "enabled": {
+      "type": "boolean"
+     },
+     "book_expense": {
       "type": "boolean"
      },
      "category_id": {
@@ -17850,6 +18252,12 @@
        "",
        null
       ]
+     },
+     "icon": {
+      "type": [
+       "string",
+       "null"
+      ]
      }
     },
     "anyOf": [
@@ -17885,6 +18293,19 @@
       },
       "required": [
        "color"
+      ]
+     },
+     {
+      "properties": {
+       "icon": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "icon"
       ]
      }
     ]
@@ -19295,9 +19716,6 @@
    },
    "body": {
     "type": "object",
-    "required": [
-     "name"
-    ],
     "properties": {
      "name": {
       "type": "string",
@@ -19310,7 +19728,8 @@
       ],
       "maxLength": 100
      }
-    }
+    },
+    "minProperties": 1
    },
    "bodyRequired": true,
    "rights": {
@@ -19799,6 +20218,21 @@
        }
       ]
      },
+     "start_time": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^(?:(?:[01]\\d|2[0-3]):[0-5]\\d)?$"
+     },
+     "duration_minutes": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 1,
+      "maximum": 1440
+     },
      "repeat_until": {
       "type": [
        "string",
@@ -19945,9 +20379,6 @@
    },
    "body": {
     "type": "object",
-    "required": [
-     "name"
-    ],
     "properties": {
      "name": {
       "type": "string",
@@ -19960,7 +20391,8 @@
       ],
       "maxLength": 100
      }
-    }
+    },
+    "minProperties": 1
    },
    "bodyRequired": true,
    "rights": {
@@ -20043,6 +20475,13 @@
       ]
      },
      "expires_on": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^(?:\\d{4}-\\d{2}-\\d{2})?$"
+     },
+     "purchased_on": {
       "type": [
        "string",
        "null"
@@ -20233,6 +20672,70 @@
       "minimum": 1,
       "maximum": 99
      },
+     "nutrition_energy_kcal": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_fat_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_saturated_fat_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_carbs_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_sugar_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_protein_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_salt_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
+     "nutrition_fiber_g": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 100000
+     },
      "ingredients": {
       "type": "array",
       "maxItems": 200,
@@ -20338,7 +20841,8 @@
        "document_expiry",
        "fasting_goal",
        "fasting_next_start",
-       "shopping_move_returned"
+       "shopping_move_returned",
+       "meal"
       ]
      },
      "entity_id": {
@@ -20970,11 +21474,15 @@
      "name": {
       "type": "string",
       "pattern": "^[^\\u0000]*$"
+     },
+     "icon": {
+      "type": [
+       "string",
+       "null"
+      ]
      }
     },
-    "required": [
-     "name"
-    ]
+    "minProperties": 1
    },
    "bodyRequired": true,
    "rights": {
@@ -21132,6 +21640,7 @@
        "JMD",
        "JPY",
        "KRW",
+       "KYD",
        "KZT",
        "MOP",
        "MXN",
@@ -21205,6 +21714,7 @@
        "JMD",
        "JPY",
        "KRW",
+       "KYD",
        "KZT",
        "MOP",
        "MXN",
@@ -21333,6 +21843,12 @@
        "null"
       ]
      },
+     "budget_subcategory": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "expense_date": {
       "type": "string"
      },
@@ -21430,6 +21946,7 @@
        "JMD",
        "JPY",
        "KRW",
+       "KYD",
        "KZT",
        "MOP",
        "MXN",
@@ -21557,7 +22074,8 @@
       ]
      },
      "next_run_date": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^(?![01]\\d{3}-)"
      },
      "missed": {
       "type": [
@@ -21950,6 +22468,15 @@
      "minLength": 1,
      "maxLength": 200
     },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "birthday",
+      "anniversary",
+      "memorial",
+      "other"
+     ]
+    },
     "birth_date": {
      "type": "string",
      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
@@ -22037,6 +22564,21 @@
        "maxLength": 0
       }
      ]
+    },
+    "person_ids": {
+     "anyOf": [
+      {
+       "type": "array",
+       "maxItems": 500,
+       "items": {
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    }
   },
@@ -22066,6 +22608,15 @@
      ],
      "minLength": 1,
      "maxLength": 200
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "birthday",
+      "anniversary",
+      "memorial",
+      "other"
+     ]
     },
     "birth_date": {
      "type": [
@@ -22155,6 +22706,21 @@
       {
        "type": "string",
        "maxLength": 0
+      }
+     ]
+    },
+    "person_ids": {
+     "anyOf": [
+      {
+       "type": "array",
+       "maxItems": 500,
+       "items": {
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      {
+       "type": "null"
       }
      ]
     }
@@ -22348,6 +22914,9 @@
     "countdown": {
      "type": "boolean"
     },
+    "is_marker": {
+     "type": "boolean"
+    },
     "attachment_name": {
      "type": [
       "string",
@@ -22504,6 +23073,9 @@
     "countdown": {
      "type": "boolean"
     },
+    "is_marker": {
+     "type": "boolean"
+    },
     "attachment_name": {
      "type": [
       "string",
@@ -22575,6 +23147,9 @@
     "local_calendar_id": {
      "type": "integer",
      "minimum": 1
+    },
+    "remove_from_icloud": {
+     "type": "boolean"
     },
     "confirmed_orphan_count": {
      "type": "integer",
@@ -22747,6 +23322,9 @@
     "countdown": {
      "type": "boolean"
     },
+    "is_marker": {
+     "type": "boolean"
+    },
     "attachment_name": {
      "type": [
       "string",
@@ -22824,6 +23402,13 @@
       "null"
      ],
      "maxLength": 300
+    },
+    "local_calendar_id": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1
     },
     "confirmed_orphan_count": {
      "type": "integer",
@@ -22907,6 +23492,9 @@
      ]
     },
     "countdown": {
+     "type": "boolean"
+    },
+    "is_marker": {
      "type": "boolean"
     },
     "attachment_name": {
@@ -23411,27 +23999,6 @@
     }
    }
   },
-  "InviteAcceptRequest": {
-   "type": "object",
-   "properties": {
-    "token": {
-     "type": "string"
-    },
-    "password": {
-     "type": "string",
-     "maxLength": 1024
-    },
-    "username": {
-     "type": "string"
-    },
-    "display_name": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "token"
-   ]
-  },
   "InviteCreateRequest": {
    "type": "object",
    "properties": {
@@ -23483,6 +24050,22 @@
     "color": {
      "type": "string",
      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "default_assignee_user_ids": {
+     "type": "array",
+     "maxItems": 100,
+     "items": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "default_visibility": {
+     "type": "string",
+     "enum": [
+      "all",
+      "assignees",
+      "private"
+     ]
     }
    }
   },
@@ -23534,6 +24117,22 @@
     "sort_order": {
      "type": "integer",
      "minimum": 0
+    },
+    "default_assignee_user_ids": {
+     "type": "array",
+     "maxItems": 100,
+     "items": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "default_visibility": {
+     "type": "string",
+     "enum": [
+      "all",
+      "assignees",
+      "private"
+     ]
     }
    }
   },
@@ -24101,7 +24700,8 @@
       "document_expiry",
       "fasting_goal",
       "fasting_next_start",
-      "shopping_move_returned"
+      "shopping_move_returned",
+      "meal"
      ]
     },
     "entity_id": {
@@ -24118,6 +24718,13 @@
     "remind_at": {
      "type": "string",
      "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?$"
+    },
+    "note": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 200
     }
    }
   },
@@ -24212,6 +24819,21 @@
       "string",
       "null"
      ]
+    },
+    "planned_store_id": {
+     "anyOf": [
+      {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1
+      },
+      {
+       "type": "string",
+       "pattern": "^(?:[1-9][0-9]*)?$"
+      }
+     ]
     }
    },
    "required": [
@@ -24268,6 +24890,21 @@
      "maximum": 100000000
     },
     "store_id": {
+     "anyOf": [
+      {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1
+      },
+      {
+       "type": "string",
+       "pattern": "^(?:[1-9][0-9]*)?$"
+      }
+     ]
+    },
+    "planned_store_id": {
      "anyOf": [
       {
        "type": [
@@ -24529,6 +25166,20 @@
      "maxLength": 300
     },
     "recurrence_from_completion": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "integer",
+       "enum": [
+        0,
+        1
+       ]
+      }
+     ]
+    },
+    "is_routine": {
      "anyOf": [
       {
        "type": "boolean"
@@ -24896,6 +25547,20 @@
      "maxLength": 300
     },
     "recurrence_from_completion": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "integer",
+       "enum": [
+        0,
+        1
+       ]
+      }
+     ]
+    },
+    "is_routine": {
      "anyOf": [
       {
        "type": "boolean"

@@ -39,7 +39,7 @@ Future<void> showMealPlanImport(
   );
   if (result == null) return;
   unawaited(sync.syncNow());
-  if (result.added.isEmpty) {
+  if (result.added.isEmpty && result.raised.isEmpty) {
     messenger
       ..clearSnackBars()
       ..showSnackBar(SnackBar(content: Text(l.recipeTransferAllPresent)));
@@ -51,12 +51,7 @@ Future<void> showMealPlanImport(
       SnackBar(
         persist: false,
         duration: recipeUndoTime,
-        content: Text(
-          [
-            l.recipeTransferred(result.added.length, list.name),
-            if (result.skipped > 0) l.recipeTransferSkipped(result.skipped),
-          ].join(' '),
-        ),
+        content: Text(mealTransferText(l, result, list.name)),
         action: SnackBarAction(
           label: l.undo,
           onPressed: () async {
@@ -69,7 +64,7 @@ Future<void> showMealPlanImport(
                 SnackBar(
                   content: Text(
                     failure == null
-                        ? l.recipeTransferUndone
+                        ? mealTransferUndoneText(l, result)
                         : mealFailureText(l, failure),
                   ),
                 ),
@@ -81,8 +76,8 @@ Future<void> showMealPlanImport(
     );
 }
 
-/// What [preview] says: how many come on from how many meals, and how
-/// many are there already, or what went wrong.
+/// What [preview] says: how many come on from how many meals, how many are
+/// there and get more, and how many are there already, or what went wrong.
 String mealPlanPreviewText(AppLocalizations l, MealPlanPreview preview) {
   if (preview.failure case final failure?) return mealFailureText(l, failure);
   if (preview.transferred == 0) return l.shoppingImportMealsEmpty;
@@ -92,8 +87,9 @@ String mealPlanPreviewText(AppLocalizations l, MealPlanPreview preview) {
         preview.added,
         l.shoppingImportMealsPreviewMeals(preview.meals),
       ),
+    if (preview.raised > 0) l.shoppingImportMealsPreviewRaised(preview.raised),
     if (preview.skipped > 0)
-      preview.added > 0
+      preview.added > 0 || preview.raised > 0
           ? l.shoppingImportMealsPreviewSkipped(preview.skipped)
           : l.recipeTransferAllPresent,
   ].join(' ');

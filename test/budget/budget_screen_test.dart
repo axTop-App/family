@@ -489,4 +489,54 @@ void main() {
       expect(find.textContaining('braucht Verbindung zum Server'), findsOne);
     });
   });
+
+  group('Budgetmonat ab einem anderen Tag', () {
+    setUp(() async {
+      server
+        ..budgetMonthStart = 10
+        ..addBudgetEntry('Vorher', -1, '2026-12-09')
+        ..addBudgetEntry('Danach', -2, '2027-01-09');
+      await engine.run(fresh: true);
+    });
+
+    testWidgets('the month names the days it covers and holds their entries', (
+      tester,
+    ) async {
+      await month(tester);
+      expect(find.text('Dezember 2026'), findsOne);
+      expect(find.text('10.12.2026 – 09.01.2027'), findsOne);
+      expect(find.text('Danach'), findsOne);
+      expect(find.text('Vorher'), findsNothing);
+      await tester.tap(find.byTooltip('Vorheriger Monat'));
+      await tester.pumpAndSettle();
+      expect(find.text('November 2026'), findsOne);
+      expect(find.text('10.11.2026 – 09.12.2026'), findsOne);
+      expect(find.text('Vorher'), findsOne);
+    });
+
+    testWidgets('the evaluation steps by these months, one at a time', (
+      tester,
+    ) async {
+      server.budgetMonthStart = 11;
+      await tester.runAsync(() => engine.run(fresh: true));
+      server.budgetMonthStart = 27;
+      await pump(tester, const BudgetStatsScreen());
+      // The answer counts, not what the device held.
+      expect(find.text('Dezember 2026'), findsOne);
+      expect(find.text('27.11.2026 – 26.12.2026'), findsOne);
+      await tester.tap(find.byTooltip('Später'));
+      await tester.pumpAndSettle();
+      expect(find.text('Januar 2027'), findsOne);
+      expect(server.queries['GET /budget/stats']!['anchor'], '2026-12-27');
+      for (final name in ['Dezember 2026', 'November 2026']) {
+        await tester.tap(find.byTooltip('Früher'));
+        await tester.pumpAndSettle();
+        expect(find.text(name), findsOne);
+      }
+      await tester.tap(find.text('Jahr'));
+      await tester.pumpAndSettle();
+      expect(find.text('2026'), findsOne);
+      expect(find.text('27.12.2025 – 26.12.2026'), findsOne);
+    });
+  });
 }

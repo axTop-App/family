@@ -1149,6 +1149,7 @@ class AppLocalizationsEn extends AppLocalizations {
           'You can only delete appointments you created or are assigned to.',
       'noAccess': 'This account no longer has access to the calendar.',
       'stale': 'The series was changed in the meantime. The calendar shows how it is now.',
+      'foreignOccurrence': 'This changed appointment belongs to a series in a synced calendar and cannot be deleted on its own here. Delete it in the calendar it comes from.',
       'other': 'The server did not accept the deletion.',
     });
     return '$_temp0';
@@ -17298,6 +17299,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pantryFailGone => 'This item no longer exists.';
 
   @override
+  String get pantryFailChanged =>
+      'This item was changed in the meantime. You now see how it stands.';
+
+  @override
   String get pantryQuantityInvalid => 'Please enter an amount of 0 or more.';
 
   @override
@@ -20466,4 +20471,65 @@ class AppLocalizationsEn extends AppLocalizations {
   String privacyNoBrowser(String url) {
     return 'No web page can be opened here. The privacy policy is at $url.';
   }
+
+  @override
+  String mealTransferRaised(int count) {
+    return 'Already on the list, amount increased: $count.';
+  }
+
+  @override
+  String get mealTransferAmountsUndone =>
+      'Amounts on the shopping list set back.';
+
+  @override
+  String shoppingImportMealsPreviewRaised(int count) {
+    return 'Already on the list, amount will increase: $count.';
+  }
+
+  @override
+  String get yearlyDayAnniversary => 'Anniversary';
+
+  @override
+  String get yearlyDayMemorial => 'Memorial day';
+
+  @override
+  String get yearlyDayOther => 'Other yearly day';
+
+  @override
+  String yearlyDayYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count years',
+      one: '1 year',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String yearlyDayNextOn(String date) {
+    return 'Next time on $date';
+  }
+
+  @override
+  String get yearlyDayEditTitle => 'Edit entry';
+
+  @override
+  String get yearlyDayDeleteTitle => 'Delete entry?';
+
+  @override
+  String get yearlyDayUpdated => 'Entry updated.';
+
+  @override
+  String get yearlyDayDeleted => 'Entry deleted.';
+
+  @override
+  String get yearlyDayOpen => 'Open entry';
+
+  @override
+  String get yearlyDayReminderTime =>
+      'The reminder comes at noon, only for the person who added the entry.';
+
+  @override
+  String get yearlyDayDate => 'Date';
 }

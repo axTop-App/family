@@ -61,6 +61,12 @@ void main() {
     },
     {'id': 4, 'name': 'Ben', 'birth_date': '2015-12-13'},
   ];
+  const memorial = {
+    'id': 5,
+    'name': 'Opa Karl',
+    'kind': 'memorial',
+    'birth_date': '2020-01-01',
+  };
 
   Session session(String access, {Set<String> off = const {}}) => Session(
     server: Uri.parse('https://yuvomi.test'),
@@ -157,6 +163,58 @@ void main() {
       expect(find.text('Kein Geburtstag passt zur Suche.'), findsOneWidget);
     });
 
+    testWidgets('names an anniversary and a memorial day and counts their '
+        'years, not an age', (tester) async {
+      await show(
+        tester,
+        Scaffold(
+          body: BirthdaysList(
+            held: BirthdaysHeld(const [
+              {
+                'id': 1,
+                'name': 'Hochzeit',
+                'kind': 'anniversary',
+                'birth_date': '2014-12-20',
+              },
+              {
+                'id': 2,
+                'name': 'Opa Karl',
+                'kind': 'memorial',
+                'birth_date': '2025-12-21',
+              },
+              {
+                'id': 3,
+                'name': 'Einzug',
+                'kind': 'other',
+                'birth_date': '2000-12-22',
+                'year_unknown': 1,
+              },
+              // A kind a later server may bring reads as a birthday.
+              {
+                'id': 4,
+                'name': 'Neu',
+                'kind': 'later',
+                'birth_date': '2000-12-23',
+              },
+            ]),
+            today: today,
+            onOpen: (_) {},
+          ),
+        ),
+      );
+      expect(
+        find.text('20. Dezember 2014 · Jahrestag · 12 Jahre'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('21. Dezember 2025 · Gedenktag · 1 Jahr'),
+        findsOneWidget,
+      );
+      expect(find.text('22. Dezember · Anderer Jahrestag'), findsOneWidget);
+      expect(find.text('23. Dezember 2000 · wird 26'), findsOneWidget);
+      await tester.pump(Duration.zero);
+    });
+
     testWidgets('offers adding only to an account that may write the '
         'calendar', (tester) async {
       Future<void> open(String access) => show(
@@ -185,30 +243,34 @@ void main() {
   });
 
   group('a birthday', () {
-    Future<void> open(WidgetTester tester, int id, {String access = 'write'}) =>
-        show(
-          tester,
-          BirthdayScreen(birthdayId: id),
-          signedIn: session(access),
-          overrides: [
-            areaRowsProvider(birthdaysArea)
-                .overrideWith((ref) => Stream.value(rows)),
-            areaRowsProvider('contacts')
-                .overrideWith((ref) => Stream.value(const [])),
-            birthdayWriterProvider.overrideWithValue(
-              BirthdayWriter(
-                api: ApiClient(
-                  server: Uri.parse('https://yuvomi.test'),
-                  credential: 'secret',
-                ),
-                store: AreaStore(AppDatabase(NativeDatabase.memory())),
-                refresh: () async {},
-                refreshRights: () async {},
-                sessionEnded: () async {},
-              ),
+    Future<void> open(
+      WidgetTester tester,
+      int id, {
+      String access = 'write',
+      List<Map<String, dynamic>>? held,
+    }) => show(
+      tester,
+      BirthdayScreen(birthdayId: id),
+      signedIn: session(access),
+      overrides: [
+        areaRowsProvider(birthdaysArea)
+            .overrideWith((ref) => Stream.value(held ?? rows)),
+        areaRowsProvider('contacts')
+            .overrideWith((ref) => Stream.value(const [])),
+        birthdayWriterProvider.overrideWithValue(
+          BirthdayWriter(
+            api: ApiClient(
+              server: Uri.parse('https://yuvomi.test'),
+              credential: 'secret',
             ),
-          ],
-        );
+            store: AreaStore(AppDatabase(NativeDatabase.memory())),
+            refresh: () async {},
+            refreshRights: () async {},
+            sessionEnded: () async {},
+          ),
+        ),
+      ],
+    );
 
     testWidgets('shows the name day, the reminder and the notes', (
       tester,
@@ -235,6 +297,22 @@ void main() {
         find.textContaining('verschwindet aus dem Profil von Ada'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a memorial day is never called a birthday', (tester) async {
+      await open(tester, 5, held: [memorial]);
+      expect(find.textContaining('Gedenktag'), findsOneWidget);
+      expect(find.textContaining('Nächstes Mal am'), findsOneWidget);
+      expect(find.byIcon(Icons.cake_outlined), findsNothing);
+      expect(find.byTooltip('Eintrag bearbeiten'), findsOneWidget);
+      await tester.tap(find.byTooltip('Mehr'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Löschen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Eintrag löschen?'), findsOneWidget);
+      // Only the area keeps its name.
+      expect(find.textContaining('Geburtstag'), findsOneWidget);
+      expect(find.text('Geburtstage'), findsOneWidget);
     });
 
     testWidgets('offers neither changing nor deleting to an account that may '
@@ -348,6 +426,31 @@ void main() {
         'reminder_custom_unit': 'days',
       });
       expect(server.birthdays.single['notes'], 'Tulpen');
+    });
+
+    testWidgets('an anniversary has no name day, and saving leaves its kind '
+        'alone', (tester) async {
+      final id = server.addBirthday(
+        'Hochzeit',
+        '2017-01-12',
+        fields: {'kind': 'anniversary'},
+      );
+      await store.put(
+        birthdaysArea,
+        '$id',
+        birthdayRow(server.birthdays.single),
+      );
+      await open(tester, id: id);
+      expect(find.text('Eintrag bearbeiten'), findsOneWidget);
+      expect(find.byKey(const Key('birthday name day month')), findsNothing);
+      expect(find.text('Datum'), findsOneWidget);
+      expect(find.textContaining('Geburt'), findsNothing);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Notizen'), 'Rom');
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+      expect(server.bodies['PUT /birthdays/$id'], {'notes': 'Rom'});
+      expect(server.birthdays.single['kind'], 'anniversary');
     });
 
     testWidgets('a name day can be chosen and taken away', (tester) async {

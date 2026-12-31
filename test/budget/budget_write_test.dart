@@ -86,6 +86,7 @@ void main() {
         'title': 'Brot',
         'amount': -3.5,
         'category': 'food',
+        'subcategory': '',
         'account_id': null,
         'responsible_user_ids': [1, 2],
         'date': '2026-12-12',
@@ -365,6 +366,31 @@ void main() {
       expect(row(coming)['title'], 'Kaltmiete');
       expect(row(past)['title'], 'Miete');
       expect(row(start)['title'], 'Miete');
+
+      // To a category without subcategories: named empty, else the server
+      // measures the one it holds against the new category and refuses.
+      final was = BudgetEntry.fromJson({
+        ...row(coming),
+        'subcategory': 'rent_mortgage',
+      })!;
+      final before = BudgetDraft.of(was);
+      final after = before.copyWith(
+        income: true,
+        category: 'Erwerbseinkommen',
+        subcategory: () => null,
+      );
+      final body = budgetSeriesBody(was, before, after, personal: false);
+      expect(body['subcategory'], '');
+      expect(budgetEntryBody(was, after, personal: false)['subcategory'], '');
+      row(start)['subcategory'] = 'rent_mortgage';
+      expect(
+        await writer.update(coming, {
+          'category': 'Erwerbseinkommen',
+        }, series: true),
+        BudgetWriteFailure.subcategory,
+      );
+      expect(await writer.update(coming, body, series: true), isNull);
+      expect(row(coming)['category'], 'Erwerbseinkommen');
 
       // The first entry alone: the series ends, what it made stays.
       expect(await writer.delete(start), isNull);

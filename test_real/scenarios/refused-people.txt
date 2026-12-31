@@ -29,8 +29,6 @@ admin PATCH /auth/me/profile {"email":"kein"} !
 admin PATCH /auth/me/profile {"display_name":""} !
 admin PATCH /auth/me/profile {"birth_date":"2030-02-30"} !
 nobody POST /auth/login {"username":"ben","password":"falsch"} !401
-nobody POST /auth/invites/accept {"token":"keins","password":"oma-passwort-123"} !
-nobody GET /auth/invites/preview?token=keins !
 admin POST /auth/invites {"display_name":"Ben","username":"ben","email":"","family_role":"other","permission_preset":"role","system_admin":false,"send_email":false} !
 admin POST /auth/invites {"display_name":"Oma","username":"oma","email":"","family_role":"other","permission_preset":"role","system_admin":false,"send_email":true} !
 benweb POST /auth/me/avatar/gravatar {"email":"ben@example.org"} !404

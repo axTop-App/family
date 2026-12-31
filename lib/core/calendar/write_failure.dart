@@ -69,6 +69,11 @@ enum WriteFailure {
   /// were uploaded. Nothing is saved; saving again helps.
   seriesChanged,
 
+  /// The appointment is a changed occurrence of a series in a synced
+  /// calendar. There it is part of the series, so the server deletes it with
+  /// the series only. Nothing was deleted.
+  foreignOccurrence,
+
   /// The storage of the documents was changed while an attachment was
   /// uploaded. Nothing is saved; saving again helps.
   storageChanged,
@@ -127,6 +132,9 @@ WriteFailure writeFailureOf(ApiException error) {
       }
       if (_staleReasons.contains(reason)) return WriteFailure.stale;
       if (_emptyRepeatReasons.contains(reason)) return WriteFailure.repeatEmpty;
+      if (reason == 'calendar_foreign_series_occurrence') {
+        return WriteFailure.foreignOccurrence;
+      }
       if (reason == 'calendar_selected_calendar_not_found') {
         return WriteFailure.calendarGone;
       }

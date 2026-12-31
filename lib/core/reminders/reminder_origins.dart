@@ -82,6 +82,7 @@ enum ReminderLabel {
   prevention,
   fasting,
   shopping,
+  meals,
   generic,
 }
 
@@ -98,7 +99,7 @@ class ReminderOrigin {
 }
 
 /// Every kind the server lists in `VALID_ENTITY_TYPES`, with the page of
-/// the app a tap leads to (Yuvomi 2.95). Compare the two whenever a
+/// the app a tap leads to (Yuvomi 2.104). Compare the two whenever a
 /// server version names new kinds.
 const reminderOrigins = <String, ReminderOrigin>{
   'task': ReminderOrigin(
@@ -196,6 +197,12 @@ const reminderOrigins = <String, ReminderOrigin>{
     ReminderChannel.household,
     WebArea.shopping,
     '/shopping',
+  ),
+  'meal': ReminderOrigin(
+    ReminderLabel.meals,
+    ReminderChannel.household,
+    WebArea.meals,
+    '/kitchen/meals',
   ),
 };
 

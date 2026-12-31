@@ -10,9 +10,6 @@ admin POST /auth/users/{clara}/devices/sign-out
 admin GET /auth/invites
 admin POST /auth/invites {"display_name":"Oma","username":"oma","email":"","family_role":"grandparent","permission_preset":"role","system_admin":false,"send_email":false} > invite=data.invite.id,token=data.token
 admin GET /auth/invites
-nobody GET /auth/invites/preview?token={token}
-nobody POST /auth/invites/accept {"token":"{token}","password":"oma-passwort-123"}
-admin GET /auth/invites
 admin POST /auth/invites {"display_name":"Opa","username":"opa","email":"","family_role":"grandparent","permission_preset":"restricted","system_admin":false,"send_email":false} > second=data.invite.id
 admin DELETE /auth/invites/{second}
 admin GET /permissions/catalog

@@ -66,7 +66,7 @@ void main() {
         '2026-12-22',
         'dinner',
         'Pfannkuchen',
-        ingredients: [('Mehl', '250 g'), ('Milch', '500 ml')],
+        ingredients: [('Mehl', '250 g'), ('Milch', null)],
       )
       ..addMeal(
         '2026-12-30',
@@ -78,6 +78,15 @@ void main() {
   });
 
   tearDown(() => db.close());
+
+  /// The meals without amounts: nothing on the list goes up.
+  void withoutAmounts() {
+    for (final meal in server.meals) {
+      for (final i in (meal['ingredients'] as List).cast<Map>()) {
+        i['quantity'] = null;
+      }
+    }
+  }
 
   List<Override> overrides({String meals = 'write'}) => [
     sessionStoreProvider.overrideWithValue(
@@ -132,6 +141,7 @@ void main() {
         failure: null,
         transferred: 4,
         added: 2,
+        raised: 0,
         skipped: 1,
         meals: 2,
       ));
@@ -170,7 +180,43 @@ void main() {
       );
     });
 
+    test('says which amounts go up, and sets back only what nobody changed '
+        'since', () async {
+      final noodles = server.addItem(week, 'Nudeln');
+      final flour = server.addItem(week, 'Mehl');
+      for (final meal in server.meals) {
+        for (final i in (meal['ingredients'] as List).cast<Map>()) {
+          i['quantity'] = i['name'] == 'Milch' ? null : '200 g';
+        }
+      }
+      server.items[noodles]!['quantity'] = '300 g';
+      server.items[flour]!['quantity'] = '1 Tüte';
+      final meals = await writer();
+      final preview = await meals.previewMealPlan(
+        week,
+        '2026-12-19',
+        '2026-12-25',
+      );
+      expect(
+        mealPlanPreviewText(l, preview),
+        'Schon auf der Liste, Menge wird erhöht: 2. '
+        '1 steht schon auf der Liste.',
+      );
+      final done = await meals.importMealPlan(week, '2026-12-19', '2026-12-25');
+      expect(done.added, isEmpty);
+      expect(done.raised, hasLength(2));
+      expect(server.items[noodles]!['quantity'], '500 g');
+      expect(server.items[flour]!['quantity'], '1 Tüte + 200 g');
+
+      // Somebody wrote another amount before the way back.
+      server.items[flour]!['quantity'] = '3 Tüten';
+      expect(await meals.undoTransfer(done), isNull);
+      expect(server.items[noodles]!['quantity'], '300 g');
+      expect(server.items[flour]!['quantity'], '3 Tüten');
+    });
+
     test('says when all are there already', () async {
+      withoutAmounts();
       server.addItem(week, 'Nudeln');
       server.addItem(week, 'Mehl');
       final preview = await (await writer()).previewMealPlan(
@@ -316,6 +362,7 @@ void main() {
     });
 
     testWidgets('all there already: closes and says so', (tester) async {
+      withoutAmounts();
       server.addItem(week, 'Nudeln');
       server.addItem(week, 'Mehl');
       await show(tester);

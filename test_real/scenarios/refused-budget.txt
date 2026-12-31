@@ -42,6 +42,9 @@ ben POST /budget {"title":"Miete","amount":-950,"date":"{month}-03","category":"
 ben PUT /budget/{rent}/series {"start_date":"{month-1}-03"} !
 ben PUT /budget/{rent}/series {"title":"{x201}"} !400
 ben PUT /budget/{rent}/series {"subcategory":"keine"} !
+# To a category without subcategories: named empty it goes, left out not.
+ben PUT /budget/{rent}/series {"category":"Erwerbseinkommen"} !400
+ben PUT /budget/{rent}/series {"category":"Erwerbseinkommen","subcategory":"","amount":950}
 # Loans.
 ben POST /budget/loans {"title":"Auto","borrower":"Bank","start_month":"{month-1}","total_amount":600,"installment_count":3,"direction":"borrowed","account_id":"{giro}"} > car
 ben POST /budget/loans {"title":"{x201}","borrower":"Bank","start_month":"{month}","total_amount":600,"installment_count":3} !400

@@ -29,7 +29,7 @@ String _rate(AppLocalizations l, double? rate) =>
     '${NumberFormat('#,##0.##', numberLocale(l.localeName)).format(rate ?? 0)} %';
 
 String _month(AppLocalizations l, String month) =>
-    DateFormat.yMMMM(l.localeName).format(budgetMonthStart(month));
+    DateFormat.yMMMM(l.localeName).format(budgetMonthDate(month));
 
 String _day(String day) {
   final date = DateTime.tryParse(day);

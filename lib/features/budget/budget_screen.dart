@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/budget/budget.dart';
 import '../../core/db/database.dart' show MemberRow;
+import '../../core/look/clock.dart';
 import '../../core/providers.dart';
 import '../../core/time/clock.dart';
 import '../../core/widgets/area_scaffold.dart';
@@ -101,7 +102,8 @@ class _BudgetMonthViewState extends ConsumerState<BudgetMonthView> {
     final personal = ref.watch(budgetModeProvider).value == 'personal';
     final scope = ref.watch(budgetScopeProvider);
     final current =
-        held.month?.month ?? budgetMonthOf(ref.watch(clockProvider));
+        held.month?.month ??
+        budgetMonthOf(ref.watch(clockProvider), held.startDay);
     final account = widget.account;
     final month =
         (account == null ? ref.watch(budgetShownMonthProvider) : _month) ??
@@ -156,6 +158,7 @@ class _BudgetMonthViewState extends ConsumerState<BudgetMonthView> {
           ),
         BudgetMonthBar(
           month: month,
+          startDay: shown.value?.summary.startDay ?? held.startDay,
           onPrevious: () => go(budgetMonthShift(month, -1)),
           onNext: () => go(budgetMonthShift(month, 1)),
           onCurrent: month == current ? null : () => go(null),
@@ -411,12 +414,17 @@ class BudgetMonthBar extends StatelessWidget {
   const BudgetMonthBar({
     super.key,
     required this.month,
+    this.startDay = budgetFirstDay,
     required this.onPrevious,
     required this.onNext,
     required this.onCurrent,
   });
 
   final String month;
+
+  /// The day the months start on. Where it is not the first, the days the
+  /// month covers stand below its name.
+  final int startDay;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final VoidCallback? onCurrent;
@@ -424,8 +432,7 @@ class BudgetMonthBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final label = DateFormat.yMMMM(l.localeName)
-        .format(budgetMonthStart(month));
+    final label = DateFormat.yMMMM(l.localeName).format(budgetMonthDate(month));
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Row(
@@ -436,10 +443,11 @@ class BudgetMonthBar extends StatelessWidget {
             icon: const Icon(Icons.chevron_left),
           ),
           Expanded(
-            child: Text(
+            child: BudgetMonthName(
               label,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
+              days: startDay == budgetFirstDay
+                  ? null
+                  : budgetMonthDays(month, startDay),
             ),
           ),
           if (onCurrent != null)
@@ -455,6 +463,38 @@ class BudgetMonthBar extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The name of a month (or a year), with the [days] it covers below where
+/// they are not those of the calendar.
+class BudgetMonthName extends StatelessWidget {
+  const BudgetMonthName(this.label, {super.key, this.days});
+
+  final String label;
+  final BudgetDays? days;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.titleMedium,
+        ),
+        if (days case (:final first, :final last))
+          Text(
+            '${numericDate(first)} – ${numericDate(last)}',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
     );
   }
 }

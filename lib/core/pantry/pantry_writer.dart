@@ -34,6 +34,10 @@ enum PantryFailure {
   /// The batch or product is gone.
   gone,
 
+  /// Somebody else changed the batch since the device read it; the amount
+  /// was not set.
+  changed,
+
   /// The shopping list is gone.
   listGone,
 
@@ -89,6 +93,7 @@ PantryFailure pantryFailureOf(ApiException error) {
         'pantry_location_exists' => PantryFailure.locationExists,
         'pantry_location_last' => PantryFailure.locationLast,
         'pantry_product_has_batches' => PantryFailure.hasStock,
+        'pantry_item_changed' => PantryFailure.changed,
         // The server says so only in its message.
         _ when (error.message ?? '').startsWith('Location not found') =>
           PantryFailure.locationGone,
@@ -192,9 +197,26 @@ class PantryWriter {
     );
   }
 
-  /// Sets the amount of [item].
-  Future<PantryFailure?> setQuantity(int item, double quantity) =>
-      _write(() => api.patch('/pantry/$item', body: {'quantity': quantity}));
+  /// Sets the amount of [item]. With [version], the one the amount was
+  /// reckoned from, the server refuses where somebody else was faster
+  /// ([PantryFailure.changed]). Answers the version the batch has now, where
+  /// the server counts them.
+  Future<({PantryFailure? failure, int? version})> setQuantity(
+    int item,
+    double quantity, {
+    int? version,
+  }) async {
+    Object? answer;
+    final failure = await _write(() async {
+      answer = await api.patch(
+        '/pantry/$item',
+        body: {'quantity': quantity, 'expected_version': ?version},
+      );
+    });
+    final data = answer is Map ? (answer as Map)['data'] : null;
+    final now = data is Map ? data['version'] : null;
+    return (failure: failure, version: now is int ? now : null);
+  }
 
   /// Takes [amount] out of the batch [item]: the server subtracts, so two
   /// people taking from one batch both count, and more than is there leaves

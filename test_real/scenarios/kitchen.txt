@@ -8,6 +8,7 @@ ben POST /pantry {"name":"Milch","quantity":1.5,"unit":"l","location_id":2,"expi
 ben POST /pantry {"name":"Dose Tomaten","quantity":3,"unit":"can"} > tin
 ben GET /pantry
 ben PATCH /pantry/{tin} {"quantity":4}
+ben PATCH /pantry/{tin} {"quantity":5,"expected_version":2}
 ben PUT /pantry/{milk} {"name":"Vollmilch","quantity":1,"unit":"l","location_id":2}
 ben POST /pantry/{flour}/take {"amount":0.5}
 ben GET /pantry
@@ -39,6 +40,9 @@ ben PUT /meals/{dinner} {"title":"Pfannkuchen herzhaft","cook_user_id":null}
 ben POST /meals/{dinner}/ingredients {"name":"Käse","quantity":"100 g"} > cheese
 ben PATCH /meals/ingredients/{cheese} {"quantity":"200 g"}
 ben GET /meals?week={today}
+ben POST /meals/{dinner}/to-shopping-list {"listId":"{list}"} > went=data.added_ids,marked=data.ingredient_ids,raised=data.updated_items
+ben POST /shopping/items/undo-transfer {"ids":"{went}","ingredient_ids":"{marked}","updated_items":"{raised}"}
+ben GET /shopping/{list}/items
 ben POST /meals/{dinner}/to-shopping-list {"listId":"{list}"}
 ben POST /meals/week-to-shopping-list {"listId":"{list}","week":"{today}"}
 ben DELETE /meals/ingredients/{cheese}

@@ -62,6 +62,7 @@ class PantryItem {
     this.minQuantity,
     this.notes,
     this.productId,
+    this.version,
   });
 
   final int id;
@@ -80,6 +81,10 @@ class PantryItem {
   final String? notes;
   final int? productId;
 
+  /// Counts the changes of the batch; `null` from a server that does not
+  /// count them.
+  final int? version;
+
   static PantryItem? of(Map row) {
     final id = row['id'];
     final name = _text(row['name']);
@@ -97,6 +102,7 @@ class PantryItem {
       minQuantity: _number(row['min_quantity']),
       notes: _text(row['notes']),
       productId: row['product_id'] is int ? row['product_id'] as int : null,
+      version: row['version'] is int ? row['version'] as int : null,
     );
   }
 }

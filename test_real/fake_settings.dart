@@ -304,7 +304,7 @@ void _connectable(FakeServer fake) {
       notes: 'Wärmt im Winter.',
       preparation: '1. Linsen waschen.\n2. Alles 30 Minuten kochen.',
       servings: 4,
-      updated: '2026-12-01T10:00:00Z#f5',
+      updated: '2026-12-01T10:00:00Z#f9#c3a29d95c0fe8',
       ingredients: [
         ('Linsen', '250 g', 'Sonstiges'),
         ('Zwiebel', '1', 'Obst & Gemüse'),
@@ -317,7 +317,7 @@ void _connectable(FakeServer fake) {
       notes: null,
       preparation: '1. Teig rühren, ausbacken.',
       servings: 2,
-      updated: '2026-12-05T10:00:00Z#f5',
+      updated: '2026-12-05T10:00:00Z#f9#c3a29d95c0fe8',
       ingredients: [('Mehl', '200 g', 'Backwaren')],
     ),
   ]);

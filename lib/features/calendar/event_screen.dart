@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/auth_controller.dart';
+import '../../core/birthdays/birthdays.dart' show YearlyDayKind;
 import '../../core/birthdays/birthdays_held.dart';
 import '../../core/calendar/calendar_reader.dart';
 import '../../core/calendar/event_icons.dart';
@@ -23,6 +24,7 @@ import '../../core/providers.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/no_access.dart';
+import '../birthdays/birthdays_screen.dart' show yearlyDayIcon;
 import '../tasks/tasks_screen.dart' show MemberAvatar;
 import 'calendar_links.dart';
 import 'calendar_providers.dart';
@@ -170,7 +172,28 @@ class _EventScreenState extends ConsumerState<EventScreen> {
     if (!agreed || !mounted) return;
 
     setState(() => _deleting = true);
-    final outcome = await writer.delete(EventTarget.of(row), scope);
+    var outcome = await writer.delete(EventTarget.of(row), scope);
+    if (outcome case NotDeleted(failure: WriteFailure.foreignOccurrence)) {
+      // It cannot go alone: offered is the series, where the account may
+      // delete that.
+      final series = await writer.foreignSeriesOf(EventTarget.of(row));
+      if (!mounted) return;
+      if (series != null) {
+        final whole = await confirmAction(
+          context,
+          title: l.eventConnectedSeriesDeleteTitle,
+          detail: l.eventConnectedSeriesDeleteDetail(series.title),
+          confirm: l.eventConnectedSeriesDeleteConfirm,
+          destructive: true,
+        );
+        if (!mounted) return;
+        if (!whole) {
+          setState(() => _deleting = false);
+          return;
+        }
+        outcome = await writer.deleteForeignSeries(series, EventTarget.of(row));
+      }
+    }
     if (!mounted) return;
     setState(() => _deleting = false);
     switch (outcome) {
@@ -556,8 +579,12 @@ class _BirthdayLink extends ConsumerWidget {
         alignment: Alignment.centerLeft,
         child: FilledButton.tonalIcon(
           onPressed: () => context.push('/more/birthdays/${birthday.id}'),
-          icon: const Icon(Icons.cake_outlined, size: 18),
-          label: Text(context.l10n.birthdayOpen),
+          icon: Icon(yearlyDayIcon(birthday.kind), size: 18),
+          label: Text(
+            birthday.kind == YearlyDayKind.birthday
+                ? context.l10n.birthdayOpen
+                : context.l10n.yearlyDayOpen,
+          ),
         ),
       ),
     );

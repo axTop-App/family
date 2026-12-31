@@ -1895,7 +1895,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventDeleteFailure.
   ///
   /// In de, this message translates to:
-  /// **'{failure, select, offline{Keine Verbindung zum Server. Ohne Netz kann nicht gelöscht werden.} unanswered{Es ist unklar, ob gelöscht wurde: Die Antwort des Servers blieb aus. Der Kalender zeigt es, sobald er neu gelesen ist.} temporary{Der Server konnte gerade nicht löschen. Versuch es gleich noch einmal.} rateLimited{Zu viele Anfragen in kurzer Zeit. Versuch es in Kürze noch einmal.} readOnly{Der Kalender ist für dieses Konto nur lesbar.} notOwner{Du kannst nur Termine löschen, die du angelegt hast oder denen du zugewiesen bist.} noAccess{Dieses Konto hat keinen Zugriff auf den Kalender mehr.} stale{Die Serie wurde inzwischen geändert. Der Kalender zeigt ihren neuen Stand.} other{Der Server hat das Löschen nicht angenommen.}}'**
+  /// **'{failure, select, offline{Keine Verbindung zum Server. Ohne Netz kann nicht gelöscht werden.} unanswered{Es ist unklar, ob gelöscht wurde: Die Antwort des Servers blieb aus. Der Kalender zeigt es, sobald er neu gelesen ist.} temporary{Der Server konnte gerade nicht löschen. Versuch es gleich noch einmal.} rateLimited{Zu viele Anfragen in kurzer Zeit. Versuch es in Kürze noch einmal.} readOnly{Der Kalender ist für dieses Konto nur lesbar.} notOwner{Du kannst nur Termine löschen, die du angelegt hast oder denen du zugewiesen bist.} noAccess{Dieses Konto hat keinen Zugriff auf den Kalender mehr.} stale{Die Serie wurde inzwischen geändert. Der Kalender zeigt ihren neuen Stand.} foreignOccurrence{Dieser geänderte Termin gehört zu einer Serie in einem synchronisierten Kalender und lässt sich hier nicht einzeln löschen. Lösche ihn in dem Kalender, aus dem er stammt.} other{Der Server hat das Löschen nicht angenommen.}}'**
   String eventDeleteFailure(String failure);
 
   /// No description provided for @eventSavedRemindersMissing.
@@ -28093,6 +28093,12 @@ abstract class AppLocalizations {
   /// **'Diesen Artikel gibt es nicht mehr.'**
   String get pantryFailGone;
 
+  /// No description provided for @pantryFailChanged.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Artikel wurde inzwischen geändert. Du siehst jetzt den neuen Stand.'**
+  String get pantryFailChanged;
+
   /// No description provided for @pantryQuantityInvalid.
   ///
   /// In de, this message translates to:
@@ -32970,6 +32976,96 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Hier lässt sich keine Webseite öffnen. Die Datenschutzerklärung steht unter {url}.'**
   String privacyNoBrowser(String url);
+
+  /// No description provided for @mealTransferRaised.
+  ///
+  /// In de, this message translates to:
+  /// **'Schon auf der Liste, Menge erhöht: {count}.'**
+  String mealTransferRaised(int count);
+
+  /// No description provided for @mealTransferAmountsUndone.
+  ///
+  /// In de, this message translates to:
+  /// **'Mengen auf der Einkaufsliste zurückgesetzt.'**
+  String get mealTransferAmountsUndone;
+
+  /// No description provided for @shoppingImportMealsPreviewRaised.
+  ///
+  /// In de, this message translates to:
+  /// **'Schon auf der Liste, Menge wird erhöht: {count}.'**
+  String shoppingImportMealsPreviewRaised(int count);
+
+  /// No description provided for @yearlyDayAnniversary.
+  ///
+  /// In de, this message translates to:
+  /// **'Jahrestag'**
+  String get yearlyDayAnniversary;
+
+  /// No description provided for @yearlyDayMemorial.
+  ///
+  /// In de, this message translates to:
+  /// **'Gedenktag'**
+  String get yearlyDayMemorial;
+
+  /// No description provided for @yearlyDayOther.
+  ///
+  /// In de, this message translates to:
+  /// **'Anderer Jahrestag'**
+  String get yearlyDayOther;
+
+  /// No description provided for @yearlyDayYears.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Jahr} other{{count} Jahre}}'**
+  String yearlyDayYears(int count);
+
+  /// No description provided for @yearlyDayNextOn.
+  ///
+  /// In de, this message translates to:
+  /// **'Nächstes Mal am {date}'**
+  String yearlyDayNextOn(String date);
+
+  /// No description provided for @yearlyDayEditTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Eintrag bearbeiten'**
+  String get yearlyDayEditTitle;
+
+  /// No description provided for @yearlyDayDeleteTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Eintrag löschen?'**
+  String get yearlyDayDeleteTitle;
+
+  /// No description provided for @yearlyDayUpdated.
+  ///
+  /// In de, this message translates to:
+  /// **'Eintrag aktualisiert.'**
+  String get yearlyDayUpdated;
+
+  /// No description provided for @yearlyDayDeleted.
+  ///
+  /// In de, this message translates to:
+  /// **'Eintrag gelöscht.'**
+  String get yearlyDayDeleted;
+
+  /// No description provided for @yearlyDayOpen.
+  ///
+  /// In de, this message translates to:
+  /// **'Eintrag öffnen'**
+  String get yearlyDayOpen;
+
+  /// No description provided for @yearlyDayReminderTime.
+  ///
+  /// In de, this message translates to:
+  /// **'Erinnert wird um 12 Uhr, nur die Person, die den Eintrag angelegt hat.'**
+  String get yearlyDayReminderTime;
+
+  /// No description provided for @yearlyDayDate.
+  ///
+  /// In de, this message translates to:
+  /// **'Datum'**
+  String get yearlyDayDate;
 }
 
 class _AppLocalizationsDelegate

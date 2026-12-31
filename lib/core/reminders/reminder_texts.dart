@@ -55,6 +55,7 @@ String reminderLabelText(AppLocalizations l, ReminderLabel label) =>
       ReminderLabel.prevention => l.reminderLabelPrevention,
       ReminderLabel.fasting => l.reminderLabelFasting,
       ReminderLabel.shopping => l.navShopping,
+      ReminderLabel.meals => l.moduleMeals,
       ReminderLabel.generic => l.reminderGeneric,
     };
 

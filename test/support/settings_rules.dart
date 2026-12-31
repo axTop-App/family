@@ -189,6 +189,10 @@ final _checks = <String, _Check>{
   'tasks_default_points': _whole(0, 10000),
   'tasks_late_decay_enabled': _flag(),
   'countdown_grace_days': _whole(0, 90),
+  'budget_month_start': (field, value) =>
+      value is int && value >= 1 && value <= 28
+      ? null
+      : '$field must be a whole number from 1 to 28.',
   'weather_provider': (field, value) => value == null
       ? null
       : _choice('provider', ['open-meteo', 'openweathermap'])(field, value),

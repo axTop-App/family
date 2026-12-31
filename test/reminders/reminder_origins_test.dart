@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yuvomi_mobile/core/reminders/reminder_origins.dart';
 
-/// `VALID_ENTITY_TYPES` of server/routes/reminders.js in Yuvomi 2.95.
+/// `VALID_ENTITY_TYPES` of server/routes/reminders.js in Yuvomi 2.104.
 const serverKinds = [
   'task',
   'event',
@@ -19,11 +19,12 @@ const serverKinds = [
   'fasting_goal',
   'fasting_next_start',
   'shopping_move_returned',
+  'meal',
 ];
 
 void main() {
   test('every kind of the server has a category and a page of the app', () {
-    expect(serverKinds, hasLength(16));
+    expect(serverKinds, hasLength(17));
     expect(reminderOrigins.keys.toSet(), serverKinds.toSet());
 
     final byChannel = <ReminderChannel, List<String>>{};
@@ -53,6 +54,7 @@ void main() {
       'waste_pickup',
       'document_expiry',
       'shopping_move_returned',
+      'meal',
     ]);
   });
 
@@ -76,6 +78,7 @@ void main() {
         'fasting_goal': '/more/health',
         'fasting_next_start': '/more/health',
         'shopping_move_returned': '/shopping',
+        'meal': '/kitchen/meals',
       },
     );
   });
