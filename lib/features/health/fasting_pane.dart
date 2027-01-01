@@ -179,6 +179,7 @@ class _FastingPaneState extends ConsumerState<FastingPane> {
       _more = page == null ? state?.more : page.more;
       if (state != null) _skew = state.serverNow.difference(widget.now());
       _moreFailed = false;
+      _moreBusy = false;
       _failed = failed;
     });
   }
@@ -472,13 +473,15 @@ class _FastingPaneState extends ConsumerState<FastingPane> {
     final more = _more;
     final person = _person;
     if (client == null || more == null || person == null) return;
+    // Another person or another span meanwhile: this page is not theirs.
+    final round = _round;
     setState(() {
       _moreBusy = true;
       _moreFailed = false;
     });
     try {
       final page = await client.history(person, more, _from, _to);
-      if (!mounted) return;
+      if (!mounted || round != _round) return;
       final known = {for (final fast in _history) fast.id};
       setState(() {
         _history = [
@@ -489,9 +492,9 @@ class _FastingPaneState extends ConsumerState<FastingPane> {
         _more = page.more;
       });
     } on FastingException {
-      if (mounted) setState(() => _moreFailed = true);
+      if (mounted && round == _round) setState(() => _moreFailed = true);
     } finally {
-      if (mounted) setState(() => _moreBusy = false);
+      if (mounted && round == _round) setState(() => _moreBusy = false);
     }
   }
 

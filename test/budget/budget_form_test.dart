@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,7 +14,9 @@ import 'package:yuvomi_mobile/core/look/app_look.dart';
 import 'package:yuvomi_mobile/core/providers.dart';
 import 'package:yuvomi_mobile/core/sync/outbox.dart';
 import 'package:yuvomi_mobile/core/sync/sync_engine.dart';
+import 'package:yuvomi_mobile/core/look/clock.dart' show numericDate;
 import 'package:yuvomi_mobile/core/time/clock.dart';
+import 'package:yuvomi_mobile/core/time/household_time.dart';
 import 'package:yuvomi_mobile/features/budget/budget_form_screen.dart';
 import 'package:yuvomi_mobile/features/budget/split_expenses_screen.dart';
 import 'package:yuvomi_mobile/features/budget/budget_providers.dart';
@@ -89,7 +93,11 @@ void main() {
     return db.close();
   });
 
-  Future<GoRouter> pump(WidgetTester tester, {bool mayWrite = true}) async {
+  Future<GoRouter> pump(
+    WidgetTester tester, {
+    bool mayWrite = true,
+    String? zone,
+  }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
@@ -139,6 +147,8 @@ void main() {
           sessionStoreProvider.overrideWithValue(MemorySessionStore(null)),
           budgetReaderProvider.overrideWithValue(BudgetReader(api)),
           clockProvider.overrideWith(_FixedClock.new),
+          if (zone != null)
+            householdZoneProvider.overrideWith((ref) => Stream.value(zone)),
           budgetRefreshProvider.overrideWithValue(sync),
           budgetMayWriteProvider.overrideWithValue(mayWrite),
           budgetMeProvider.overrideWithValue(1),
@@ -484,6 +494,67 @@ void main() {
       expect(booked['is_pending'], 0);
       expect(find.text('Buchung bestätigen'), findsNothing);
     });
+  });
+
+  testWidgets('an amount left alone is not sent: its third place and the '
+      'rate it was booked with stay', (tester) async {
+    final dinar = server.addBudgetAccount('Dinar', currency: 'KWD');
+    server
+      ..addBudgetEntry('Zug', -1.234, '2026-12-08', accountId: dinar)
+      ..addBudgetEntry(
+        'Maut',
+        -2.345,
+        '2026-12-09',
+        pending: true,
+        accountId: dinar,
+      );
+    await engine.run(fresh: true);
+    await pump(tester);
+    expect(find.textContaining('−1,234'), findsOne);
+    final amount = find.widgetWithText(TextField, 'Betrag');
+    Map<String, dynamic> sent(String title, [String way = '']) =>
+        server.bodies['${way.isEmpty ? 'PUT' : 'PATCH'} '
+            '/budget/${row(title)!['id']}$way']!;
+
+    await openEntry(tester, 'Zug');
+    await tester.tap(find.text('Bearbeiten'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(amount).controller!.text, '1,234');
+    await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Bahn');
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    expect(row('Bahn')!['amount'], -1.234);
+    expect(sent('Bahn').containsKey('amount'), isFalse);
+
+    await openEntry(tester, 'Bahn');
+    await tester.tap(find.text('Bearbeiten'));
+    await tester.pumpAndSettle();
+    await tester.enterText(amount, '1,2345');
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('höchstens 3 Stellen'), findsOne);
+    await tester.enterText(amount, '1,235');
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    expect(row('Bahn')!['amount'], -1.235);
+
+    await openEntry(tester, 'Maut');
+    await tester.tap(find.text('Buchen'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(amount).controller!.text, '2,345');
+    await tester.tap(find.text('Buchen').last);
+    await tester.pumpAndSettle();
+    expect(row('Maut')!['amount'], -2.345);
+    expect(sent('Maut', '/confirm').containsKey('amount'), isFalse);
+  });
+
+  testWidgets('a new entry begins on the day of the household', (tester) async {
+    final router = await pump(tester, zone: 'Pacific/Kiritimati');
+    final ahead = householdToday('Pacific/Kiritimati', _now);
+    expect(ahead.day, isNot(_now.day));
+    unawaited(router.push('/more/budget/new'));
+    await tester.pumpAndSettle();
+    expect(find.text(numericDate(ahead)), findsOne);
   });
 
   testWidgets('on an account in another currency an entry is changed, booked '

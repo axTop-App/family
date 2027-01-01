@@ -1,8 +1,10 @@
 import 'dart:ui';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:yuvomi_mobile/features/calendar/event_look.dart';
+import 'package:yuvomi_mobile/features/calendar/event_tile.dart';
 import 'package:yuvomi_mobile/core/calendar/event_time.dart';
 import 'package:yuvomi_mobile/l10n/app_localizations.dart';
 
@@ -16,6 +18,33 @@ void main() {
   const ben = (id: 2, name: 'Ben', color: '#0A84FF');
 
   setUpAll(initializeDateFormatting);
+
+  test('an end without a time names its day only', () {
+    final span = eventSpan(
+      start: '2026-11-25T18:00',
+      end: '2026-11-27',
+      allDay: false,
+      zone: 'Europe/Berlin',
+      clock: deviceAt('Europe/Berlin').clock,
+    )!;
+    expect(eventWhen(de, span), [
+      'Mi., 25. Nov., 18:00 –',
+      'Fr., 27. Nov. 2026',
+    ]);
+    expect(dayRangeLabel('de', span), '25. Nov. 18:00 – 27. Nov.');
+  });
+
+  test('an appointment of a subscription says where it comes from', () {
+    final e = event('Spiel', '2026-11-25T18:00');
+    expect(icsSourceHint(de, e), isNull);
+    expect(icsSourceHint(de, null), isNull);
+    final subscribed = e.copyWith(externalSource: 'ics');
+    expect(icsSourceHint(de, subscribed), de.eventIcsSource);
+    expect(
+      icsSourceHint(de, subscribed.copyWith(userModified: const Value(true))),
+      '${de.eventIcsSource} ${de.eventIcsEdited}',
+    );
+  });
 
   group('the colour of an appointment', () {
     test('is its own colour, also when it is assigned to somebody', () {

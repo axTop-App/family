@@ -11,7 +11,6 @@ import '../../core/budget/budget_writer.dart';
 import '../../core/look/clock.dart';
 import '../../core/money/money.dart';
 import '../../core/providers.dart';
-import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
 import 'budget_actions.dart';
@@ -935,7 +934,7 @@ class _SplitGroupScreenState extends ConsumerState<SplitGroupScreen> {
     final l = context.l10n;
     final theme = Theme.of(context);
     final me = ref.watch(budgetMeProvider);
-    final today = ref.watch(clockProvider);
+    final today = ref.watch(budgetTodayProvider);
     final categories = ref.watch(budgetHeldProvider).categories;
     String category(String? key) =>
         budgetCategoryLabel(l, categories, key ?? '');
@@ -1393,7 +1392,7 @@ class _SplitGroupScreenState extends ConsumerState<SplitGroupScreen> {
     String Function(String?) category,
   ) {
     final l = context.l10n;
-    final today = ref.read(clockProvider);
+    final today = ref.read(budgetTodayProvider);
     final me = ref.read(budgetMeProvider);
     final mayChange =
         ref.read(budgetMayWriteProvider) &&

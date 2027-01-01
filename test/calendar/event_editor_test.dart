@@ -941,6 +941,7 @@ void main() {
       await engine.run(fresh: true);
       final editor = await opened('2027-01-04T18:00:00', EventScope.all);
       expect(editor.data!.seriesStart, '2026-12-07T18:00');
+      expect(editor.data!.series!.end, '2026-12-07T19:00');
 
       editor.draft = withStart(editor.draft, at(2027, 1, 4, 17));
       final outcome = await editor.save(confirm: yes);

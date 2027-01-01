@@ -179,6 +179,20 @@ void main() {
     }
   });
 
+  testWidgets('a server that says nothing, or stops, is told apart from one '
+      'out of reach', (tester) async {
+    setUpSmtp();
+    await show(tester);
+    app.server.emailTestFailure = 'greeting';
+    await tapText(tester, 'Verbindung testen');
+    expect(find.textContaining('keine Begrüßung gesendet'), findsOneWidget);
+    app.server
+      ..emailTestFailure = 'stalled'
+      ..emailTestStep = 'RCPT TO';
+    await tapText(tester, 'Verbindung testen');
+    expect(find.textContaining('beim Schritt RCPT TO nicht'), findsOneWidget);
+  });
+
   testWidgets('a test without SMTP says what to enter first', (tester) async {
     await show(tester);
     await tapText(tester, 'Verbindung testen');

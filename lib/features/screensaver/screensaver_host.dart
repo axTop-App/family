@@ -379,10 +379,19 @@ Alignment _corner(int position) => switch (position % 4) {
   _ => Alignment.topLeft,
 };
 
-/// The date the photo was taken in the household's way and where.
-String screensaverCaption(ScreensaverPhoto photo, HouseholdFormats formats) {
+/// The date the photo was taken in the household's way and where: the day at
+/// its place, or the day it was in the household's [zone] at that moment.
+String screensaverCaption(
+  ScreensaverPhoto photo,
+  HouseholdFormats formats, {
+  String? zone,
+}) {
   final place = [?photo.city, ?photo.country].join(', ');
-  final taken = photo.takenAt;
+  final taken = switch (photo) {
+    ScreensaverPhoto(:final takenOn?) => DateTime.parse(takenOn),
+    ScreensaverPhoto(:final takenAt?) => wallClockAt(takenAt, zone: zone),
+    _ => null,
+  };
   return [
     if (taken != null) numericDate(taken, formats),
     if (place.isNotEmpty) place,
@@ -401,14 +410,17 @@ class _ScreensaverView extends ConsumerWidget {
     final now = ref.watch(clockProvider);
     final formats = FormatsScope.of(context);
     final locale = context.l10n.localeName;
+    final zone = ref.watch(householdZoneProvider).value;
     // Dimmed at night, by the hours the wall goes dark by.
     final night = isNightHour(
-      wallClockAt(now, zone: ref.watch(householdZoneProvider).value),
+      wallClockAt(now, zone: zone),
       ref.watch(nightHoursProvider),
     );
     final photo = showing.photo;
     final bytes = showing.bytes;
-    final caption = photo == null ? '' : screensaverCaption(photo, formats);
+    final caption = photo == null
+        ? ''
+        : screensaverCaption(photo, formats, zone: zone);
     const white = TextStyle(
       color: Colors.white,
       shadows: [Shadow(blurRadius: 2, offset: Offset(0, 1))],

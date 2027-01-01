@@ -10,7 +10,6 @@ import 'package:uuid/uuid.dart';
 import '../../core/api/server_since.dart';
 import '../../core/budget/budget.dart';
 import '../../core/budget/budget_writer.dart';
-import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
 import 'budget_providers.dart';
@@ -544,7 +543,7 @@ class _BudgetSubscriptionsScreenState
 
   List<Widget> _parts(BuildContext context, BudgetSubscriptions all) {
     final l = context.l10n;
-    final today = ref.watch(clockProvider);
+    final today = ref.watch(budgetTodayProvider);
     if (all.subscriptions.isEmpty) {
       return [
         Padding(
@@ -1247,7 +1246,7 @@ class BudgetSubscriptionSheet extends ConsumerWidget {
                 Icons.event_outlined,
                 l.budgetSubscriptionNextPayment,
                 '${_day(s.nextPayment)} · '
-                '${budgetSubscriptionDue(l, s, ref.watch(clockProvider))}',
+                '${budgetSubscriptionDue(l, s, ref.watch(budgetTodayProvider))}',
               ),
             if (s.autoRenew && s.status != BudgetSubscriptionStatus.completed)
               line(

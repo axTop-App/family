@@ -40,6 +40,14 @@ void main() {
     expect(placeRank('dget', 'Budget · Plan'), 2);
   });
 
+  test('the schedule goes by its name at school as well', () {
+    final places = searchPlaces(l, _session({'schedule': 'read'}));
+    expect(
+      [for (final place in findPlaces('stundenplan', places)) place.area],
+      [WebArea.schedule],
+    );
+  });
+
   test('the pages of the areas the account may open, what it may set up, '
       'and its settings', () {
     final places = searchPlaces(

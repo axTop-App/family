@@ -18,6 +18,7 @@ import '../../core/recipes/recipes_held.dart';
 import '../../core/reminders/reminders_controller.dart';
 import '../../core/time/household_time.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../recipes/ingredient_lines.dart';
 import '../recipes/recipes_providers.dart';
 import '../tasks/tasks_screen.dart' show membersProvider;
@@ -639,7 +640,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     // In a household of one, nobody else cooks: the web app leaves it out.
     final showCook = members.length > 1 || cookGone;
 
-    return PopScope(
+    return FormGuard(
       // While saving the form stays: what the server answers belongs to it.
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {

@@ -24,6 +24,7 @@ import 'package:yuvomi_mobile/l10n/app_localizations_de.dart';
 import '../support/fake_jobs.dart';
 import '../support/fake_notifier.dart';
 import '../support/fake_server.dart';
+import '../support/held_client.dart';
 import '../support/memory_session_store.dart';
 
 Session _session(
@@ -338,6 +339,8 @@ void main() {
     late FakeServer server;
     late AppDatabase db;
 
+    late HeldClient held;
+
     setUp(() {
       server = FakeServer()
         ..userId = 2
@@ -377,6 +380,7 @@ void main() {
         ),
       ]);
       server.fastingStats = _stats();
+      held = HeldClient(server.client);
       db = AppDatabase(NativeDatabase.memory());
     });
 
@@ -431,7 +435,7 @@ void main() {
               MemorySessionStore(_session(server, access)),
             ),
             databaseProvider.overrideWithValue(db),
-            httpClientFactoryProvider.overrideWithValue(() => server.client),
+            httpClientFactoryProvider.overrideWithValue(() => held),
             reminderNotifierProvider.overrideWithValue(FakeNotifier()),
             backgroundJobsProvider.overrideWithValue(FakeJobs()),
             if (out != null) fileOutProvider.overrideWithValue(out),
@@ -918,6 +922,35 @@ void main() {
       expect(find.byKey(const ValueKey('fasting 20')), findsOneWidget);
       expect(find.byKey(const ValueKey('fasting 22')), findsOneWidget);
       expect(find.byKey(const ValueKey('fasting more')), findsNothing);
+    });
+
+    testWidgets('a page that comes after another person was chosen is not '
+        'theirs', (tester) async {
+      for (var i = 0; i < 10; i++) {
+        final day = '${10 + i}'.padLeft(2, '0');
+        server.fasts.add(
+          _fast(
+            20 + i,
+            '2026-11-${day}T18:00:00.000Z',
+            '2026-11-${day}T23:00:00.000Z',
+          ),
+        );
+      }
+      await show(tester);
+      final gate = held.hold('GET', RegExp('fasting/.*history|fasting/fasts'));
+      await tester.tap(find.byKey(const ValueKey('fasting more')));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('Ben · Ich'));
+      await settle(tester);
+      await tester.tap(find.text('Ada').last);
+      await settle(tester);
+      expect(find.byKey(const ValueKey('fasting 7')), findsOneWidget);
+      expect(server.fastingHistoryQueries, isEmpty);
+      gate.complete();
+      await settle(tester);
+      expect(server.fastingHistoryQueries, hasLength(1));
+      expect(find.byKey(const ValueKey('fasting 7')), findsOneWidget);
+      expect(find.byKey(const ValueKey('fasting 20')), findsNothing);
     });
 
     testWidgets('another person: only shared fasts, only to read', (

@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/budget/budget.dart';
 import '../../core/look/clock.dart';
 import '../../core/providers.dart';
-import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
 import 'budget_conversion_note.dart';
@@ -38,6 +37,71 @@ DateTime budgetAnchorShift(
       startDay,
     ).first,
   };
+}
+
+/// What a category may cost, beside what it did: red once it is over.
+class _Target extends StatelessWidget {
+  const _Target({
+    required this.amount,
+    required this.spent,
+    required this.target,
+  });
+
+  final String amount;
+  final int spent;
+  final int target;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    return Text(
+      l.budgetPlanTargetOf(amount),
+      semanticsLabel: l.budgetPlanTargetSr(
+        amount,
+        target > 0 ? '${(spent * 100 / target).round()} %' : '–',
+      ),
+      textAlign: TextAlign.end,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: target > 0 && spent > target
+            ? theme.colorScheme.error
+            : theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+/// The share of a category as a bar, with a mark where its [target] lies.
+class _ShareBar extends StatelessWidget {
+  const _ShareBar({required this.share, this.target});
+
+  final double share;
+  final double? target;
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = LinearProgressIndicator(value: share);
+    return switch (target) {
+      null => bar,
+      final target => SizedBox(
+        height: 12,
+        child: Stack(
+          children: [
+            Align(child: bar),
+            Align(
+              alignment: AlignmentDirectional(target * 2 - 1, 0),
+              child: Container(
+                key: const ValueKey('budget target'),
+                width: 3,
+                height: 12,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          ],
+        ),
+      ),
+    };
+  }
 }
 
 /// "Auswertung": a week, a month or a year with its sums, the stretch
@@ -89,7 +153,7 @@ class _BudgetStatsScreenState extends ConsumerState<BudgetStatsScreen> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final now = ref.watch(clockProvider);
+    final now = ref.watch(budgetTodayProvider);
     final anchor = _anchor ?? DateTime(now.year, now.month, now.day);
     final scope = ref.watch(budgetScopeProvider);
     final key = (_range, anchor, scope);
@@ -235,6 +299,23 @@ class _BudgetStatsScreenState extends ConsumerState<BudgetStatsScreen> {
         0,
         (sum, item) => sum + (item.income + item.expenses).abs(),
       );
+      int? targetOf(BudgetCategoryTotal item) =>
+          item.expenses < 0 ? stats.plans[item.category] : null;
+      // With a plan the bars stand on one scale with their targets, so that a
+      // target beyond the largest amount still has its place.
+      final planned = items.any((item) => targetOf(item) != null);
+      final full = planned
+          ? items.fold<int>(
+              0,
+              (most, item) => math.max(
+                most,
+                math.max(
+                  (item.income + item.expenses).abs(),
+                  targetOf(item) ?? 0,
+                ),
+              ),
+            )
+          : total;
       return [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
@@ -258,12 +339,22 @@ class _BudgetStatsScreenState extends ConsumerState<BudgetStatsScreen> {
                       Text(money(item.income + item.expenses)),
                     ],
                   ),
+                  if (targetOf(item) case final target?)
+                    _Target(
+                      amount: money(target),
+                      spent: (item.income + item.expenses).abs(),
+                      target: target,
+                    ),
                   const SizedBox(height: 4),
                   ExcludeSemantics(
-                    child: LinearProgressIndicator(
-                      value: total == 0
+                    child: _ShareBar(
+                      share: full == 0
                           ? 0
-                          : (item.income + item.expenses).abs() / total,
+                          : (item.income + item.expenses).abs() / full,
+                      target: switch (targetOf(item)) {
+                        final target? when full > 0 => target / full,
+                        _ => null,
+                      },
                     ),
                   ),
                 ],

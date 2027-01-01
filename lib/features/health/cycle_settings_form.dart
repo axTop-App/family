@@ -7,6 +7,7 @@ import '../../core/health/cycle.dart';
 import '../../core/health/cycle_forecast.dart';
 import '../../core/health/health_failure.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import 'cycle_parts.dart';
 import 'cycle_period_form.dart' show CycleVisibilityField;
@@ -320,210 +321,230 @@ class _CycleSettingsFormState extends ConsumerState<CycleSettingsForm> {
       0 => l.cycleSettingsRemindSameDay,
       final n => l.cycleDays(n),
     };
-    return Scaffold(
-      appBar: AppBar(title: Text(l.cycleSettingsTitle)),
-      body: SafeArea(
-        child: ListView(
-          controller: _scroll,
-          padding: const EdgeInsets.all(16),
-          children: [
-            _days(
-              'cycle',
-              _cycle,
-              l.cycleSettingsCycleLength,
-              15,
-              60,
-              auto: '${stats.avgCycle}',
-            ),
-            const SizedBox(height: 12),
-            _days(
-              'period',
-              _period,
-              l.cycleSettingsPeriodLength,
-              1,
-              15,
-              auto: '${stats.avgPeriod}',
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(l.cycleSettingsAutoHint, style: muted),
-            ),
-            const SizedBox(height: 12),
-            _days('luteal', _luteal, l.cycleSettingsLutealLength, 8, 18),
-            const SizedBox(height: 8),
-            _switch(
-              'fertility',
-              l.cycleSettingsTrackFertility,
-              _fertility,
-              (on) => _fertility = on,
-            ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String?>(
-              key: const ValueKey('cycle settings contraception'),
-              initialValue: _contraception,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: l.cycleSettingsContraception,
-                helperText: l.cycleSettingsContraceptionHint,
-                helperMaxLines: 3,
+    return UnsavedGuard(
+      held: () => [
+        _cycle.text,
+        _period.text,
+        _luteal.text,
+        _fertility,
+        _contraception,
+        _perimenopause,
+        _pms,
+        _partner,
+        _partnerDays,
+        _visibility,
+        _remind,
+        _remindLog,
+        _pregnancy,
+        _due,
+      ],
+      fields: [_cycle, _period, _luteal],
+      busy: _busy,
+      child: Scaffold(
+        appBar: AppBar(title: Text(l.cycleSettingsTitle)),
+        body: SafeArea(
+          child: ListView(
+            controller: _scroll,
+            padding: const EdgeInsets.all(16),
+            children: [
+              _days(
+                'cycle',
+                _cycle,
+                l.cycleSettingsCycleLength,
+                15,
+                60,
+                auto: '${stats.avgCycle}',
               ),
-              items: [
-                for (final value in [null, ...cycleContraception])
-                  DropdownMenuItem(
-                    value: value,
-                    child: Text(cycleContraceptionText(l, value)),
-                  ),
-              ],
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _contraception = value),
-            ),
-            const SizedBox(height: 8),
-            _switch(
-              'perimenopause',
-              l.cycleSettingsPerimenopauseMode,
-              _perimenopause,
-              (on) => _perimenopause = on,
-              hint: l.cycleSettingsPerimenopauseModeHint,
-            ),
-            _switch('pms', l.cycleSettingsShowPms, _pms, (on) => _pms = on),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<int?>(
-              key: const ValueKey('cycle settings partner'),
-              initialValue: _partner,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: l.cycleSettingsNotifyPartner,
-                helperText: partners.isEmpty
-                    ? l.cycleSettingsNotifyPartnerNoEligible
-                    : l.cycleSettingsNotifyPartnerHint,
-                helperMaxLines: 3,
-              ),
-              items: [
-                DropdownMenuItem(child: Text(l.cycleSettingsRemindOff)),
-                for (final MapEntry(:key, :value) in partners.entries)
-                  DropdownMenuItem(value: key, child: Text(value)),
-              ],
-              onChanged: _busy || partners.isEmpty
-                  ? null
-                  : (value) => setState(() => _partner = value),
-            ),
-            if (_partner != null) ...[
               const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                key: const ValueKey('cycle settings partner days'),
-                initialValue: _partnerDays,
+              _days(
+                'period',
+                _period,
+                l.cycleSettingsPeriodLength,
+                1,
+                15,
+                auto: '${stats.avgPeriod}',
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(l.cycleSettingsAutoHint, style: muted),
+              ),
+              const SizedBox(height: 12),
+              _days('luteal', _luteal, l.cycleSettingsLutealLength, 8, 18),
+              const SizedBox(height: 8),
+              _switch(
+                'fertility',
+                l.cycleSettingsTrackFertility,
+                _fertility,
+                (on) => _fertility = on,
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String?>(
+                key: const ValueKey('cycle settings contraception'),
+                initialValue: _contraception,
                 isExpanded: true,
                 decoration: InputDecoration(
-                  labelText: l.cycleSettingsNotifyPartnerDaysBefore,
+                  labelText: l.cycleSettingsContraception,
+                  helperText: l.cycleSettingsContraceptionHint,
+                  helperMaxLines: 3,
                 ),
                 items: [
-                  for (final value in cyclePartnerDays)
+                  for (final value in [null, ...cycleContraception])
+                    DropdownMenuItem(
+                      value: value,
+                      child: Text(cycleContraceptionText(l, value)),
+                    ),
+                ],
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _contraception = value),
+              ),
+              const SizedBox(height: 8),
+              _switch(
+                'perimenopause',
+                l.cycleSettingsPerimenopauseMode,
+                _perimenopause,
+                (on) => _perimenopause = on,
+                hint: l.cycleSettingsPerimenopauseModeHint,
+              ),
+              _switch('pms', l.cycleSettingsShowPms, _pms, (on) => _pms = on),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<int?>(
+                key: const ValueKey('cycle settings partner'),
+                initialValue: _partner,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: l.cycleSettingsNotifyPartner,
+                  helperText: partners.isEmpty
+                      ? l.cycleSettingsNotifyPartnerNoEligible
+                      : l.cycleSettingsNotifyPartnerHint,
+                  helperMaxLines: 3,
+                ),
+                items: [
+                  DropdownMenuItem(child: Text(l.cycleSettingsRemindOff)),
+                  for (final MapEntry(:key, :value) in partners.entries)
+                    DropdownMenuItem(value: key, child: Text(value)),
+                ],
+                onChanged: _busy || partners.isEmpty
+                    ? null
+                    : (value) => setState(() => _partner = value),
+              ),
+              if (_partner != null) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  key: const ValueKey('cycle settings partner days'),
+                  initialValue: _partnerDays,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: l.cycleSettingsNotifyPartnerDaysBefore,
+                  ),
+                  items: [
+                    for (final value in cyclePartnerDays)
+                      DropdownMenuItem(value: value, child: Text(days(value))),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (value) => setState(() => _partnerDays = value ?? 0),
+                ),
+              ],
+              const Divider(height: 32),
+              CycleVisibilityField(
+                value: _visibility,
+                label: l.cycleSettingsDefaultVisibility,
+                onChanged: (value) => setState(() => _visibility = value),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(l.cycleSettingsDefaultVisibilityHint, style: muted),
+              ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OutlinedButton(
+                  key: const ValueKey('cycle settings apply'),
+                  onPressed: _busy ? null : _applyToAll,
+                  child: Text(
+                    l.cycleSettingsApplyToAllValue(
+                      _visibility == 'family'
+                          ? l.healthVisibilityFamily
+                          : l.healthVisibilityPrivate,
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(l.cycleSettingsApplyToAllHint, style: muted),
+              ),
+              if (_bulkError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    _bulkError!,
+                    key: const ValueKey('cycle settings apply error'),
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+              const Divider(height: 32),
+              DropdownButtonFormField<int?>(
+                key: const ValueKey('cycle settings remind'),
+                initialValue: _remind,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: l.cycleSettingsRemindPeriodDaysBefore,
+                  helperText: l.cycleSettingsRemindPeriodDaysBeforeHint,
+                  helperMaxLines: 3,
+                ),
+                items: [
+                  for (final value in cycleRemindDays)
                     DropdownMenuItem(value: value, child: Text(days(value))),
                 ],
                 onChanged: _busy
                     ? null
-                    : (value) => setState(() => _partnerDays = value ?? 0),
+                    : (value) => setState(() => _remind = value),
+              ),
+              _switch(
+                'remind log',
+                l.cycleSettingsRemindLogDaily,
+                _remindLog,
+                (on) => _remindLog = on,
+              ),
+              const Divider(height: 32),
+              _switch(
+                'pregnancy',
+                l.cycleSettingsPregnancyMode,
+                _pregnancy,
+                (on) => _pregnancy = on,
+                hint: l.cycleSettingsPregnancyHint,
+              ),
+              if (_pregnancy)
+                InkWell(
+                  key: const ValueKey('cycle settings due'),
+                  onTap: _busy ? null : _pickDue,
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: l.cycleSettingsDueDate,
+                      suffixIcon: const Icon(Icons.event_outlined),
+                    ),
+                    child: Text(_due == null ? '' : numericDateOfKey(_due!)),
+                  ),
+                ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(
+                    _error!,
+                    key: const ValueKey('cycle settings error'),
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+              const SizedBox(height: 24),
+              FilledButton(
+                key: const ValueKey('cycle settings save'),
+                onPressed: _busy ? null : _save,
+                child: Text(l.save),
               ),
             ],
-            const Divider(height: 32),
-            CycleVisibilityField(
-              value: _visibility,
-              label: l.cycleSettingsDefaultVisibility,
-              onChanged: (value) => setState(() => _visibility = value),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(l.cycleSettingsDefaultVisibilityHint, style: muted),
-            ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: OutlinedButton(
-                key: const ValueKey('cycle settings apply'),
-                onPressed: _busy ? null : _applyToAll,
-                child: Text(
-                  l.cycleSettingsApplyToAllValue(
-                    _visibility == 'family'
-                        ? l.healthVisibilityFamily
-                        : l.healthVisibilityPrivate,
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(l.cycleSettingsApplyToAllHint, style: muted),
-            ),
-            if (_bulkError != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  _bulkError!,
-                  key: const ValueKey('cycle settings apply error'),
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              ),
-            const Divider(height: 32),
-            DropdownButtonFormField<int?>(
-              key: const ValueKey('cycle settings remind'),
-              initialValue: _remind,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: l.cycleSettingsRemindPeriodDaysBefore,
-                helperText: l.cycleSettingsRemindPeriodDaysBeforeHint,
-                helperMaxLines: 3,
-              ),
-              items: [
-                for (final value in cycleRemindDays)
-                  DropdownMenuItem(value: value, child: Text(days(value))),
-              ],
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _remind = value),
-            ),
-            _switch(
-              'remind log',
-              l.cycleSettingsRemindLogDaily,
-              _remindLog,
-              (on) => _remindLog = on,
-            ),
-            const Divider(height: 32),
-            _switch(
-              'pregnancy',
-              l.cycleSettingsPregnancyMode,
-              _pregnancy,
-              (on) => _pregnancy = on,
-              hint: l.cycleSettingsPregnancyHint,
-            ),
-            if (_pregnancy)
-              InkWell(
-                key: const ValueKey('cycle settings due'),
-                onTap: _busy ? null : _pickDue,
-                child: InputDecorator(
-                  decoration: InputDecoration(
-                    labelText: l.cycleSettingsDueDate,
-                    suffixIcon: const Icon(Icons.event_outlined),
-                  ),
-                  child: Text(_due == null ? '' : numericDateOfKey(_due!)),
-                ),
-              ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Text(
-                  _error!,
-                  key: const ValueKey('cycle settings error'),
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              ),
-            const SizedBox(height: 24),
-            FilledButton(
-              key: const ValueKey('cycle settings save'),
-              onPressed: _busy ? null : _save,
-              child: Text(l.save),
-            ),
-          ],
+          ),
         ),
       ),
     );

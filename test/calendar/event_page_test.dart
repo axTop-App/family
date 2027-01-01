@@ -232,6 +232,72 @@ void main() {
     expect(find.text('Adresse kopiert'), findsOneWidget);
   });
 
+  testWidgets('an appointment of a subscription says where it comes from, on '
+      'its page and in the form', (tester) async {
+    final id = server.addEvent(
+      'Spiel',
+      '${_day(1)}T09:00',
+      fields: {'external_source': 'ics', 'user_modified': 1},
+    );
+    final row = await held(tester, id);
+    await pump(tester, row, form: true);
+    final hint = '${l.eventIcsSource} ${l.eventIcsEdited}';
+    expect(find.text(hint), findsOneWidget);
+
+    await pump(
+      tester,
+      row,
+      form: true,
+      location: '/calendar/event/$id/edit?scope=single',
+    );
+    await tester.scrollUntilVisible(
+      find.text(hint),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text(hint), findsOneWidget);
+  });
+
+  testWidgets('an end without a time stays a day until it is given one', (
+    tester,
+  ) async {
+    final id = server.addEvent('Messe', '${_day(1)}T09:00', end: _day(3));
+    await pump(
+      tester,
+      await held(tester, id),
+      form: true,
+      location: '/calendar/event/$id/edit?scope=single',
+    );
+    await settle(tester);
+    expect(find.text(l.eventEndWithoutTime), findsOneWidget);
+    expect(find.text(l.eventEndBeforeStart), findsNothing);
+
+    // Another day for the end is still a day without a time.
+    final end = find.ancestor(
+      of: find.text(l.eventEndWithoutTime),
+      matching: find.byType(Wrap),
+    );
+    await tester.tap(
+      find.descendant(of: end.first, matching: find.byType(TextButton)).first,
+    );
+    await settle(tester);
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    expect(find.text(l.eventEndWithoutTime), findsOneWidget);
+
+    await tester.tap(find.text('09:00'));
+    await settle(tester);
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    await tester.tap(find.text(l.eventEndWithoutTime));
+    await settle(tester);
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    expect(find.text(l.eventEndWithoutTime), findsNothing);
+    expect(find.text('00:00'), findsOneWidget);
+  });
+
   testWidgets('a room on the web is copied, but not handed to a maps app', (
     tester,
   ) async {

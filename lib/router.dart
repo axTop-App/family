@@ -1562,7 +1562,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         }
       },
       child: Scaffold(
-        body: shell,
+        // Every area opened so far stays in the shell with a button of its
+        // own; none of them may take part in the way to a page above.
+        body: HeroMode(enabled: false, child: shell),
         bottomNavigationBar: walling
             ? null
             : NavigationBar(

@@ -29,7 +29,12 @@ final labClientProvider = Provider<LabClient?>((ref) {
 
 /// What the form for a report gets.
 class LabFormArgs {
-  const LabFormArgs({required this.today, this.forUser, this.report});
+  const LabFormArgs({
+    required this.today,
+    this.forUser,
+    this.report,
+    this.onFiled,
+  });
 
   /// A new report starts at this day.
   final DateTime today;
@@ -39,6 +44,10 @@ class LabFormArgs {
 
   /// The report to change; `null` for a new one.
   final LabReport? report;
+
+  /// Called once part of a change is at the server, also where the rest
+  /// then fails and the form is left.
+  final void Function()? onFiled;
 }
 
 enum LabOutcome { saved, deleted, gone }
@@ -195,15 +204,21 @@ class _LabPaneState extends ConsumerState<LabPane> {
     final messenger = ScaffoldMessenger.of(context);
     final l = context.l10n;
     final person = _person;
+    var filed = false;
     final outcome = await context.push<LabOutcome>(
       report == null ? '/more/health/labs/new' : '/more/health/labs/edit',
       extra: LabFormArgs(
         today: widget.today,
         forUser: person == widget.userId ? null : person,
         report: report,
+        onFiled: () => filed = true,
       ),
     );
-    if (outcome == null || !mounted) return;
+    if (!mounted) return;
+    if (outcome == null) {
+      if (filed) _reload();
+      return;
+    }
     messenger
       ..clearSnackBars()
       ..showSnackBar(

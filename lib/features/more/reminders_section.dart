@@ -104,7 +104,12 @@ class _RemindersSectionState extends ConsumerState<RemindersSection> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: Text(
-                '${l.remindersHintDuplicates}\n\n${l.remindersHintBattery}',
+                [
+                  l.remindersHintDuplicates,
+                  // iOS has no such setting.
+                  if (theme.platform != TargetPlatform.iOS)
+                    l.remindersHintBattery,
+                ].join('\n\n'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),

@@ -38,9 +38,10 @@ class PersonPictureRow extends StatelessWidget {
       child: CircleAvatar(
         radius: 36,
         backgroundColor: parseHexColor(color),
+        foregroundColor: inkOn(parseHexColor(color)),
         child: Text(
           name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-          style: const TextStyle(color: Colors.white, fontSize: 28),
+          style: const TextStyle(fontSize: 28),
         ),
       ),
     );

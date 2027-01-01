@@ -466,7 +466,7 @@ class _OwnSettingsScreenState extends ConsumerState<OwnSettingsScreen> {
     final next = [...bar]..[place] = name;
     setState(() => _barring = next);
     try {
-      await ref.read(barOrderSaverProvider).save(next);
+      await ref.read(barOrderSaverProvider).save(_stored(next, name));
     } on AccountException catch (e) {
       _failed++;
       if (mounted) {
@@ -481,6 +481,24 @@ class _OwnSettingsScreenState extends ConsumerState<OwnSettingsScreen> {
     } finally {
       if (mounted) setState(() => _barring = null);
     }
+  }
+
+  /// What is kept at the server once [name] was put into [bar].
+  List<String> _stored(List<String> bar, String name) {
+    final session = ref.read(authProvider).value;
+    if (session == null) return bar;
+    final hidden = {
+      for (final area in WebArea.values)
+        if (area.switchName case final key? when session.hidden(key))
+          areaName(area),
+    };
+    return placesAfterChoice(
+      stored: ref.read(barOrderProvider).value ?? const [],
+      shown: bar,
+      name: name,
+      available: barCandidates(session, const []).toSet(),
+      hidden: {...hidden, if (hidden.containsAll(kitchenAreas)) kitchen},
+    );
   }
 
   Future<void> _setShown(String area, bool shown) async {

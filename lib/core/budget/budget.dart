@@ -73,6 +73,10 @@ const budgetPrivateCategory = '__private__';
 int? budgetCents(Object? value) =>
     value is num && value.isFinite ? (value * 100).round() : null;
 
+/// The same in thousandths.
+int? budgetMills(Object? value) =>
+    value is num && value.isFinite ? (value * 1000).round() : null;
+
 String? _text(Object? value) =>
     value is String && value.trim().isNotEmpty ? value : null;
 
@@ -262,6 +266,8 @@ class BudgetEntry {
     this.confirm = false,
     this.smoothed = false,
     this.fullCents,
+    this.mills,
+    this.fullMills,
     this.loanId,
     this.interval,
     this.intervalCount = 1,
@@ -283,6 +289,11 @@ class BudgetEntry {
   final int? id;
   final String title;
   final int cents;
+
+  /// [cents] and [fullCents] in thousandths, as the server keeps them: a
+  /// currency like the Kuwaiti dinar has three places.
+  final int? mills;
+  final int? fullMills;
 
   /// `YYYY-MM-DD`.
   final String date;
@@ -385,6 +396,8 @@ class BudgetEntry {
       confirm: _flag(json['recurrence_confirm']),
       smoothed: _flag(json['recurrence_virtual']),
       fullCents: budgetCents(json['recurrence_full_amount'])?.abs(),
+      mills: budgetMills(json['amount']),
+      fullMills: budgetMills(json['recurrence_full_amount'])?.abs(),
       loanId: json['loan_id'] is int ? json['loan_id'] as int : null,
       interval: _text(json['recurrence_interval']),
       intervalCount: count is int && count > 0 ? count : 1,
@@ -496,13 +509,22 @@ class BudgetSummary {
 
 /// A month of the budget: its sum and its entries, newest first.
 class BudgetMonth {
-  const BudgetMonth({required this.summary, required this.entries, this.scope});
+  const BudgetMonth({
+    required this.summary,
+    required this.entries,
+    this.scope,
+    this.accounts,
+  });
 
   final BudgetSummary summary;
   final List<BudgetEntry> entries;
 
   /// The view it was read in; `null` where the household shares all.
   final BudgetScope? scope;
+
+  /// The accounts read together with it, so that its entries are converted
+  /// by the rates its sums are; `null` where nothing is converted.
+  final List<BudgetAccount>? accounts;
 
   String get month => summary.month;
 }
@@ -534,18 +556,19 @@ class BudgetHeld {
   /// The day the months of the household start on, as last read.
   int get startDay => month?.summary.startDay ?? budgetFirstDay;
 
-  BudgetAccount? _account(int? id) => id == null
+  BudgetAccount? _account(int? id, [List<BudgetAccount>? among]) => id == null
       ? null
-      : accountList.where((account) => account.id == id).firstOrNull;
+      : (among ?? accountList).where((account) => account.id == id).firstOrNull;
 
   /// The currency of what is booked on [accountId]; `null` for that of the
   /// budget.
   String? currencyOf(int? accountId) => _account(accountId)?.currency;
 
   /// [entry] in the currency of the budget, as the sums count it; `null`
-  /// where there is no rate for its currency.
-  int? householdCents(BudgetEntry entry) {
-    final account = _account(entry.accountId);
+  /// where there is no rate for its currency. An entry of a [month] read by
+  /// itself goes by the rates read with that.
+  int? householdCents(BudgetEntry entry, [BudgetMonth? month]) {
+    final account = _account(entry.accountId, month?.accounts);
     if (account == null || !account.foreign) return entry.cents;
     final rate = account.householdRate;
     return rate == null ? null : (entry.cents * rate).round();
@@ -630,6 +653,7 @@ class BudgetStats {
     required this.categories,
     this.conversion,
     this.comparisonConversion,
+    this.plans = const {},
   });
 
   final BudgetRange range;
@@ -643,6 +667,10 @@ class BudgetStats {
   final BudgetTotals comparison;
   final List<BudgetPeriod> series;
   final List<BudgetCategoryTotal> categories;
+
+  /// What each category may cost in a month, in cents; only for a month,
+  /// which is what the plan is made for.
+  final Map<String, int> plans;
 
   /// What of [totals] and of [comparison] is converted.
   final BudgetConversion? conversion;
@@ -668,6 +696,12 @@ class BudgetStats {
       comparisonConversion: switch (json['comparison']) {
         {'conversion': final Object? note} => BudgetConversion.fromJson(note),
         _ => null,
+      },
+      plans: {
+        if (range == BudgetRange.month)
+          if (json['plans'] case final Map<String, dynamic> plans)
+            for (final MapEntry(:key, :value) in plans.entries)
+              key: ?budgetCents(value),
       },
       series: [
         if (series is List)
@@ -824,6 +858,12 @@ class BudgetReader {
       summary: sum,
       scope: scope,
       entries: [for (final row in entries) ?BudgetEntry.fromJson(row)],
+      accounts: sum.conversion == null
+          ? null
+          : [
+              for (final row in (await accounts()).$1)
+                ?BudgetAccount.fromJson(row),
+            ],
     );
   }
 

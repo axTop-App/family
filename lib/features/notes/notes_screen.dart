@@ -182,7 +182,6 @@ class _NotesListState extends State<NotesList> {
                             child: Text(
                               initialsOf(person.name),
                               style: const TextStyle(
-                                color: Colors.white,
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
                               ),

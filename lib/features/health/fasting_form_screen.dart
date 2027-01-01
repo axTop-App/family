@@ -9,6 +9,7 @@ import '../../core/health/health_failure.dart';
 import '../../core/look/clock.dart';
 import '../../core/time/household_time.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'fasting_pane.dart' show fastingClientProvider;
 import 'fasting_parts.dart' show fastingGoalMaxHours;
 import 'health_providers.dart';
@@ -321,156 +322,172 @@ class _FastingFormState extends ConsumerState<FastingFormScreen> {
     final endWall = _endWall;
     final rating = _rating;
     final zone = _zone;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(switch (kind) {
-          FastFormKind.earlier => l.fastingEarlier,
-          FastFormKind.backfill => l.fastingBackfill,
-          FastFormKind.edit => l.fastingEditTitle,
-          FastFormKind.review => l.fastingFinishedTitle,
-        }),
-        actions: [
-          if (kind == FastFormKind.edit && _before?.endAt != null)
-            IconButton(
-              key: const ValueKey('fast delete'),
-              tooltip: l.delete,
-              onPressed: _busy ? null : () => context.pop(FastOutcome.delete),
-              icon: const Icon(Icons.delete_outline),
-            ),
-        ],
-      ),
-      body: AbsorbPointer(
-        absorbing: _busy,
-        child: FailureToTop(
-          failure: error,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              if (kind == FastFormKind.review)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(l.fastingFinishedHint),
-                ),
-              if (error != null)
-                Card(
-                  color: scheme.errorContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      error,
-                      key: const ValueKey('fast error'),
-                      style: TextStyle(color: scheme.onErrorContainer),
-                    ),
-                  ),
-                ),
-              if (zone != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    l.fastingZoneLine(zone),
-                    key: const ValueKey('fast zone'),
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
-                ),
-              _when(
-                context,
-                label: l.fastingStartDate,
-                wall: _startWall,
-                end: false,
+    return UnsavedGuard(
+      held: () => [
+        _goal.text,
+        _note.text,
+        _startWall,
+        _endWall,
+        _visibility,
+        _rating,
+      ],
+      fields: [_goal, _note],
+      busy: _busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(switch (kind) {
+            FastFormKind.earlier => l.fastingEarlier,
+            FastFormKind.backfill => l.fastingBackfill,
+            FastFormKind.edit => l.fastingEditTitle,
+            FastFormKind.review => l.fastingFinishedTitle,
+          }),
+          actions: [
+            if (kind == FastFormKind.edit && _before?.endAt != null)
+              IconButton(
+                key: const ValueKey('fast delete'),
+                tooltip: l.delete,
+                onPressed: _busy ? null : () => context.pop(FastOutcome.delete),
+                icon: const Icon(Icons.delete_outline),
               ),
-              if (_finished && endWall != null) ...[
-                const SizedBox(height: 16),
-                _when(
-                  context,
-                  label: l.fastingEndDate,
-                  wall: endWall,
-                  end: true,
-                ),
-              ],
-              const SizedBox(height: 16),
-              TextField(
-                key: const ValueKey('fast goal'),
-                controller: _goal,
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(3),
-                ],
-                decoration: InputDecoration(
-                  labelText: l.fastingGoalHours,
-                  helperText: l.fastingGoalHint,
-                ),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String?>(
-                key: const ValueKey('fast visibility'),
-                initialValue: _visibility,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: l.healthMedVisibility),
-                items: [
-                  if (_before == null)
-                    DropdownMenuItem(child: Text(l.healthVisibilityAuto)),
-                  DropdownMenuItem(
-                    value: 'private',
-                    child: Text(l.healthVisibilityPrivate),
+          ],
+        ),
+        body: AbsorbPointer(
+          absorbing: _busy,
+          child: FailureToTop(
+            failure: error,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                if (kind == FastFormKind.review)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(l.fastingFinishedHint),
                   ),
-                  DropdownMenuItem(
-                    value: 'family',
-                    child: Text(l.healthVisibilityFamily),
-                  ),
-                ],
-                onChanged: (value) => setState(() => _visibility = value),
-              ),
-              const SizedBox(height: 16),
-              Text(l.fastingRating, style: theme.textTheme.titleSmall),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  for (var value = 1; value <= 5; value++)
-                    IconButton(
-                      key: ValueKey('fast star $value'),
-                      tooltip: l.fastingStar(value),
-                      onPressed: () => setState(() => _rating = value),
-                      icon: Icon(
-                        value <= (rating ?? 0) ? Icons.star : Icons.star_border,
-                        color: scheme.tertiary,
+                if (error != null)
+                  Card(
+                    color: scheme.errorContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        error,
+                        key: const ValueKey('fast error'),
+                        style: TextStyle(color: scheme.onErrorContainer),
                       ),
                     ),
-                  if (rating != null)
-                    TextButton(
-                      key: const ValueKey('fast rating clear'),
-                      onPressed: () => setState(() => _rating = null),
-                      child: Text(l.fastingClearRating),
+                  ),
+                if (zone != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      l.fastingZoneLine(zone),
+                      key: const ValueKey('fast zone'),
+                      style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const ValueKey('fast note'),
-                controller: _note,
-                minLines: 2,
-                maxLines: 5,
-                textCapitalization: TextCapitalization.sentences,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(fastingNoteMax),
-                ],
-                decoration: InputDecoration(labelText: l.fastingNote),
-              ),
-              const SizedBox(height: 24),
-              FilledButton(
-                key: const ValueKey('fast save'),
-                onPressed: _busy ? null : _save,
-                child: Text(_before == null ? l.add : l.save),
-              ),
-              if (kind == FastFormKind.review) ...[
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  key: const ValueKey('fast undo end'),
-                  onPressed: _busy ? null : () => context.pop(FastOutcome.undo),
-                  child: Text(l.fastingUndoEnd),
+                  ),
+                _when(
+                  context,
+                  label: l.fastingStartDate,
+                  wall: _startWall,
+                  end: false,
                 ),
+                if (_finished && endWall != null) ...[
+                  const SizedBox(height: 16),
+                  _when(
+                    context,
+                    label: l.fastingEndDate,
+                    wall: endWall,
+                    end: true,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                TextField(
+                  key: const ValueKey('fast goal'),
+                  controller: _goal,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(3),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: l.fastingGoalHours,
+                    helperText: l.fastingGoalHint,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String?>(
+                  key: const ValueKey('fast visibility'),
+                  initialValue: _visibility,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: l.healthMedVisibility),
+                  items: [
+                    if (_before == null)
+                      DropdownMenuItem(child: Text(l.healthVisibilityAuto)),
+                    DropdownMenuItem(
+                      value: 'private',
+                      child: Text(l.healthVisibilityPrivate),
+                    ),
+                    DropdownMenuItem(
+                      value: 'family',
+                      child: Text(l.healthVisibilityFamily),
+                    ),
+                  ],
+                  onChanged: (value) => setState(() => _visibility = value),
+                ),
+                const SizedBox(height: 16),
+                Text(l.fastingRating, style: theme.textTheme.titleSmall),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (var value = 1; value <= 5; value++)
+                      IconButton(
+                        key: ValueKey('fast star $value'),
+                        tooltip: l.fastingStar(value),
+                        onPressed: () => setState(() => _rating = value),
+                        icon: Icon(
+                          value <= (rating ?? 0)
+                              ? Icons.star
+                              : Icons.star_border,
+                          color: scheme.tertiary,
+                        ),
+                      ),
+                    if (rating != null)
+                      TextButton(
+                        key: const ValueKey('fast rating clear'),
+                        onPressed: () => setState(() => _rating = null),
+                        child: Text(l.fastingClearRating),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const ValueKey('fast note'),
+                  controller: _note,
+                  minLines: 2,
+                  maxLines: 5,
+                  textCapitalization: TextCapitalization.sentences,
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(fastingNoteMax),
+                  ],
+                  decoration: InputDecoration(labelText: l.fastingNote),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  key: const ValueKey('fast save'),
+                  onPressed: _busy ? null : _save,
+                  child: Text(_before == null ? l.add : l.save),
+                ),
+                if (kind == FastFormKind.review) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    key: const ValueKey('fast undo end'),
+                    onPressed: _busy
+                        ? null
+                        : () => context.pop(FastOutcome.undo),
+                    child: Text(l.fastingUndoEnd),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

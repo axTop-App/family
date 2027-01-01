@@ -112,6 +112,7 @@ void main() {
     expect(app.server.requests, [
       'GET /calendar/caldav/accounts',
       'GET /family/members',
+      'GET /calendar/caldav/reminders/status',
       'GET /calendar/caldav/accounts/4/reminder-lists',
     ]);
   });
@@ -237,6 +238,75 @@ void main() {
     expect(app.server.caldavChanges, ['POST reminders sync']);
     expect(find.text('Erinnerungen synchronisiert'), findsOneWidget);
     expect(app.server.requests, contains('GET /tasks'));
+  });
+
+  testWidgets('a run with errors says so, and the account names its own', (
+    tester,
+  ) async {
+    connected();
+    app.server.caldavRunErrors[4] = {'reason': 'remote_auth_failed'};
+    await show(tester);
+    // How the calendars ended is not told here.
+    expect(find.textContaining('Zuletzt mit Fehlern'), findsNothing);
+
+    app.server.caldavReminderErrors[4] = {
+      'reason': 'remote_http_status',
+      'params': {'status': 507},
+    };
+    await tapText(tester, 'Erinnerungen synchronisieren');
+
+    expect(
+      find.text('Erinnerungssynchronisation fehlgeschlagen'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Zuletzt mit Fehlern'), findsOneWidget);
+    expect(
+      find.text('Der Server hat mit Status 507 geantwortet.'),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.sync_problem), findsOneWidget);
+  });
+
+  testWidgets('where the state cannot be read it is unknown', (tester) async {
+    connected();
+    app.server.failures.add((
+      method: 'GET',
+      path: '/calendar/caldav/reminders/status',
+      status: 500,
+    ));
+    await show(tester);
+    expect(find.textContaining('Unbekannt'), findsOneWidget);
+    expect(
+      find.text(
+        'Wie der letzte Abgleich ausging, konnte nicht geladen werden.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a server before 2.104 shows the account as before', (
+    tester,
+  ) async {
+    app.server.version = '2.95.0';
+    connected();
+    await show(tester);
+    expect(find.textContaining('Verbunden'), findsOneWidget);
+    expect(find.textContaining('Unbekannt'), findsNothing);
+  });
+
+  testWidgets('entries left behind by a list that changes its area are '
+      'named', (tester) async {
+    connected();
+    app.server.caldavReleases = 3;
+    await show(tester);
+    await tapText(tester, 'Einkauf', 0);
+    expect(
+      find.text(
+        'Zuordnung aktualisiert. Die bisherigen Einträge bleiben hier, '
+        'werden aber nicht mehr abgeglichen.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('refresh asks the foreign server for its lists anew', (

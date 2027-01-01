@@ -37,6 +37,10 @@ class _ReminderSyncScreenState extends ConsumerState<ReminderSyncScreen> {
   /// The members of the household; `null` where they did not load.
   Map<int, String>? _members;
 
+  /// Why the last run with the lists had errors, by account; `null` where
+  /// that could not be read.
+  Map<int, CaldavRunFailure>? _failures = const {};
+
   /// Why the page could not load; `null` while it loads or once it did.
   String? _failed;
   bool _busy = false;
@@ -81,6 +85,18 @@ class _ReminderSyncScreenState extends ConsumerState<ReminderSyncScreen> {
           // As above.
         }
       }
+      // How the runs with the lists ended; the account itself only tells of
+      // the calendars. Without an answer the page says that it is unknown.
+      Map<int, CaldavRunFailure>? failures = const {};
+      if (accounts.isNotEmpty) {
+        try {
+          failures = await _service.reminderFailures();
+        } on AccountException {
+          failures = null;
+        } on CaldavException {
+          failures = null;
+        }
+      }
       final entries = <_Entry>[];
       for (final account in accounts) {
         try {
@@ -99,6 +115,7 @@ class _ReminderSyncScreenState extends ConsumerState<ReminderSyncScreen> {
         setState(() {
           _entries = entries;
           _members = members;
+          _failures = failures;
         });
       }
     } on AccountException catch (e) {
@@ -154,8 +171,12 @@ class _ReminderSyncScreenState extends ConsumerState<ReminderSyncScreen> {
     if (target == list.target) return Future.value();
     final l = context.l10n;
     return _act(() async {
-      await _service.setReminderList(account, list, target: target);
-      return l.remMapUpdated;
+      final released = await _service.setReminderList(
+        account,
+        list,
+        target: target,
+      );
+      return released > 0 ? l.remMapReleased : l.remMapUpdated;
     });
   }
 
@@ -191,8 +212,8 @@ class _ReminderSyncScreenState extends ConsumerState<ReminderSyncScreen> {
   Future<void> _syncNow() {
     final l = context.l10n;
     return _act(() async {
-      await _service.syncReminders();
-      return l.remSynced;
+      final failed = await _service.syncReminders();
+      return failed.isEmpty ? l.remSynced : l.remSyncFailed;
     });
   }
 
@@ -275,6 +296,8 @@ class _ReminderSyncScreenState extends ConsumerState<ReminderSyncScreen> {
                 _AccountCard(
                   entry: entry,
                   members: _members,
+                  failure: _failures?[entry.account.id],
+                  unknown: _failures == null,
                   onToggle: (list, enabled) =>
                       _toggle(entry.account, list, enabled),
                   onTarget: (list, target) =>
@@ -296,6 +319,8 @@ class _AccountCard extends StatelessWidget {
   const _AccountCard({
     required this.entry,
     required this.members,
+    required this.failure,
+    required this.unknown,
     required this.onToggle,
     required this.onTarget,
     required this.onAssignees,
@@ -304,6 +329,11 @@ class _AccountCard extends StatelessWidget {
 
   final _Entry entry;
   final Map<int, String>? members;
+
+  /// Why the last run with the lists had errors, and whether that could not
+  /// be read.
+  final CaldavRunFailure? failure;
+  final bool unknown;
   final void Function(CaldavReminderList list, bool enabled) onToggle;
   final void Function(CaldavReminderList list, String target) onTarget;
   final void Function(CaldavReminderList list) onAssignees;
@@ -335,13 +365,29 @@ class _AccountCard extends StatelessWidget {
         children: [
           ListTile(
             leading: Icon(
-              connected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
-              color: connected ? scheme.primary : scheme.onSurfaceVariant,
+              unknown
+                  ? Icons.help_outline
+                  : failure != null
+                  ? Icons.sync_problem
+                  : connected
+                  ? Icons.cloud_done_outlined
+                  : Icons.cloud_off_outlined,
+              color: failure != null
+                  ? scheme.error
+                  : connected && !unknown
+                  ? scheme.primary
+                  : scheme.onSurfaceVariant,
             ),
             title: Text(account.name),
             subtitle: Text(
               [
-                connected ? l.caldavConnected : l.caldavNotConnected,
+                unknown
+                    ? l.remStateUnknown
+                    : failure != null
+                    ? l.caldavLastFailed
+                    : connected
+                    ? l.caldavConnected
+                    : l.caldavNotConnected,
                 if (last != null)
                   l.caldavLastSync(formatMoment(context, last))
                 else
@@ -351,6 +397,14 @@ class _AccountCard extends StatelessWidget {
             ),
             isThreeLine: true,
           ),
+          if (unknown || failure != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                unknown ? l.remStateUnread : caldavRunText(l, failure!),
+                style: TextStyle(color: scheme.error),
+              ),
+            ),
           if (account.url.toLowerCase().contains('icloud.com'))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),

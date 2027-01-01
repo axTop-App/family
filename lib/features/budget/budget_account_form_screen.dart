@@ -9,6 +9,7 @@ import '../../core/budget/budget.dart';
 import '../../core/budget/budget_writer.dart';
 import '../../core/widgets/color_dots.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'budget_accounts_screen.dart';
 import 'budget_providers.dart';
 
@@ -143,7 +144,7 @@ class _BudgetAccountFormScreenState
     final l = context.l10n;
     final account = _account;
     final missing = widget.accountId != null && account == null;
-    return PopScope(
+    return FormGuard(
       canPop: _closing || !_dirty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_leave());

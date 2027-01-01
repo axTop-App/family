@@ -9,6 +9,7 @@ import '../../core/admin/admin_unlock.dart';
 import '../../core/look/clock.dart';
 import '../../core/widgets/color_dots.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'account_action.dart';
 import 'holiday_place_fields.dart';
 import 'holiday_region_screen.dart';
@@ -176,7 +177,7 @@ class _HolidaySetupScreenState extends ConsumerState<HolidaySetupScreen> {
     );
     final draft = _draft;
     final dirty = draft != null && draft != _saved;
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || !dirty),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

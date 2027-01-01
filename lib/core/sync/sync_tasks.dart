@@ -3,6 +3,7 @@ part of 'sync_engine.dart';
 /// Reading the tasks and what a task may be given.
 extension SyncTasks on SyncEngine {
   Future<void> pullTasks() async {
+    final moves = db.taskOrderMoves;
     final answer = await api.get('/tasks', query: {'include_future': '1'});
     final tasks = _rows(answer);
 
@@ -22,7 +23,13 @@ extension SyncTasks on SyncEngine {
         if (!dirty.contains(existing.id)) {
           await (db.update(
             db.tasks,
-          )..where((t) => t.id.equals(existing.id))).write(row);
+          )..where((t) => t.id.equals(existing.id))).write(
+            // Somebody put the tasks in order here while the list was on its
+            // way: it may still carry the old one.
+            db.taskOrderMoves == moves
+                ? row
+                : row.copyWith(sortOrder: const Value.absent()),
+          );
         }
         return existing.id;
       }
@@ -84,7 +91,8 @@ extension SyncTasks on SyncEngine {
       }
     });
 
-    if (await _isStale('task_options_at')) {
+    // A member's new name or colour moves the number of the tasks too.
+    if (_moved.contains('tasks') || await _isStale('task_options_at')) {
       final options = await api.get('/tasks/meta/options');
       if (options is Map<String, dynamic>) {
         await db.transaction(() async {

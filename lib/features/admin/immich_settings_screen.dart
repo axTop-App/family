@@ -7,6 +7,7 @@ import '../../core/account/own_account.dart';
 import '../../core/admin/admin_unlock.dart';
 import '../../core/displays/immich_settings.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import '../screensaver/screensaver_host.dart';
 import 'account_action.dart';
@@ -232,7 +233,7 @@ class _ImmichSettingsScreenState extends ConsumerState<ImmichSettingsScreen> {
     final l = context.l10n;
     final config = _config;
     final changed = config != null && _draftOf(config).changed;
-    return PopScope(
+    return FormGuard(
       canPop: !_busy && (_closing || !changed),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_busy) unawaited(_leave());

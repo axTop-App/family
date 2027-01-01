@@ -242,7 +242,24 @@ void main() {
     expect(booked.created, 1);
     expect(refreshed, 1);
     expect((jsonDecode(asked.last.body) as Map)['account_id'], 3);
-    expect(asked.last.headers['Idempotency-Key'], 'versuch-1');
+    // The same try sent again keeps its name; what was corrected since gets
+    // another: the server refuses a used name for something else.
+    final name = asked.last.headers['Idempotency-Key'];
+    Future<String?> again(double amount) async {
+      await writer.addSubscriptionHistory(
+        1,
+        from: '2026-09-01',
+        to: '2026-10-19',
+        amount: amount,
+        history: history,
+        choices: history.defaults,
+        key: 'versuch-1',
+      );
+      return asked.last.headers['Idempotency-Key'];
+    }
+
+    expect(await again(9.99), name);
+    expect(await again(8.99), isNot(name));
   });
 
   group('Rückfrage', () {

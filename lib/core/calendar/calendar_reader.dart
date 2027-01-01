@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:collection/collection.dart';
+
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../db/database.dart';
@@ -49,6 +51,8 @@ CalendarEventRow? eventFromJson(Map<String, dynamic> json) {
   if (eventSpan(start: start, end: end, allDay: allDay) == null) return null;
 
   final assigned = json['assigned_users'];
+  bool primary(Object? person) =>
+      person is Map && person['id'] == json['assigned_to'];
   return CalendarEventRow(
     eventId: id,
     occurrence: _text(json['recurrence_id']) ?? '',
@@ -102,7 +106,12 @@ CalendarEventRow? eventFromJson(Map<String, dynamic> json) {
     // Pictures of the people (`avatar_data`) stay on the server.
     assignees: jsonEncode([
       if (assigned is List)
-        for (final person in assigned)
+        // The server names them in no order; the primary one gives the
+        // appointment its colour and stands first.
+        for (final person in [
+          ...assigned.where(primary),
+          ...assigned.whereNot(primary),
+        ])
           if (person is Map<String, dynamic> && person['id'] is int)
             {
               'id': person['id'],

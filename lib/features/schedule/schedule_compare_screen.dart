@@ -317,19 +317,14 @@ class _Face extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final color = parseHexColor(member.color ?? '', fallback: scheme.outline);
     return CircleAvatar(
       radius: radius,
-      backgroundColor: parseHexColor(
-        member.color ?? '',
-        fallback: scheme.outline,
-      ),
+      backgroundColor: color,
+      foregroundColor: inkOn(color),
       child: Text(
         initialsOf(member.name),
-        style: TextStyle(
-          fontSize: radius * 0.8,
-          color: Colors.white,
-          fontWeight: FontWeight.w600,
-        ),
+        style: TextStyle(fontSize: radius * 0.8, fontWeight: FontWeight.w600),
       ),
     );
   }

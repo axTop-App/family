@@ -16,6 +16,7 @@ import '../../core/schedule/schedule_patterns.dart';
 import '../../core/schedule/schedule_writer.dart';
 import '../../core/time/household_time.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import 'schedule_screen.dart';
 import 'schedule_sheets.dart';
@@ -840,7 +841,7 @@ class _PatternEditorState extends State<PatternEditor> {
       note(l.schedulePatternDaysHint(_shown)),
       if (writes && widget.types.isEmpty) note(l.schedulePatternNoTypes),
     ];
-    return PopScope(
+    return FormGuard(
       // While saving the page stays: what the server answers belongs to it.
       canPop: !_busy && (_closing || !writes || !_dirty),
       onPopInvokedWithResult: (didPop, _) {

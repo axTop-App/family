@@ -8,6 +8,7 @@ import '../../core/account/own_account.dart';
 import '../../core/admin/admin_unlock.dart';
 import '../../core/notifications/notification_channels.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import 'account_action.dart';
 import 'notification_channels_screen.dart';
@@ -379,7 +380,7 @@ class _NotificationChannelFormScreenState
       },
     ];
 
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || !_draft.changed),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

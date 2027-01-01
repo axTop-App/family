@@ -311,22 +311,29 @@ class _HousekeepingVisitsSectionState
     String done,
     String month,
   ) async {
-    final l = context.l10n;
-    String text;
-    try {
-      final failure = await send();
-      text = failure == null ? done : housekeepingFailureText(l, failure);
-    } on AccountException catch (e) {
-      text = adminErrorText(
-        l,
-        e,
-        ref.read(adminUnlockProvider).stage,
-        signedOut: l.housekeepingSettledNeedsAdmin,
-      );
-    }
+    final text = await _failureOf(context.l10n, send) ?? done;
     if (!mounted) return;
     _reload(month);
     _say(text);
+  }
+
+  /// Runs [send] and answers why it did not go through, or `null`.
+  Future<String?> _failureOf(
+    AppLocalizations l,
+    Future<HousekeepingFailure?> Function() send,
+  ) async {
+    final stage = ref.read(adminUnlockProvider).stage;
+    try {
+      final failure = await send();
+      return failure == null ? null : housekeepingFailureText(l, failure);
+    } on AccountException catch (e) {
+      return adminErrorText(
+        l,
+        e,
+        mounted ? ref.read(adminUnlockProvider).stage : stage,
+        signedOut: l.housekeepingSettledNeedsAdmin,
+      );
+    }
   }
 
   Future<void> _unpay(HousekeepingVisit visit, String month) async {
@@ -406,7 +413,9 @@ class _HousekeepingVisitsSectionState
     final l = context.l10n;
     final zone = ref.read(householdZoneProvider).value;
     final day = wallClockAt(visit.checkIn, zone: zone);
-    final draft = await showModalBottomSheet<VisitDraft>(
+    Future<String?>? sent;
+    var open = false;
+    final saved = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -414,9 +423,27 @@ class _HousekeepingVisitsSectionState
         visit: visit,
         day: DateTime(day.year, day.month, day.day),
         today: householdToday(zone),
+        save: (draft) async {
+          open = true;
+          try {
+            return await (sent = _sendVisit(visit, draft));
+          } finally {
+            open = false;
+          }
+        },
       ),
     );
-    if (draft == null || !mounted) return;
+    // Closed while it was on its way: what came of it is said here.
+    if (saved != true && !open) return;
+    final failure = await sent;
+    if (!mounted) return;
+    _reload(month);
+    _say(failure ?? l.housekeepingVisitSaved);
+  }
+
+  /// Saves [visit] as [draft]; answers why not, or `null`.
+  Future<String?> _sendVisit(HousekeepingVisit visit, VisitDraft draft) async {
+    final l = context.l10n;
     final name = visit.workerName ?? l.housekeepingUnnamed;
     final rate = visit.hourly
         ? (draft.minutes ?? visit.minutesWorked ?? 0) /
@@ -435,15 +462,13 @@ class _HousekeepingVisitsSectionState
       ),
     );
     final writer = await _writer();
-    if (!mounted) return;
-    await _report(
+    return _failureOf(
+      l,
       () async => writer == null
           ? HousekeepingFailure.signedOut
           : _settled(visit)
           ? writer.updateSettled(visit, draft, texts)
           : writer.update(visit, draft, texts),
-      l.housekeepingVisitSaved,
-      month,
     );
   }
 
@@ -719,9 +744,14 @@ class _VisitForm extends ConsumerStatefulWidget {
     required this.visit,
     required this.day,
     required this.today,
+    required this.save,
   });
 
   final HousekeepingVisit visit;
+
+  /// Sends what the form holds; answers why it did not go through. The form
+  /// then stays, and with it the receipt that is filed already.
+  final Future<String?> Function(VisitDraft draft) save;
 
   /// The day of the visit in the household's calendar.
   final DateTime day;
@@ -830,6 +860,7 @@ class _VisitFormState extends ConsumerState<_VisitForm> {
   /// The document the file became; a second try does not file it again.
   int? _filed;
   String? _receiptError;
+  String? _saveError;
   bool _sending = false;
 
   /// Throws away the copy of a chosen file the app put down.
@@ -982,18 +1013,18 @@ class _VisitFormState extends ConsumerState<_VisitForm> {
       _extrasError = extrasError;
     });
     if (amountError != null || extrasError != null) return;
+    setState(() {
+      _sending = true;
+      _receiptError = null;
+      _saveError = null;
+    });
     var receipt = _filed;
     if (_file case final file? when receipt == null) {
-      setState(() {
-        _sending = true;
-        _receiptError = null;
-      });
       receipt = await _fileReceipt(file);
       if (!mounted) return;
-      setState(() => _sending = false);
-      if (receipt == null) return;
+      if (receipt == null) return setState(() => _sending = false);
     }
-    Navigator.pop<VisitDraft>(context, (
+    final failure = await widget.save((
       date: dayKey(_day),
       originalDate: dayKey(widget.day),
       dailyRate: rate,
@@ -1001,6 +1032,12 @@ class _VisitFormState extends ConsumerState<_VisitForm> {
       extras: extras,
       receipt: receipt,
     ));
+    if (!mounted) return;
+    if (failure == null) return Navigator.pop(context, true);
+    setState(() {
+      _sending = false;
+      _saveError = failure;
+    });
   }
 
   @override
@@ -1057,6 +1094,17 @@ class _VisitFormState extends ConsumerState<_VisitForm> {
               ),
             ],
             ..._receiptPart(context),
+            if (_saveError case final error?) ...[
+              const SizedBox(height: 12),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  error,
+                  key: const ValueKey('housekeeping visit error'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,

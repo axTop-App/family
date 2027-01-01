@@ -33,3 +33,11 @@ scope # In der App der Name eines Feldes; am Server ein Urteil, das als eigener 
 guest # In der App die Rolle in einer Kostengruppe; am Server ein Urteil, das als eigener Text hinausgeht.
 busy # In der App eine Art der Verfügbarkeit; am Server gehört der Grund zum Einspielen von Modulen.
 location_id # In der App und am Server der Name eines Feldes; ein Helfer mit „refuse“ im Namen bekommt ihn als Spalte.
+
+# --- wie der letzte Abgleich eines CalDAV-Kontos ausging (lastErrorReason) ---
+# Dafür müsste der fremde Server mitten im Betrieb versagen; gelesen in server/openapi/paths/calendar.js (2.104.0).
+caldav_sync_failed # Der Lauf scheitert auf dem eigenen Server.
+caldav_sync_calendar_unreadable # Ein einzelner Kalender des fremden Servers lässt sich nicht lesen.
+caldav_sync_nothing_listed # Der fremde Server nennt plötzlich keinen Kalender mehr.
+remote_http_status # Der fremde Server antwortet mit einem anderen Fehlerstatus als 401/403.
+remote_redirect_refused # Der fremde Server leitet von https auf http um.

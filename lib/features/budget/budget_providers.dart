@@ -7,8 +7,11 @@ import '../../core/auth/auth_controller.dart';
 import '../../core/budget/budget.dart';
 import '../../core/budget/budget_writer.dart';
 import '../../core/documents/documents.dart' show documentsArea;
+import '../../core/money/money.dart' show currencyDigits;
 import '../../core/providers.dart';
 import '../../core/sync/sync_controller.dart';
+import '../../core/time/clock.dart';
+import '../../core/time/household_time.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/look/clock.dart' show numberLocale;
 
@@ -137,6 +140,16 @@ BudgetReader _reader(Ref ref) {
   if (reader == null) throw BudgetFailure.signedOut;
   return reader;
 }
+
+/// Now, as the household's clock shows it: what is due, paid or begun today
+/// goes by its day, not by that of a device somewhere else.
+final budgetTodayProvider = Provider<DateTime>((ref) {
+  final now = householdToday(
+    ref.watch(householdZoneProvider).value,
+    ref.watch(clockProvider),
+  );
+  return DateTime(now.year, now.month, now.day, now.hour, now.minute);
+});
 
 /// A month the device does not hold, read while its page is open.
 final budgetMonthProvider = FutureProvider.autoDispose
@@ -299,6 +312,7 @@ String budgetWriteFailureText(AppLocalizations l, BudgetWriteFailure failure) =>
       BudgetWriteFailure.name => l.budgetAccountFaultName,
       BudgetWriteFailure.creditLimit => l.budgetAccountFaultLimit,
       BudgetWriteFailure.noDocuments => l.budgetReceiptNoDocuments,
+      BudgetWriteFailure.noContacts => l.splitMemberNoContacts,
       BudgetWriteFailure.transferArchived => l.budgetTransferArchived,
       BudgetWriteFailure.transferCurrency => l.budgetTransferCurrency,
       BudgetWriteFailure.hasTransfers => l.budgetAccountHasTransfers,
@@ -389,13 +403,19 @@ String budgetCurrencyOf(WidgetRef ref, int? accountId) =>
     ref.watch(householdCurrencyProvider).value ??
     'EUR';
 
+/// How many places the amount of an entry in [currency] may have: two, as
+/// the server keeps them, three where the currency has them.
+int budgetEntryDigits(String? currency) =>
+    currencyDigits(currency ?? 'EUR') > 2 ? 3 : 2;
+
 /// An amount in cents of [currency]: "−900,00 €",
-/// "+2.500,00 €" with [sign].
+/// "+2.500,00 €" with [sign]. [mills] has the third place some have.
 String budgetAmountText(
   int cents,
   String currency,
   String locale, {
   bool sign = false,
+  int? mills,
 }) {
   final digits =
       NumberFormat.simpleCurrency(
@@ -414,7 +434,7 @@ String budgetAmountText(
     ).currencySymbol,
     decimalDigits: digits,
   );
-  final text = format.format(cents.abs() / 100);
+  final text = format.format((mills ?? cents * 10).abs() / 1000);
   if (cents < 0) return '−$text';
   return sign && cents > 0 ? '+$text' : text;
 }

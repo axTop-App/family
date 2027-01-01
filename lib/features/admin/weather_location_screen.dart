@@ -8,6 +8,7 @@ import '../../core/account/own_account.dart';
 import '../../core/account/weather_location.dart';
 import '../../core/admin/admin_unlock.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../core/widgets/weather_place_search.dart';
 import 'account_action.dart';
 
@@ -177,7 +178,7 @@ class _WeatherLocationScreenState extends ConsumerState<WeatherLocationScreen>
     final draft = _draft;
     final saved = _saved;
     final dirty = draft != null && draft != saved;
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || !dirty),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

@@ -10,7 +10,6 @@ import '../../core/budget/budget.dart';
 import '../../core/budget/budget_writer.dart';
 import '../../core/look/clock.dart';
 import '../../core/money/money.dart';
-import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
 import 'budget_providers.dart';
@@ -83,7 +82,8 @@ class _BudgetSubscriptionHistoryScreenState
     super.dispose();
   }
 
-  String get _today => DateFormat('yyyy-MM-dd').format(ref.read(clockProvider));
+  String get _today =>
+      DateFormat('yyyy-MM-dd').format(ref.read(budgetTodayProvider));
 
   String get _latest => budgetHistoryLatest(_subscription!, _today);
 

@@ -11,8 +11,8 @@ import '../../core/budget/budget.dart';
 import '../../core/budget/budget_writer.dart';
 import '../../core/money/money.dart';
 import '../../core/share/shared_content.dart';
-import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import '../documents/documents_providers.dart';
 import 'budget_providers.dart';
@@ -216,7 +216,7 @@ class _SplitExpenseFormScreenState
             group: group,
             members: members,
             me: ref.read(budgetMeProvider),
-            today: dayKey(ref.read(clockProvider)),
+            today: dayKey(ref.read(budgetTodayProvider)),
             recurring: widget.recurring,
           )
         : SplitExpenseDraft.of(expense, members);
@@ -270,7 +270,7 @@ class _SplitExpenseFormScreenState
 
   Future<void> _pickDay() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final today = ref.read(clockProvider);
+    final today = ref.read(budgetTodayProvider);
     final picked = await showDatePicker(
       context: context,
       initialDate: DateTime.tryParse(_draft!.date) ?? today,
@@ -385,7 +385,7 @@ class _SplitExpenseFormScreenState
     }
     String? missed;
     if (body.containsKey('next_run_date') && !(series?.paused ?? false)) {
-      final today = dayKey(ref.read(clockProvider));
+      final today = dayKey(ref.read(budgetTodayProvider));
       final next = splitNextRunNotBefore(
         draft.date,
         draft.frequency!,
@@ -481,7 +481,7 @@ class _SplitExpenseFormScreenState
     final ready = group != null && members.hasValue && meta.hasValue;
     if (ready && error == null) _start(group, members.value!);
     final draft = _draft;
-    return PopScope(
+    return FormGuard(
       canPop: _closing || draft == null || !_dirty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_leave());

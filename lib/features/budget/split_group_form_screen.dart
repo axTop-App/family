@@ -16,6 +16,7 @@ import 'split_expense_form_screen.dart';
 import 'split_expenses_screen.dart';
 import 'split_members_sheets.dart' show splitCandidateLabel;
 import '../../core/look/clock.dart' show numberLocale;
+import '../../core/widgets/form_guard.dart';
 
 /// How a candidate is told apart in the form.
 String _keyOf(SplitCandidate candidate) => candidate.contactId != null
@@ -188,7 +189,7 @@ class _SplitGroupFormScreenState extends ConsumerState<SplitGroupFormScreen> {
         : ref.watch(splitCandidatesProvider(group.id)).value;
     if (candidates != null) _startMembers(candidates);
     final draft = _draft;
-    return PopScope(
+    return FormGuard(
       canPop: _closing || draft == null || !_dirty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_leave());

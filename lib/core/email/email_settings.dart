@@ -182,11 +182,20 @@ enum EmailTestOutcome {
   connection,
   tls,
   rejected,
+
+  /// Reached, but it never greeted (since v2.104.0).
+  greeting,
+
+  /// Reached, but it fell silent later, at a step it names (since
+  /// v2.104.0).
+  stalled,
   unknown,
 
   /// The account has no address of its own to send the test to.
   noRecipient,
 }
+
+typedef EmailTestResult = ({EmailTestOutcome outcome, String? step});
 
 /// The server answers a test once SMTP gave up, which takes up to 5 s for
 /// each of connecting, greeting and sending; it is awaited longer than a
@@ -222,30 +231,38 @@ class EmailSettings {
         }
       });
 
-  Future<EmailTestOutcome> test() => _ref.read(ownAccountProvider).administered(
-    (api) async {
-      try {
-        final result = _data(
-          await api.post('/email/test', body: const {}, within: emailTestWait),
-        );
-        if (result is Map && result['ok'] == true) return EmailTestOutcome.sent;
-        final reason = result is Map ? result['reason'] : null;
-        return switch (reason) {
-          'not_configured' => EmailTestOutcome.notConfigured,
-          'auth' => EmailTestOutcome.auth,
-          'connection' => EmailTestOutcome.connection,
-          'tls' => EmailTestOutcome.tls,
-          'rejected' => EmailTestOutcome.rejected,
-          _ => EmailTestOutcome.unknown,
-        };
-      } on ApiException catch (e) {
-        if (e.statusCode == 400 && e.reason == 'email_no_recipient') {
-          return EmailTestOutcome.noRecipient;
-        }
-        rethrow;
+  /// Sends a test mail; [EmailTestResult] with the step for a server that
+  /// fell silent.
+  Future<EmailTestResult> test() => _ref.read(ownAccountProvider).administered((
+    api,
+  ) async {
+    try {
+      final result = _data(
+        await api.post('/email/test', body: const {}, within: emailTestWait),
+      );
+      if (result is Map && result['ok'] == true) {
+        return (outcome: EmailTestOutcome.sent, step: null);
       }
-    },
-  );
+      final reason = result is Map ? result['reason'] : null;
+      final step = result is Map ? result['step'] : null;
+      final outcome = switch (reason) {
+        'not_configured' => EmailTestOutcome.notConfigured,
+        'auth' => EmailTestOutcome.auth,
+        'connection' => EmailTestOutcome.connection,
+        'tls' => EmailTestOutcome.tls,
+        'rejected' => EmailTestOutcome.rejected,
+        'greeting' => EmailTestOutcome.greeting,
+        'stalled' when step is String => EmailTestOutcome.stalled,
+        _ => EmailTestOutcome.unknown,
+      };
+      return (outcome: outcome, step: step is String ? step : null);
+    } on ApiException catch (e) {
+      if (e.statusCode == 400 && e.reason == 'email_no_recipient') {
+        return (outcome: EmailTestOutcome.noRecipient, step: null);
+      }
+      rethrow;
+    }
+  });
 
   static Object? _data(Object? answer) => answer is Map ? answer['data'] : null;
 }

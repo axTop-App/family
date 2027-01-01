@@ -256,6 +256,53 @@ void main() {
     expect(visit()['receipt_document_id'], isNull);
   });
 
+  testWidgets('a visit refused stays in the form, and saved again does not '
+      'file the receipt twice', (tester) async {
+    await show(tester);
+    await openForm(tester);
+    await tester.enterText(key('visit extras'), '5');
+    await tester.tap(key('receipt upload'));
+    await app.settle(tester);
+    await tester.tap(find.text('Datei hochladen'));
+    await app.settle(tester);
+    final failure = (
+      method: 'PUT',
+      path: RegExp(r'^/housekeeping/visits/\d+$'),
+      status: 500,
+    );
+    app.server.failures.add(failure);
+    await saveForm(tester);
+
+    expect(key('visit form'), findsOneWidget);
+    expect(key('visit error'), findsOneWidget);
+    expect(tester.widget<TextField>(key('visit extras')).controller!.text, '5');
+    expect(app.server.documents, hasLength(1));
+
+    app.server.failures.clear();
+    await saveForm(tester);
+    expect(key('visit form'), findsNothing);
+    expect(find.text('Besuch aktualisiert.'), findsOneWidget);
+    expect(app.server.documents, hasLength(1));
+    expect(
+      app.server.requests.where((r) => r.startsWith('POST /documents')),
+      hasLength(1),
+    );
+    expect(visit()['receipt_document_id'], isNotNull);
+  });
+
+  testWidgets('a form closed while it sends still tells what came of it', (
+    tester,
+  ) async {
+    await show(tester);
+    await openForm(tester);
+    await tester.enterText(key('visit extras'), '5');
+    await tester.tap(key('visit save'));
+    Navigator.of(tester.element(key('visit form'))).pop();
+    await app.settle(tester);
+    expect(key('visit form'), findsNothing);
+    expect(find.text('Besuch aktualisiert.'), findsOneWidget);
+  });
+
   testWidgets('a receipt the account may not see stays as it is', (
     tester,
   ) async {

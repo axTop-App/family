@@ -8,7 +8,10 @@ import 'contacts.dart';
 const contactNameMax = 200;
 const contactNamePartMax = 100;
 const contactPhoneMax = 100;
-const contactEmailMax = 200;
+const contactEmailMax = 255;
+
+/// The single field for an address is narrower than the list of them.
+const contactMainEmailMax = 200;
 const contactLabelMax = 50;
 const contactTextMax = 5000;
 const contactEntriesMax = 20;
@@ -185,13 +188,20 @@ String _print(List<ContactEntry> entries) =>
 
 String? _orNull(String text) => text.trim().isEmpty ? null : text.trim();
 
-List<Map<String, dynamic>> _list(List<ContactEntry> entries) => [
+/// Which of [emails] is the main one: the first the single field takes.
+ContactEntry? _mainEmail(List<ContactEntry> emails) =>
+    emails.where((e) => e.value.length <= contactMainEmailMax).firstOrNull;
+
+List<Map<String, dynamic>> _list(
+  List<ContactEntry> entries, {
+  ContactEntry? main,
+}) => [
   for (final (index, entry) in entries.indexed)
     {
       // The server asks for a label; this one stands for none.
       'label': entry.label ?? noEntryLabel,
       'value': entry.value,
-      'isPrimary': index == 0,
+      'isPrimary': main == null ? index == 0 : identical(entry, main),
     },
 ];
 
@@ -202,8 +212,8 @@ List<Map<String, dynamic>> _list(List<ContactEntry> entries) => [
 /// The five parts of the name go together or not at all: the three the form
 /// does not have as the contact holds them, or as the draft of a new one
 /// brings them. The lists of numbers and e-mail
-/// addresses replace what the server has, and the first of each also goes
-/// as the plain field the list of the server and its vCard know. The
+/// addresses replace what the server has, and the first of each the plain
+/// field takes also goes as that the list of the server and its vCard know. The
 /// addresses in parts are never sent, and neither are the e-mail addresses
 /// of a member of the household, which a device may not change.
 Map<String, dynamic> contactBody(ContactDraft draft, {Contact? over}) {
@@ -238,8 +248,9 @@ Map<String, dynamic> contactBody(ContactDraft draft, {Contact? over}) {
   final emails = draft.sentEmails;
   if (!(over?.isMember ?? false) &&
       (before == null || _print(emails) != _print(before.sentEmails))) {
-    body['email'] = emails.isEmpty ? null : emails.first.value;
-    body['emails'] = _list(emails);
+    final main = _mainEmail(emails);
+    body['email'] = main?.value;
+    body['emails'] = _list(emails, main: main);
   }
 
   if (before == null || draft.address.trim() != before.address.trim()) {

@@ -14,8 +14,8 @@ import '../../core/api/server_since.dart';
 import '../../core/db/database.dart';
 import '../../core/providers.dart';
 import '../../core/look/clock.dart';
-import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../tasks/tasks_screen.dart' show MemberAvatar, membersProvider;
 import 'budget_actions.dart';
 import 'budget_providers.dart';
@@ -52,8 +52,15 @@ class BudgetFormScreen extends ConsumerStatefulWidget {
 
 class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
   late final BudgetDraft _initial = widget.entry == null
-      ? BudgetDraft(date: dayKey(ref.read(clockProvider)))
-      : BudgetDraft.of(widget.entry!, rhythm: widget.rhythm);
+      ? BudgetDraft(date: dayKey(ref.read(budgetTodayProvider)))
+      : BudgetDraft.of(
+          widget.entry!,
+          rhythm: widget.rhythm,
+          digits: budgetEntryDigits(
+            ref.read(budgetHeldProvider).currencyOf(widget.entry!.accountId) ??
+                ref.read(householdCurrencyProvider).value,
+          ),
+        );
   late BudgetDraft _draft = _initial;
   late final _amount = TextEditingController(text: _initial.amount);
   late final _title = TextEditingController(text: _initial.title);
@@ -104,11 +111,11 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
 
   /// How the group shares the entry, with what the entry costs now.
   SplitExpenseDraft? _splitOf(BudgetDraft draft) {
-    final cents = draft.cents;
+    final mills = draft.mills;
     return _split?.copyWith(
       // The entry names it; the split only has to hold something.
       title: '-',
-      amount: cents == null ? '' : budgetCentsText(cents),
+      amount: mills == null ? '' : budgetMillsText(mills),
       currency: _currencyOf(draft),
     );
   }
@@ -135,6 +142,7 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
     amount: _amount.text,
     title: _title.text,
     count: _count.text,
+    digits: budgetEntryDigits(_currencyOf(_draft)),
   );
 
   bool get _dirty {
@@ -327,6 +335,7 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
             personal: personal,
             create: false,
             entry: entry,
+            before: _initial,
           ),
         ),
         answered: read,
@@ -355,7 +364,9 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
     } else {
       failure = await writer.update(
         entry.id!,
-        wish(budgetEntryBody(entry, draft, personal: personal)),
+        wish(
+          budgetEntryBody(entry, draft, personal: personal, before: _initial),
+        ),
         answered: read,
       );
     }
@@ -398,7 +409,7 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
   }
 
   Future<void> _pickDate() async {
-    final now = ref.read(clockProvider);
+    final now = ref.read(budgetTodayProvider);
     final day = DateTime.parse(_draft.date);
     final picked = await showDatePicker(
       context: context,
@@ -428,7 +439,7 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final entry = widget.entry;
-    return PopScope(
+    return FormGuard(
       canPop: _closing || !_dirty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_leave());
@@ -686,7 +697,13 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
           labelText: l.budgetAmount,
           suffixText: symbol,
           border: const OutlineInputBorder(),
-          errorText: _faultText(BudgetDraftFault.amount, l.budgetFaultAmount),
+          errorText: _faultText(
+            BudgetDraftFault.amount,
+            switch (budgetEntryDigits(_currencyOf(draft))) {
+              2 => l.budgetFaultAmount,
+              final digits => l.splitFaultAmount(digits),
+            },
+          ),
         ),
         onChanged: (_) => setState(() {}),
       ),

@@ -439,7 +439,6 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                     user.displayName.isEmpty
                         ? '?'
                         : user.displayName.characters.first.toUpperCase(),
-                    style: const TextStyle(color: Colors.white),
                   ),
                 ),
               ),

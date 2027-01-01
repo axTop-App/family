@@ -285,7 +285,7 @@ class BirthdayAvatar extends ConsumerWidget {
         : parseHexColor(member);
     final foreground = member == null
         ? scheme.onSecondaryContainer
-        : Colors.white;
+        : inkOn(color);
     final initial = name.isEmpty
         ? Icon(yearlyDayIcon(birthday.kind), size: radius)
         : Text(

@@ -14,6 +14,7 @@ import '../../core/providers.dart';
 import '../../core/share/file_out.dart';
 import '../../core/share/page_out.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import '../documents/documents_providers.dart';
 import 'budget_providers.dart';
@@ -343,7 +344,7 @@ class _BudgetImportScreenState extends ConsumerState<BudgetImportScreen> {
               ),
           ];
     if (result != null) left.sort((a, b) => a.line.compareTo(b.line));
-    return PopScope(
+    return FormGuard(
       canPop: _closing || result != null || (file == null && !_busy),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_leave());

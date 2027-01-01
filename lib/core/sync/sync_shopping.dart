@@ -188,6 +188,14 @@ extension SyncShopping on SyncEngine {
     final before = change['before'];
     final after = change['after'];
     if (serverId is! int || before is! int || after is! int) return;
+    if (change['estimates_moved'] == true) {
+      // The estimates of other items of the list moved along: it is read
+      // again.
+      await (db.update(db.shoppingLists)
+            ..where((l) => l.serverId.equals(serverId)))
+          .write(const ShoppingListsCompanion(heldVersion: Value(null)));
+      return;
+    }
     await (db.update(db.shoppingLists)..where(
           (l) => l.serverId.equals(serverId) & l.heldVersion.equals(before),
         ))

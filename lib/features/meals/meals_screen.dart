@@ -560,7 +560,6 @@ class _Cook extends StatelessWidget {
         meal.cookColor ?? '',
         fallback: Theme.of(context).colorScheme.primary,
       ),
-      foregroundColor: Colors.white,
       child: Text(
         name.isEmpty ? '?' : name.characters.first.toUpperCase(),
         style: TextStyle(fontSize: radius * 0.9),

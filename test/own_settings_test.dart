@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -245,6 +246,59 @@ void main() {
   });
 
   group('the bar below', () {
+    test('a choice keeps what is not there right now, as far as there is '
+        'room', () {
+      List<String> kept(
+        List<String> stored,
+        List<String> shown,
+        String name, {
+        Set<String> hidden = const {},
+      }) => placesAfterChoice(
+        stored: stored,
+        shown: shown,
+        name: name,
+        available: const {'calendar', 'tasks', 'kitchen', 'notes'},
+        hidden: hidden,
+      );
+      // Nothing is missing: what the bar shows.
+      expect(kept(['tasks'], ['tasks', 'notes', 'kitchen'], 'notes'), [
+        'tasks',
+        'notes',
+        'kitchen',
+      ]);
+      const stored = ['calendar', 'budget', 'tasks'];
+      expect(kept(stored, ['notes', 'tasks', 'kitchen'], 'notes'), [
+        'notes',
+        'budget',
+        'tasks',
+      ]);
+      // All three chosen: no room is left.
+      expect(kept(stored, ['calendar', 'tasks', 'notes'], 'notes'), [
+        'calendar',
+        'tasks',
+        'notes',
+      ]);
+      // The person hid it: its place is free.
+      expect(
+        kept(
+          stored,
+          ['notes', 'tasks', 'kitchen'],
+          'notes',
+          hidden: {'budget'},
+        ),
+        ['notes', 'tasks', 'kitchen'],
+      );
+      // Two are missing and one fits: the earliest gives way.
+      expect(
+        kept(
+          ['budget', 'health', 'tasks'],
+          ['tasks', 'notes', 'kitchen'],
+          'notes',
+        ),
+        ['health', 'tasks', 'notes'],
+      );
+    });
+
     test('takes the own choice, then calendar, tasks and the kitchen, '
         'then what follows in the order of "More"', () {
       final all = barCandidates(session(), const []);
@@ -435,6 +489,21 @@ void main() {
       expect(find.byKey(const ValueKey('family name first')), findsNothing);
     });
 
+    for (final (platform, names) in [
+      (TargetPlatform.android, findsOneWidget),
+      (TargetPlatform.iOS, findsNothing),
+    ]) {
+      testWidgets('the advice on saving battery on ${platform.name}', (
+        tester,
+      ) async {
+        debugDefaultTargetPlatformOverride = platform;
+        await show(tester);
+        expect(find.textContaining('kommt eine Erinnerung doppelt'), findsOne);
+        expect(find.textContaining('Akku-Einstellungen'), names);
+        debugDefaultTargetPlatformOverride = null;
+      });
+    }
+
     testWidgets('hides an area and shows it again', (tester) async {
       final c = await show(tester);
 
@@ -498,6 +567,25 @@ void main() {
       expect(server.mobileNavOrder, ['calendar', 'tasks', 'notes']);
       expect(c.read(barProvider), ['calendar', 'tasks', 'notes']);
       expect(find.byKey(const ValueKey('bar place 2 notes')), findsOneWidget);
+    });
+
+    testWidgets('a place of an area switched off for now is kept beside a new '
+        'choice', (tester) async {
+      await db.writeMeta(
+        'mobile_nav_order',
+        '["inventory","calendar","tasks"]',
+      );
+      final c = await show(tester);
+      expect(c.read(barProvider), ['calendar', 'tasks', 'kitchen']);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('bar place 1 tasks')),
+      );
+      await tester.tap(find.byKey(const ValueKey('bar place 1 tasks')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Notizen').last);
+      await settle(tester);
+      expect(server.mobileNavOrder, ['inventory', 'calendar', 'notes']);
+      expect(c.read(barProvider).take(2), ['calendar', 'notes']);
     });
 
     testWidgets('without a connection the place stays and the page says why', (

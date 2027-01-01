@@ -38,6 +38,7 @@ import 'calendar_week_forms.dart';
 import 'event_look.dart';
 import 'event_tile.dart';
 import 'new_event_button.dart';
+import 'person_marks.dart';
 
 enum CalendarView { month, week, day, list }
 
@@ -855,13 +856,17 @@ class _MonthView extends ConsumerWidget {
         onPressed: () => onTitles(!titles),
       ),
     );
-    // What the day holds, on one surface: collections, shifts and tasks
-    // first, then its appointments.
+    // What the day holds, on one surface: collections and shifts first,
+    // then its appointments and tasks in the order of the day.
     final rows = [
       if (layerDay != null) ...layerTiles(context, selected, layerDay),
-      if (!source.isLoading)
-        for (final event in onDay)
-          EventTile(event: event, day: selected, now: now),
+      ...dayEntries(
+        events: source.isLoading ? const [] : onDay,
+        tasks: layerDay?.tasks ?? const [],
+        day: selected,
+        event: (event) => EventTile(event: event, day: selected, now: now),
+        task: (task) => calendarTaskTile(context, selected, task),
+      ),
     ];
     final dayLines = [
       if (holidays.isNotEmpty)
@@ -1271,7 +1276,9 @@ class _DayCell extends StatelessWidget {
                   ),
                   height: 13,
                   margin: const EdgeInsets.fromLTRB(1, 0, 1, 1),
+                  clipBehavior: Clip.antiAlias,
                   padding: const EdgeInsets.symmetric(horizontal: 2),
+                  foregroundDecoration: PersonMarks.of(context, e.event),
                   alignment: AlignmentDirectional.centerStart,
                   decoration: BoxDecoration(
                     color: eventTone(context, e.event).withValues(alpha: 0.2),
@@ -1592,13 +1599,18 @@ class _ListView extends ConsumerWidget {
                   ...rowGroupSlices([
                     if (layerDays[day.day] case final layer?)
                       ...layerTiles(context, day.day, layer),
-                    for (final event in day.events)
-                      EventTile(
+                    ...dayEntries(
+                      events: day.events,
+                      tasks: layerDays[day.day]?.tasks ?? const [],
+                      day: day.day,
+                      event: (event) => EventTile(
                         event: event,
                         day: day.day,
                         now: now,
                         rangeForSeveralDays: true,
                       ),
+                      task: (task) => calendarTaskTile(context, day.day, task),
+                    ),
                   ]),
                 ],
                 if (end != null)
@@ -2033,17 +2045,19 @@ List<Widget> layerTiles(BuildContext context, String day, LayerDay layer) {
         ].join(' · '),
         onTap: () => context.push('/more/schedule'),
       ),
-    for (final task in layer.tasks)
-      _LayerTile(
-        key: ValueKey('layer task $day ${task.id}'),
-        icon: Icons.radio_button_unchecked,
-        color: null,
-        title: task.title,
-        subtitle: calendarTaskLine(l, task),
-        onTap: () => context.push('/tasks/${task.id}'),
-      ),
   ];
 }
+
+/// The line of a task due on [day].
+Widget calendarTaskTile(BuildContext context, String day, TaskRow task) =>
+    _LayerTile(
+      key: ValueKey('layer task $day ${task.id}'),
+      icon: Icons.radio_button_unchecked,
+      color: null,
+      title: task.title,
+      subtitle: calendarTaskLine(context.l10n, task),
+      onTap: () => context.push('/tasks/${task.id}'),
+    );
 
 /// "Aufgabe · 14:30 · Priorität: Hoch" under a task in the calendar; the
 /// time in the household's way, no word for no priority.

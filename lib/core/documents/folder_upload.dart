@@ -2,6 +2,7 @@
 // would happen with each of its files, worked out before anything is sent.
 // The rules are those of the web app, so that both file a folder alike.
 
+import '../time/household_time.dart';
 import 'document_folders.dart';
 import 'document_types.dart';
 import 'documents.dart';
@@ -192,8 +193,10 @@ class FolderUploadPlan {
   bool get hasWork => uploads.isNotEmpty || creates.isNotEmpty;
 }
 
-/// Date and time as they go into a name: "2026-12-02 21-30".
-String folderUploadStamp(DateTime at) {
+/// Date and time of [moment] as they go into a name, by the clock of the
+/// household in [zone]: "2026-12-02 21-30".
+String folderUploadStamp(DateTime moment, {String? zone}) {
+  final at = wallClockAt(moment, zone: zone);
   String two(int value) => value.toString().padLeft(2, '0');
   return '${at.year}-${two(at.month)}-${two(at.day)} '
       '${two(at.hour)}-${two(at.minute)}';

@@ -1120,6 +1120,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'forbidden': 'The server does not allow this account to do that.',
       'gone': 'This appointment no longer exists.',
       'stale': 'The series was changed in the meantime. The calendar shows how it is now.',
+      'endBeforeStart': 'The end is before the start.',
       'repeatEmpty': 'This repetition comes to no appointment.',
       'calendarGone': 'This calendar no longer exists.',
       'attachmentUploadRefused':
@@ -22075,4 +22076,120 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get largeTextHint =>
       'Only for you, on every device where you are signed in.';
+
+  @override
+  String get eventEndWithoutTime => 'No time';
+
+  @override
+  String get eventIcsSource =>
+      'From a subscribed calendar that is read-only. Changes made here stay in Yuvomi.';
+
+  @override
+  String get eventIcsEdited => 'This event was changed in Yuvomi.';
+
+  @override
+  String get searchScheduleAlias => 'School timetable';
+
+  @override
+  String get remMapReleased =>
+      'Mapping updated. The existing entries stay here but no longer sync.';
+
+  @override
+  String get caldavLastFailed => 'Last run had errors';
+
+  @override
+  String get remStateUnknown => 'Unknown';
+
+  @override
+  String get remStateUnread => 'Could not load how the last sync ended.';
+
+  @override
+  String get remSyncFailed => 'Reminder sync failed';
+
+  @override
+  String get caldavRunFailed => 'CalDAV sync failed';
+
+  @override
+  String get caldavRemoteAuth =>
+      'The server rejected the sign-in. Check the username and password.';
+
+  @override
+  String caldavRemoteStatus(String status) {
+    return 'The server answered with status $status.';
+  }
+
+  @override
+  String get caldavRemoteUnreachable =>
+      'The server cannot be reached. Check the address and whether the server is running.';
+
+  @override
+  String get caldavRemoteRedirect =>
+      'The server points to an unencrypted address (http). Yuvomi does not follow it, because the server is entered with https.';
+
+  @override
+  String get caldavRemoteFailed => 'The request to the server failed.';
+
+  @override
+  String get caldavCalendarUnreadable =>
+      'One calendar or list could not be read. The rest of the account synced normally.';
+
+  @override
+  String get caldavNothingListed =>
+      'The server listed no calendars or lists, although some are selected. Nothing was synced.';
+
+  @override
+  String todaySplitOwe(String name) {
+    return 'You owe $name';
+  }
+
+  @override
+  String todaySplitOwed(String name) {
+    return '$name owes you';
+  }
+
+  @override
+  String budgetPlanTargetOf(String amount) {
+    return 'of $amount';
+  }
+
+  @override
+  String budgetPlanTargetSr(String amount, String percent) {
+    return 'Target $amount, $percent used';
+  }
+
+  @override
+  String membersOpenTasks(int number) {
+    return 'Open tasks still assigned: $number.';
+  }
+
+  @override
+  String get splitMemberNoContacts =>
+      'Your account may not read the contacts, so it cannot add anyone from them.';
+
+  @override
+  String get recipeIngredientQuantityExample => 'e.g. 500 g';
+
+  @override
+  String recipeRemoveIngredientNamed(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String pantryStepDropped(String name) {
+    return 'Your change to “$name” wasn’t confirmed. Please check the stock.';
+  }
+
+  @override
+  String pantryStepUnclear(String name) {
+    return 'It isn’t clear whether your change to “$name” was applied. Please check the stock.';
+  }
+
+  @override
+  String get smtpTestGreeting =>
+      'The server was reached but sent no greeting. Check that the port matches the encryption.';
+
+  @override
+  String smtpTestStalled(String step) {
+    return 'The server was reached, but at the $step step it stopped replying or closed the connection.';
+  }
 }

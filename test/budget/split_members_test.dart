@@ -201,6 +201,19 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    test('a contact the account may not read is named as the reason', () async {
+      server.refusals.add((
+        method: 'POST',
+        path: RegExp(r'^/split-expenses/groups/1/members$'),
+        status: 403,
+        reason: 'cross_module_access',
+      ));
+      expect(
+        await writer.addSplitMember(1, contact: 4),
+        BudgetWriteFailure.noContacts,
+      );
+    });
+
     testWidgets('someone not in the group is added with a role; only those '
         'not in it are offered', (tester) async {
       await pump(tester);

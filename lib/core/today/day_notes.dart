@@ -33,6 +33,87 @@ class WastePickup {
   };
 }
 
+/// What the signed-in person has open in the shared expenses.
+class OpenSplit {
+  const OpenSplit({
+    required this.owing,
+    required this.name,
+    required this.group,
+    required this.currency,
+    required this.mills,
+    this.more = 0,
+  });
+
+  /// Out of `splitBalance` of the overview; `null` where nothing is open. The
+  /// sum over all groups decides: it leaves out a currency that evens out,
+  /// while the positions of each group stay.
+  static OpenSplit? fromOverview(Object? json) {
+    if (json is! Map) return null;
+    final sums = json['net'];
+    final open = json['positions'];
+    if (sums is! List || open is! List) return null;
+    final net = sums
+        .whereType<Map>()
+        .where((sum) => sum['netMinor'] is num && sum['netMinor'] != 0)
+        .firstOrNull;
+    final amount = num.tryParse('${net?['amount']}');
+    final top = open
+        .whereType<Map>()
+        .where((position) => position['currency'] == net?['currency'])
+        .firstOrNull;
+    if (top == null || amount == null) return null;
+    return OpenSplit.fromJson({
+      ...top,
+      'owing': top['direction'] == 'owe',
+      'mills': (amount * 1000).round(),
+      'more': open.length - 1,
+    });
+  }
+
+  static OpenSplit? fromJson(Object? json) => switch (json) {
+    {
+      'owing': final bool owing,
+      'name': final String name,
+      'groupId': final int group,
+      'currency': final String currency,
+      'mills': final int mills,
+      'more': final int more,
+    } =>
+      OpenSplit(
+        owing: owing,
+        name: name,
+        group: group,
+        currency: currency,
+        mills: mills,
+        more: more,
+      ),
+    _ => null,
+  };
+
+  /// Whether the person owes the one named, or is owed by them: the largest
+  /// of what is open.
+  final bool owing;
+  final String name;
+  final int group;
+
+  /// All that is open in [currency] together, in thousandths; below zero
+  /// where the person owes.
+  final String currency;
+  final int mills;
+
+  /// How many more are open beside the one named.
+  final int more;
+
+  Map<String, dynamic> toJson() => {
+    'owing': owing,
+    'name': name,
+    'groupId': group,
+    'currency': currency,
+    'mills': mills,
+    'more': more,
+  };
+}
+
 /// A shift of the signed-in person.
 class Shift {
   const Shift({
@@ -158,8 +239,11 @@ class DayNotes {
     this.countdowns = const [],
     this.countdownTotal = 0,
     this.quickLinks = const [],
+    this.split,
     this.wall,
   });
+
+  final OpenSplit? split;
 
   /// Only where the account is a paired display.
   final WallNotes? wall;
@@ -188,6 +272,7 @@ class DayNotes {
     return DayNotes(
       wall: wall,
       quickLinks: _quickLinks(overview['quicklinks']),
+      split: OpenSplit.fromOverview(overview['splitBalance']),
       countdowns: countdowns,
       countdownTotal: total is int && total > countdowns.length
           ? total
@@ -241,6 +326,7 @@ class DayNotes {
     return DayNotes(
       wall: WallNotes.fromJson(json['wall']),
       quickLinks: _quickLinks(json['quickLinks']),
+      split: OpenSplit.fromJson(json['split']),
       countdowns: countdowns,
       countdownTotal: total is int ? total : countdowns.length,
       pickups: [
@@ -276,6 +362,7 @@ class DayNotes {
     'countdowns': [for (final c in countdowns) c.toJson()],
     'countdownTotal': countdownTotal,
     'quickLinks': [for (final link in quickLinks) link.toJson()],
+    'split': ?split?.toJson(),
     'wall': ?wall?.toJson(),
   });
 }

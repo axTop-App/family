@@ -6,7 +6,6 @@ import '../../core/budget/budget.dart';
 import '../../core/budget/budget_draft.dart' show budgetCentsOf;
 import '../../core/budget/budget_writer.dart';
 import '../../core/providers.dart';
-import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
 import 'budget_conversion_note.dart';
 import 'budget_providers.dart';
@@ -33,7 +32,7 @@ class _BudgetPlanScreenState extends ConsumerState<BudgetPlanScreen> {
     final held = ref.watch(budgetHeldProvider);
     final current =
         held.month?.month ??
-        budgetMonthOf(ref.watch(clockProvider), held.startDay);
+        budgetMonthOf(ref.watch(budgetTodayProvider), held.startDay);
     final month = _month ?? current;
     final key = (month, ref.watch(budgetScopeProvider));
     final shown = ref.watch(budgetPlanProvider(key));
@@ -255,6 +254,21 @@ class _Progress extends StatelessWidget {
   }
 }
 
+/// Says that a tap changes what it stands beside.
+class _Editable extends StatelessWidget {
+  const _Editable();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(start: 8),
+    child: Icon(
+      Icons.edit_outlined,
+      size: 18,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+}
+
 class _SavingsCard extends ConsumerWidget {
   const _SavingsCard({required this.savings, this.onTap});
 
@@ -298,6 +312,7 @@ class _SavingsCard extends ConsumerWidget {
                     '${(savings.ratio * 100).round()} %'.replaceAll('-', '−'),
                     style: theme.textTheme.titleMedium,
                   ),
+                  if (onTap != null) const _Editable(),
                 ],
               ),
               const SizedBox(height: 4),
@@ -360,6 +375,7 @@ class _PlanRowTile extends ConsumerWidget {
               children: [
                 Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
                 Text(l.budgetPlanOf(money(row.actual), money(row.planned))),
+                if (onTap != null) const _Editable(),
               ],
             ),
             const SizedBox(height: 6),

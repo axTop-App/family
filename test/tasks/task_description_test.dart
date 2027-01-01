@@ -313,6 +313,33 @@ void main() {
       ]);
     });
 
+    testWidgets('is saved, so leaving asks nothing; a changed text asks', (
+      tester,
+    ) async {
+      await open(tester, row());
+      await tester.tap(find.byType(CheckboxListTile).first);
+      await tester.pumpAndSettle();
+      await tester.tap(pencil);
+      await tester.pumpAndSettle();
+      await tester.enterText(field, 'anders');
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Eingaben verwerfen?'), findsOneWidget);
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+      // Back to what the tick left: nothing is unsaved.
+      await tester.enterText(
+        field,
+        'Vor dem **Urlaub**:\n- [x] Pass\n- [x] Karte',
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Eingaben verwerfen?'), findsNothing);
+      expect(find.text('Aufgaben'), findsOneWidget);
+    });
+
     testWidgets('is not turned back by saving another field', (tester) async {
       final tasks = await open(tester, row());
       await tester.tap(find.byType(CheckboxListTile).first);

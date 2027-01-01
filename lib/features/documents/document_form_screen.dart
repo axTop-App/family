@@ -22,6 +22,7 @@ import '../../core/providers.dart';
 import '../../core/share/shared_content.dart';
 import '../../core/time/household_time.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../tasks/tasks_screen.dart' show membersProvider;
 import 'documents_providers.dart';
 import 'documents_screen.dart';
@@ -132,7 +133,11 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
   // A folder on its way: what the server takes, what the person chose
   // about what is there already, and what became of the last run.
   DocumentLimits? _limits;
-  late final _stamp = folderUploadStamp(DateTime.now());
+
+  /// In the household's time, so that a name says the same on every device.
+  String get _stamp =>
+      folderUploadStamp(_opened, zone: ref.read(householdZoneProvider).value);
+  final _opened = DateTime.now();
   final _duplicate = <String>{};
   bool _keepBoth = false;
 
@@ -377,6 +382,8 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // For the name of a folder that is there already.
+    ref.watch(householdZoneProvider);
     final l = context.l10n;
     final upload = widget.upload;
     final id = widget.documentId;
@@ -716,7 +723,7 @@ class _DocumentFormState extends State<DocumentForm> {
     ]..sort();
     const gap = SizedBox(height: 12);
 
-    return PopScope(
+    return FormGuard(
       // While saving the form stays: what the server answers belongs to it.
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {

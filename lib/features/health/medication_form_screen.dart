@@ -15,6 +15,7 @@ import '../../core/health/health.dart';
 import '../../core/health/health_failure.dart';
 import '../../core/health/medication_draft.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import '../tasks/tasks_screen.dart' show membersProvider;
 import 'health_providers.dart';
@@ -408,7 +409,7 @@ class _MedicationFormState extends State<MedicationForm> {
     final failure = _failure;
     const gap = SizedBox(height: 12);
 
-    return PopScope(
+    return FormGuard(
       // While saving the form stays: what the server answers belongs to it.
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {

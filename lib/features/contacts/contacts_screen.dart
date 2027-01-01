@@ -426,9 +426,7 @@ class ContactAvatar extends ConsumerWidget {
       id: contact.memberId,
       radius: radius,
       color: member == null ? scheme.secondaryContainer : parseHexColor(member),
-      foregroundColor: member == null
-          ? scheme.onSecondaryContainer
-          : Colors.white,
+      foregroundColor: member == null ? scheme.onSecondaryContainer : null,
       child: Text(sign, style: TextStyle(fontSize: radius * 0.9)),
     );
   }

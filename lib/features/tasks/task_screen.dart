@@ -23,6 +23,7 @@ import '../../core/providers.dart';
 import '../../core/reminders/reminders_controller.dart';
 import '../../core/reminders/task_reminder_notes.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../core/widgets/reminder_sheet.dart';
 import '../notes/note_format_bar.dart';
 import '../../core/quick_add/quick_add.dart';
@@ -294,6 +295,39 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
     syncTarget: _targetFor(),
     routine: _isRoutine,
   );
+
+  /// What the person may have changed here. What the household's defaults
+  /// fill in meanwhile does not count.
+  List<Object?> _held() => [
+    _title.text,
+    // A tick in the text is saved at once and not waiting here.
+    _description.text == (_loaded?.description ?? '')
+        ? null
+        : _description.text,
+    _subtask.text,
+    _category,
+    _priority,
+    _startDate,
+    _dueDate,
+    _dueTime,
+    '$_assignees',
+    if (!_isNew || _pointsTouched) _points.text else null,
+    if (!_isNew || _privacyTouched) ...[
+      _visibility,
+      _locked,
+    ] else ...[
+      null,
+      null,
+    ],
+    _countdown,
+    _repeat,
+    _fromCompletion,
+    _routine,
+    _rotation,
+    '$_tags',
+    _syncTarget,
+    _reminderTouched ? _reminder : null,
+  ];
 
   /// Only a series is a routine.
   bool get _isRoutine => _routine && _repeat is! NoTaskRepeat;
@@ -796,99 +830,105 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
                 deviceReminders == ReminderStatus.blocked,
           );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_isNew ? l.newTask : ''),
-        actions: [
-          if (editable) TextButton(onPressed: _save, child: Text(l.save)),
-          if (_isNew && canWrite && since104)
-            IconButton(
-              key: const ValueKey('task from template'),
-              tooltip: l.taskTemplateNew,
-              icon: const Icon(Icons.copy_outlined),
-              onPressed: _fromTemplate,
-            ),
-          if (task != null && (editable || copies))
-            PopupMenuButton<String>(
-              tooltip: l.more,
-              onSelected: (choice) => switch (choice) {
-                'template' => saveTaskAsTemplate(
-                  context,
-                  ref,
-                  serverId: task!.serverId!,
-                  title: task.title,
-                ),
-                'archive' => _archive(task!),
-                'clear due' => _clearDue(task!),
-                _ => _delete(task!),
-              },
-              itemBuilder: (context) => [
-                if (editable && _mayClearDue(task!, reminderState, calendar))
-                  PopupMenuItem(
-                    value: 'clear due',
-                    child: Text(l.taskClearDue),
+    return UnsavedGuard(
+      held: _held,
+      fields: [_title, _description, _points, _subtask],
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_isNew ? l.newTask : ''),
+          actions: [
+            if (editable) TextButton(onPressed: _save, child: Text(l.save)),
+            if (_isNew && canWrite && since104)
+              IconButton(
+                key: const ValueKey('task from template'),
+                tooltip: l.taskTemplateNew,
+                icon: const Icon(Icons.copy_outlined),
+                onPressed: _fromTemplate,
+              ),
+            if (task != null && (editable || copies))
+              PopupMenuButton<String>(
+                tooltip: l.more,
+                onSelected: (choice) => switch (choice) {
+                  'template' => saveTaskAsTemplate(
+                    context,
+                    ref,
+                    serverId: task!.serverId!,
+                    title: task.title,
                   ),
-                if (copies)
-                  PopupMenuItem(
-                    value: 'template',
-                    child: Text(l.taskTemplateSave),
+                  'archive' => _archive(task!),
+                  'clear due' => _clearDue(task!),
+                  _ => _delete(task!),
+                },
+                itemBuilder: (context) => [
+                  if (editable && _mayClearDue(task!, reminderState, calendar))
+                    PopupMenuItem(
+                      value: 'clear due',
+                      child: Text(l.taskClearDue),
+                    ),
+                  if (copies)
+                    PopupMenuItem(
+                      value: 'template',
+                      child: Text(l.taskTemplateSave),
+                    ),
+                  // Only a top-level task the server knows goes into the
+                  // archive; a subtask stays in its parent there.
+                  if (editable &&
+                      task!.parentId == null &&
+                      task.serverId != null)
+                    PopupMenuItem(value: 'archive', child: Text(l.taskArchive)),
+                  if (editable)
+                    PopupMenuItem(value: 'delete', child: Text(l.deleteTask)),
+                ],
+              ),
+          ],
+        ),
+        body: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                children: [
+                  if (locked)
+                    _Banner(icon: Icons.lock_outline, text: l.taskLockedNotice),
+                  // A wall display only reads; it is told nothing of rights.
+                  if (!canWrite && !(session?.display ?? false))
+                    _Banner(
+                      icon: Icons.visibility_outlined,
+                      text: l.readOnlyNotice,
+                    ),
+                  ..._titleAndDescription(
+                    editable: editable,
+                    task: task,
+                    canWrite: canWrite,
                   ),
-                // Only a top-level task the server knows goes into the
-                // archive; a subtask stays in its parent there.
-                if (editable && task!.parentId == null && task.serverId != null)
-                  PopupMenuItem(value: 'archive', child: Text(l.taskArchive)),
-                if (editable)
-                  PopupMenuItem(value: 'delete', child: Text(l.deleteTask)),
-              ],
-            ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                if (locked)
-                  _Banner(icon: Icons.lock_outline, text: l.taskLockedNotice),
-                // A wall display only reads; it is told nothing of rights.
-                if (!canWrite && !(session?.display ?? false))
-                  _Banner(
-                    icon: Icons.visibility_outlined,
-                    text: l.readOnlyNotice,
+                  ..._dueRows(
+                    task: task,
+                    calendar: calendar,
+                    editable: editable,
+                    reminderState: reminderState,
+                    reminderMode: reminderMode,
+                    hint: hint,
+                    reminderEditable: reminderEditable,
                   ),
-                ..._titleAndDescription(
-                  editable: editable,
-                  task: task,
-                  canWrite: canWrite,
-                ),
-                ..._dueRows(
-                  task: task,
-                  calendar: calendar,
-                  editable: editable,
-                  reminderState: reminderState,
-                  reminderMode: reminderMode,
-                  hint: hint,
-                  reminderEditable: reminderEditable,
-                ),
-                ..._rhythmRows(task: task, editable: editable),
-                ..._weightFields(editable: editable, task: task),
-                ..._peopleAndSections(
-                  editable: editable,
-                  task: task,
-                  me: me,
-                  canWrite: canWrite,
-                  readsDocuments: readsDocuments,
-                  session: session,
-                ),
-              ],
+                  ..._rhythmRows(task: task, editable: editable),
+                  ..._weightFields(editable: editable, task: task),
+                  ..._peopleAndSections(
+                    editable: editable,
+                    task: task,
+                    me: me,
+                    canWrite: canWrite,
+                    readsDocuments: readsDocuments,
+                    session: session,
+                  ),
+                ],
+              ),
             ),
-          ),
-          // Below the fields, so above the keyboard: over the text the menu
-          // of a selection would lie on it.
-          if (_barShown)
-            NoteFormatDock(focusNode: _barFocus, onFormat: _format),
-        ],
+            // Below the fields, so above the keyboard: over the text the menu
+            // of a selection would lie on it.
+            if (_barShown)
+              NoteFormatDock(focusNode: _barFocus, onFormat: _format),
+          ],
+        ),
       ),
     );
   }

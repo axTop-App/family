@@ -23,6 +23,7 @@ import 'package:yuvomi_mobile/l10n/app_localizations.dart';
 import '../support/fake_jobs.dart';
 import '../support/fake_notifier.dart';
 import '../support/fake_server.dart';
+import '../support/held_client.dart';
 import '../support/memory_session_store.dart';
 
 Session _session(FakeServer server, String pantry, String shopping) => Session(
@@ -188,8 +189,11 @@ void main() {
     late FakeServer server;
     late AppDatabase db;
 
+    late HeldClient held;
+
     setUp(() {
       server = FakeServer()..userId = 2;
+      held = HeldClient(server.client);
       db = AppDatabase(NativeDatabase.memory());
     });
 
@@ -256,7 +260,7 @@ void main() {
               MemorySessionStore(_session(server, pantry, shopping)),
             ),
             databaseProvider.overrideWithValue(db),
-            httpClientFactoryProvider.overrideWithValue(() => server.client),
+            httpClientFactoryProvider.overrideWithValue(() => held),
             reminderNotifierProvider.overrideWithValue(FakeNotifier()),
             backgroundJobsProvider.overrideWithValue(FakeJobs()),
           ],
@@ -455,6 +459,108 @@ void main() {
       // Its own change moves the version on: no refusal the next time.
       await tap(tester, byKey('pantry increase $flour'));
       expect(server.pantryItems.single['quantity'], 2);
+    });
+
+    testWidgets('under "Fast leer" a product keeps its place while its '
+        'amount is changed, also once there is enough', (tester) async {
+      server.addPantryItem('Eier', quantity: 1, minQuantity: 10);
+      final flour = server.addPantryItem(
+        'Mehl',
+        quantity: 2,
+        unit: 'kg',
+        minQuantity: 3,
+      );
+      server.addPantryItem('Salz', quantity: 9, minQuantity: 10);
+      await show(tester);
+      await tap(tester, byKey('pantry filter low'));
+      List<String> rows() =>
+          [
+            for (final name in ['Eier', 'Mehl', 'Salz'])
+              if (find.text(name).evaluate().isNotEmpty) name,
+          ]..sort(
+            (a, b) => tester
+                .getTopLeft(find.text(a))
+                .dy
+                .compareTo(tester.getTopLeft(find.text(b)).dy),
+          );
+      expect(rows(), ['Eier', 'Mehl', 'Salz']);
+      // 2.5 of 3 is more than 9 of 10 lacks; 3 of 3 is enough.
+      for (var i = 0; i < 4; i++) {
+        await tap(tester, byKey('pantry increase $flour'));
+        expect(rows(), ['Eier', 'Mehl', 'Salz']);
+      }
+      expect(find.text('2 Artikel fast leer'), findsOneWidget);
+      // Chosen anew, the filter shows what runs short now.
+      await tap(tester, byKey('pantry filter low'));
+      expect(rows(), ['Eier', 'Salz']);
+    });
+
+    testWidgets('the last one under "Fast leer" stays there as well', (
+      tester,
+    ) async {
+      final flour = server.addPantryItem(
+        'Mehl',
+        quantity: 2.5,
+        unit: 'kg',
+        minQuantity: 3,
+      );
+      await show(tester);
+      await tap(tester, byKey('pantry filter low'));
+      await tap(tester, byKey('pantry increase $flour'));
+      await tap(tester, byKey('pantry increase $flour'));
+      expect(byKey('pantry filter low'), findsOneWidget);
+      expect(byKey('pantry item $flour'), findsOneWidget);
+      await type(tester, 'pantry search', 'Me');
+      expect(byKey('pantry filter low'), findsNothing);
+    });
+
+    for (final (status, text) in [
+      (
+        503,
+        'Es ist unklar, ob deine Änderung an „Mehl“ übernommen wurde. Bitte '
+            'prüfe den Bestand.',
+      ),
+      (
+        409,
+        'Deine Änderung an „Mehl“ wurde nicht bestätigt. Bitte prüfe den '
+            'Bestand.',
+      ),
+    ]) {
+      testWidgets('a step that failed with $status as its row went away '
+          'is said afterwards', (tester) async {
+        final flour = server.addPantryItem('Mehl', quantity: 2, unit: 'kg');
+        await show(tester);
+        server.failures.add((
+          method: 'PATCH',
+          path: '/pantry/$flour',
+          status: status,
+        ));
+        await tester.tap(byKey('pantry increase $flour'));
+        await tester.pump();
+        await type(tester, 'pantry search', 'Quark');
+        expect(byKey('pantry item $flour'), findsNothing);
+        expect(find.text(text), findsOneWidget);
+      });
+    }
+
+    testWidgets('a step already on its way as its row goes is answered '
+        'afterwards', (tester) async {
+      final flour = server.addPantryItem('Mehl', quantity: 2, unit: 'kg');
+      await show(tester);
+      final gate = held.hold('PATCH', '/pantry/$flour');
+      server.failures.add((
+        method: 'PATCH',
+        path: '/pantry/$flour',
+        status: 409,
+      ));
+      await tester.tap(byKey('pantry increase $flour'));
+      await tester.pump(const Duration(seconds: 2));
+      await type(tester, 'pantry search', 'Quark');
+      expect(byKey('pantry item $flour'), findsNothing);
+      expect(find.textContaining('nicht bestätigt'), findsNothing);
+      gate.complete();
+      await settle(tester);
+      expect(find.textContaining('nicht bestätigt'), findsOneWidget);
     });
 
     testWidgets('a server that counts no versions gets the amount alone', (

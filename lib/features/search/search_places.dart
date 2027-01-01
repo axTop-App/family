@@ -111,6 +111,8 @@ List<SearchPlace> searchPlaces(AppLocalizations l, Session session) {
           path: path,
           area: area,
           tab: !path.startsWith('/more/'),
+          // At school the plan of the week goes by another name.
+          words: area == WebArea.schedule ? l.searchScheduleAlias : '',
         ),
     if (has(WebArea.budget)) ...[
       under(WebArea.budget, l.budgetAccounts, '/more/budget/accounts'),

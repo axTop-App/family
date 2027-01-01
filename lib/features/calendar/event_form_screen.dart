@@ -28,6 +28,7 @@ import '../../core/reminders/reminders_controller.dart';
 import '../../core/icons/lucide.dart';
 import '../../core/widgets/color_dots.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../core/widgets/reminder_sheet.dart';
 import '../../core/look/clock.dart';
 import '../../core/account/own_defaults.dart';
@@ -37,6 +38,7 @@ import '../inventory/inventory_receipt_sheets.dart';
 import '../tasks/tasks_screen.dart' show MemberAvatar;
 import 'calendar_providers.dart';
 import 'event_icon_sheet.dart';
+import 'event_look.dart';
 import 'event_repeat_sheet.dart';
 import '../../core/calendar/sync_targets.dart';
 import '../../core/quick_add/quick_add.dart';
@@ -286,6 +288,9 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   }
 
   Future<void> _open() async {
+    // Opened straight away, the page may come before the sign-in is read.
+    await ref.read(authProvider.future);
+    if (!mounted) return;
     final loader = ref.read(eventFormLoaderProvider);
     final writer = ref.read(eventWriterProvider);
     if (loader == null || writer == null) return;
@@ -525,7 +530,12 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       notBefore: draft.start,
     );
     if (picked != null) _quick.touched();
-    if (picked != null) _change((draft) => draft.withEnd(picked));
+    if (picked != null) {
+      _change(
+        (draft) =>
+            draft.endDayOnly ? draft.withEndDay(picked) : draft.withEnd(picked),
+      );
+    }
   }
 
   Future<void> _pickEndTime() async {
@@ -638,6 +648,8 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Read while the page opens: nothing comes of it unless it is watched.
+    final zone = ref.watch(householdZoneProvider).value;
     final l = context.l10n;
     final editor = _editor;
     final title = _isNew
@@ -667,7 +679,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
               ),
       );
     }
-    editor.zone = ref.watch(householdZoneProvider).value;
+    editor.zone = zone;
 
     if (editor.gone) {
       return Scaffold(
@@ -680,7 +692,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       );
     }
 
-    return PopScope(
+    return FormGuard(
       canPop: _closing || !editor.dirty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_leave());
@@ -779,7 +791,9 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
         icon: Icons.flag_outlined,
         label: draft.allDay ? l.eventLastDayLabel : l.eventEndLabel,
         day: draft.end,
-        time: draft.allDay ? null : draft.end,
+        time: draft.allDay || draft.endDayOnly ? null : draft.end,
+        // An end that names only its day can be given a time.
+        timeless: draft.endDayOnly ? l.eventEndWithoutTime : null,
         empty: draft.allDay ? l.eventSameDay : l.eventNoEnd,
         onDay: _pickEndDay,
         onTime: _pickEndTime,
@@ -793,6 +807,8 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       if (editor.otherZoneThanHousehold) note(l.eventTimesOfDevice),
       if (editor.dayFixed) note(l.eventDayFixed),
       if (editor.wholeSeries != null) note(l.eventWholeSeriesOnly),
+      if (!editor.isNew)
+        if (icsSourceHint(l, editor.data?.row) case final hint?) note(hint),
       if (editor.showsRepeat) ..._repeat(editor, problems, note),
       const SizedBox(height: 12),
       TextField(
@@ -1243,6 +1259,7 @@ class _WhenRow extends StatelessWidget {
     required this.onDay,
     required this.onTime,
     this.empty,
+    this.timeless,
     this.onClear,
     this.clearTooltip,
   });
@@ -1262,6 +1279,9 @@ class _WhenRow extends StatelessWidget {
 
   /// What stands in the place of a day there is not.
   final String? empty;
+
+  /// What stands in the place of a time there is not.
+  final String? timeless;
   final VoidCallback? onClear;
   final String? clearTooltip;
 
@@ -1284,7 +1304,9 @@ class _WhenRow extends StatelessWidget {
             ),
           ),
           if (time != null)
-            TextButton(onPressed: onTime, child: Text(clockText(time, locale))),
+            TextButton(onPressed: onTime, child: Text(clockText(time, locale)))
+          else if (timeless case final timeless?)
+            TextButton(onPressed: onTime, child: Text(timeless)),
         ],
       ),
       trailing: onClear == null

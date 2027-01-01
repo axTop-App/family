@@ -7,6 +7,38 @@ import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../sync/sync_controller.dart';
 
+/// Why the last run of an account, or a part of it, did not go through, as
+/// the server names it.
+class CaldavRunFailure {
+  const CaldavRunFailure(this.reason, [this.status]);
+
+  /// `null` for a run that went through, and for a server that does not say.
+  static CaldavRunFailure? of(Object? reason, Object? params) {
+    if (reason is! String || reason.isEmpty) return null;
+    final status = params is Map ? params['status'] : null;
+    return CaldavRunFailure(reason, status is int ? status : null);
+  }
+
+  /// The accounts a run that answered 200 names as failed, by their number.
+  static Map<int, CaldavRunFailure> ofRun(Object? answer) {
+    final data = answer is Map ? answer['data'] : null;
+    final failed = data is Map ? data['failedAccounts'] : null;
+    return {
+      if (failed is List)
+        for (final row in failed.whereType<Map>())
+          if (row['id'] case final int id)
+            id:
+                of(row['reason'], row['params']) ??
+                const CaldavRunFailure('caldav_sync_failed'),
+    };
+  }
+
+  final String reason;
+
+  /// The status the other server answered with (`remote_http_status`).
+  final int? status;
+}
+
 /// A CalDAV account of the household, as `GET /calendar/caldav/accounts`
 /// lists it.
 class CaldavAccount {
@@ -17,6 +49,7 @@ class CaldavAccount {
     required this.username,
     this.lastSync,
     this.eventCount = 0,
+    this.failure,
   });
 
   static CaldavAccount? of(Object? row) {
@@ -33,6 +66,10 @@ class CaldavAccount {
       username: row['username'] is String ? row['username'] as String : '',
       lastSync: last is String ? DateTime.tryParse(last) : null,
       eventCount: count is int ? count : 0,
+      failure: CaldavRunFailure.of(
+        row['lastErrorReason'],
+        row['lastErrorParams'],
+      ),
     );
   }
 
@@ -46,6 +83,9 @@ class CaldavAccount {
 
   /// How many events the account brought in.
   final int eventCount;
+
+  /// Why its last run with the calendars had errors.
+  final CaldavRunFailure? failure;
 }
 
 /// A calendar of a [CaldavAccount] and whether it comes into the household.
@@ -780,10 +820,12 @@ class CaldavAccounts {
     return removed;
   }
 
-  /// Lets the server sync every account now; the device follows.
-  Future<void> syncNow() async {
-    await _run((api) => api.post('/calendar/caldav/sync'));
+  /// Lets the server sync every account now; the device follows. Answers
+  /// the accounts that failed: the run goes on without them.
+  Future<Map<int, CaldavRunFailure>> syncNow() async {
+    final answer = await _run((api) => api.post('/calendar/caldav/sync'));
     _syncDevice();
+    return CaldavRunFailure.ofRun(answer);
   }
 
   /// Removes [account]; with [deleteEvents] the events it brought in go
@@ -827,14 +869,15 @@ class CaldavAccounts {
 
   /// Changes one thing of [list]: whether it is synced, where its entries
   /// go (`tasks` or `shopping`), or who new tasks from it are assigned to.
-  Future<void> setReminderList(
+  /// Answers how many entries stay where they were and are no longer synced.
+  Future<int> setReminderList(
     CaldavAccount account,
     CaldavReminderList list, {
     bool? enabled,
     String? target,
     List<int>? assignees,
-  }) => _run(
-    (api) => api.patch(
+  }) => _run((api) async {
+    final answer = await api.patch(
       '/calendar/caldav/accounts/${account.id}/reminder-lists',
       body: {
         'listUrl': list.url,
@@ -842,15 +885,45 @@ class CaldavAccounts {
         'targetModule': ?target,
         'defaultAssigneeUserIds': ?assignees,
       },
-    ),
-  );
+    );
+    final data = answer is Map ? answer['data'] : null;
+    final released = data is Map ? data['released'] : null;
+    return released is int ? released : 0;
+  });
 
   /// Lets the server sync the reminder lists of every account now; tasks
-  /// and shopping on the device follow.
-  Future<void> syncReminders() async {
-    await _run((api) => api.post('/calendar/caldav/reminders/sync'));
+  /// and shopping on the device follow. Answers the accounts that failed.
+  Future<Map<int, CaldavRunFailure>> syncReminders() async {
+    final answer = await _run(
+      (api) => api.post('/calendar/caldav/reminders/sync'),
+    );
     _syncDevice();
+    return CaldavRunFailure.ofRun(answer);
   }
+
+  /// Why the last run with the reminder lists had errors, by account; an
+  /// account that is not named had none. A server before 2.104 does not
+  /// tell, which counts as none.
+  Future<Map<int, CaldavRunFailure>> reminderFailures() => _run((api) async {
+    final Object? answer;
+    try {
+      answer = await api.get('/calendar/caldav/reminders/status');
+    } on ApiException catch (e) {
+      if (e.kind == ApiErrorKind.notFound) return const {};
+      rethrow;
+    }
+    final data = answer is Map ? answer['data'] : null;
+    final accounts = data is Map ? data['accounts'] : null;
+    return {
+      if (accounts is List)
+        for (final row in accounts.whereType<Map>())
+          if (row['id'] case final int id)
+            id: ?CaldavRunFailure.of(
+              row['lastErrorReason'],
+              row['lastErrorParams'],
+            ),
+    };
+  });
 
   /// Sets who new events from [calendar] are assigned to, the first one
   /// setting the colour.

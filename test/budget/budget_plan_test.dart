@@ -294,6 +294,16 @@ void main() {
       expect(find.text('Wohnen / Zuhause'), findsOneWidget);
     });
 
+    testWidgets('a pencil says what can be changed, and only to who may', (
+      tester,
+    ) async {
+      await writer().setPlan('__savings__', 50000);
+      await pump(tester);
+      expect(find.byIcon(Icons.edit_outlined), findsNWidgets(3));
+      await pump(tester, mayWrite: false);
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    });
+
     testWidgets('who may only read the budget sees the plan and changes '
         'nothing', (tester) async {
       await pump(tester, mayWrite: false);

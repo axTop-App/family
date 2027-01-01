@@ -454,6 +454,14 @@ void main() {
   test('date and time go into a name without anything a name may not '
       'hold', () {
     expect(folderUploadStamp(DateTime(2026, 12, 2, 21, 30)), stamp);
+    // A phone somewhere else names it by the clock of the household.
+    expect(
+      folderUploadStamp(
+        DateTime.utc(2026, 12, 2, 20, 30),
+        zone: 'Europe/Berlin',
+      ),
+      stamp,
+    );
     expect(folderUploadStamp(DateTime(2027, 1, 5, 7, 4)), '2027-01-05 07-04');
   });
 

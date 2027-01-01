@@ -38,6 +38,21 @@ String caldavErrorText(AppLocalizations l, CaldavException e) =>
       },
     };
 
+/// Why the last run of an account had errors.
+String caldavRunText(AppLocalizations l, CaldavRunFailure failure) =>
+    switch (failure.reason) {
+      'remote_auth_failed' => l.caldavRemoteAuth,
+      'remote_http_status' when failure.status != null => l.caldavRemoteStatus(
+        '${failure.status}',
+      ),
+      'remote_unreachable' => l.caldavRemoteUnreachable,
+      'remote_redirect_refused' => l.caldavRemoteRedirect,
+      'remote_failed' || 'remote_http_status' => l.caldavRemoteFailed,
+      'caldav_sync_calendar_unreadable' => l.caldavCalendarUnreadable,
+      'caldav_sync_nothing_listed' => l.caldavNothingListed,
+      _ => l.caldavRunFailed,
+    };
+
 /// An account with its calendars, or why they did not load.
 class _Entry {
   const _Entry(this.account, {this.calendars, this.failed});
@@ -615,11 +630,11 @@ class _CalendarSyncScreenState extends ConsumerState<CalendarSyncScreen>
     return true;
   }
 
-  Future<void> _syncNow() {
+  Future<void> _syncNow(CaldavAccount account) {
     final l = context.l10n;
     return _act(() async {
-      await _service.syncNow();
-      return l.caldavSynced;
+      final failed = (await _service.syncNow())[account.id];
+      return failed == null ? l.caldavSynced : caldavRunText(l, failed);
     });
   }
 
@@ -808,7 +823,7 @@ class _CalendarSyncScreenState extends ConsumerState<CalendarSyncScreen>
                   onAssignees: _assignees,
                   onToggle: (calendar, enabled) =>
                       _toggle(entry.account, calendar, enabled),
-                  onSync: _syncNow,
+                  onSync: () => _syncNow(entry.account),
                   onRefresh: () => _refresh(entry.account),
                   onEdit: () => _edit(entry.account),
                   onDisconnect: () => _disconnect(entry.account),
@@ -968,13 +983,25 @@ class _AccountCard extends StatelessWidget {
         children: [
           ListTile(
             leading: Icon(
-              connected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
-              color: connected ? scheme.primary : scheme.onSurfaceVariant,
+              account.failure != null
+                  ? Icons.sync_problem
+                  : connected
+                  ? Icons.cloud_done_outlined
+                  : Icons.cloud_off_outlined,
+              color: account.failure != null
+                  ? scheme.error
+                  : connected
+                  ? scheme.primary
+                  : scheme.onSurfaceVariant,
             ),
             title: Text(account.name),
             subtitle: Text(
               [
-                connected ? l.caldavConnected : l.caldavNotConnected,
+                account.failure != null
+                    ? l.caldavLastFailed
+                    : connected
+                    ? l.caldavConnected
+                    : l.caldavNotConnected,
                 if (last != null)
                   l.caldavLastSync(formatMoment(context, last))
                 else
@@ -984,6 +1011,14 @@ class _AccountCard extends StatelessWidget {
             ),
             isThreeLine: true,
           ),
+          if (account.failure case final failure?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                caldavRunText(l, failure),
+                style: TextStyle(color: scheme.error),
+              ),
+            ),
           if (entry.failed case final failed?)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),

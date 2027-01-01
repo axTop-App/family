@@ -62,6 +62,7 @@ class BudgetEntryTile extends ConsumerWidget {
       currency,
       l.localeName,
       sign: true,
+      mills: entry.mills,
     );
     return ListTile(
       leading: Icon(
@@ -139,6 +140,7 @@ Future<void> handBudgetEntryToSplit(
   final prefill = SplitPrefill(
     title: entry.title,
     cents: entry.cents.abs(),
+    mills: entry.mills?.abs(),
     currency:
         ref.read(budgetHeldProvider).currencyOf(entry.accountId) ??
         ref.read(householdCurrencyProvider).value ??
@@ -259,6 +261,7 @@ class BudgetEntrySheet extends ConsumerWidget {
                   currency,
                   l.localeName,
                   sign: true,
+                  mills: entry.mills,
                 ),
                 style: theme.textTheme.headlineSmall?.copyWith(
                   color: entry.income && !entry.pending ? scheme.primary : null,

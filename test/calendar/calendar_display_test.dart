@@ -22,6 +22,7 @@ import 'package:yuvomi_mobile/core/sync/sync_engine.dart'
 import 'package:yuvomi_mobile/core/time/clock.dart';
 import 'package:yuvomi_mobile/core/waste/waste_pickups.dart';
 import 'package:yuvomi_mobile/features/calendar/calendar_display.dart';
+import 'package:yuvomi_mobile/features/calendar/person_marks.dart';
 import 'package:yuvomi_mobile/features/calendar/calendar_layers.dart';
 import 'package:yuvomi_mobile/features/calendar/calendar_person_filter.dart';
 import 'package:yuvomi_mobile/features/calendar/calendar_screen.dart';
@@ -718,6 +719,48 @@ void main() {
       await tester.tap(toggle);
       await settle(tester);
       expect(title('Zahnarzt'), findsNothing);
+    });
+
+    testWidgets('with titles the lower edge of a name shows whom it is '
+        'for, the primary one first', (tester) async {
+      server.events.clear();
+      Map<String, Object> person(int id, String name, String color) => {
+        'id': id,
+        'display_name': name,
+        'color': color,
+      };
+      server
+        ..addEvent(
+          'Zoo',
+          '${_day(1)}T09:00',
+          fields: {
+            'assigned_to': 2,
+            'assigned_users': [
+              person(1, 'Ada', '#FF2D55'),
+              person(2, 'Ben', '#0A84FF'),
+            ],
+          },
+        )
+        ..addEvent('Chor', '${_day(1)}T20:00');
+      await pump(tester);
+      await tester.tap(find.byKey(const ValueKey('month titles')));
+      await settle(tester);
+      final marks = [
+        for (final chip in tester.widgetList<Container>(
+          find.byWidgetPredicate(
+            (w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith(
+                  'month title ${_day(1)} ',
+                ),
+          ),
+        ))
+          (chip.foregroundDecoration as PersonMarks?)?.colors,
+      ];
+      expect(marks, [
+        [const Color(0xFF0A84FF), const Color(0xFFFF2D55)],
+        null,
+      ]);
     });
 
     testWidgets('with titles the month and its day are one page that '

@@ -632,7 +632,11 @@ void main() {
         ..wastePickups.clear()
         ..addEvent('Zahnarzt', '2026-11-25T11:00')
         ..addTask('Müll rausbringen')
-        ..failures.add((method: 'GET', path: '/dashboard', status: 500));
+        ..failures.add((
+          method: 'GET',
+          path: RegExp(r'^/dashboard$'),
+          status: 500,
+        ));
       final report = await engine.run(fresh: true);
 
       expect(report.busy, isFalse);
@@ -647,7 +651,11 @@ void main() {
     });
 
     test('a credential the server no longer accepts ends the run', () async {
-      server.failures.add((method: 'GET', path: '/dashboard', status: 401));
+      server.failures.add((
+        method: 'GET',
+        path: RegExp(r'^/dashboard$'),
+        status: 401,
+      ));
 
       await expectLater(
         engine.run(),

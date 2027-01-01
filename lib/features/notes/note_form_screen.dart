@@ -11,6 +11,7 @@ import '../../core/notes/note_failure.dart';
 import '../../core/notes/note_format.dart';
 import '../../core/notes/notes.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'note_category_picker.dart';
 import 'note_format_bar.dart';
 import 'notes_providers.dart';
@@ -248,7 +249,7 @@ class _NoteFormState extends State<NoteForm> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return PopScope(
+    return FormGuard(
       canPop: _closing || !_dirty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_leave());

@@ -26,12 +26,13 @@ The pictures show the German version. The family in them is made up.
 
 ## What it does
 
-- **Today at a glance.** Appointments, tasks that are due, waste collection and open shopping on one page. The section “Family” shows what everyone is up to today.
+- **Today at a glance.** Appointments, tasks that are due, waste collection and open shopping on one page. The section “Family” shows what everyone is up to today. Open shared expenses are there too.
 - **Shared calendar.** Month, week, day or list, with a colour for each person. See the week with a column for each person too. Single appointments and series, with public holidays, school holidays and anniversaries, plus comments.
 - **Tasks for everyone.** Type “Pay taxes tomorrow at 9”, and day and time are filled in. Assign people, set due dates, repeat tasks and add subtasks. Routines and templates. Tasks that take turns. Points and rewards for children.
 - **Shopping and kitchen.** Shared shopping lists, sorted by category. Meal plan, recipes, from a website too, and pantry. Ingredients go from the meal plan to the shopping list.
-- **Budget.** Expenses, subscriptions and loans, shared expenses and your bank’s CSV file.
+- **Budget.** Expenses, subscriptions and loans, shared expenses and your bank’s CSV file. The report shows how much of each category’s target has been spent.
 - **Everything else.** Notes, contacts, birthdays, documents, waste collection, shift schedule, inventory, housekeeping and health. The app shows the areas your household uses in Yuvomi.
+- **Everyone up to date.** When someone adds something, it shows up on the other devices after about ten seconds while the app is open there. This needs Yuvomi 2.104 or later.
 - **Works without a connection.** Read and change shopping lists and tasks offline. The calendar and much more can be read. Once you are back online, the app syncs.
 - **Reminders from your phone.** Reminders for appointments and tasks come straight from the device, even offline and with the app closed.
 - **On your home screen.** On Android the widget “Today” shows the day, and the app icon opens a new task, appointment or the shopping list directly.

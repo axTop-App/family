@@ -10,6 +10,7 @@ import '../../core/members/member_admin.dart';
 import '../../core/members/member_invites.dart';
 import '../../core/share/page_out.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'account_action.dart';
 import 'members_screen.dart';
 
@@ -106,7 +107,7 @@ class _InviteFormScreenState extends ConsumerState<InviteFormScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final issued = _issued;
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

@@ -2818,6 +2818,13 @@
     ]
    }
   },
+  "GET /calendar/caldav/reminders/status": {
+   "rights": {
+    "modules": [
+     "calendar"
+    ]
+   }
+  },
   "GET /calendar/calendars": {
    "rights": {
     "modules": [
@@ -3195,6 +3202,7 @@
     }
    }
   },
+  "GET /dashboard/versions": {},
   "GET /displays": {
    "rights": {
     "browser": "admin_required",

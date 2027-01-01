@@ -68,6 +68,7 @@ class TaskOrdering {
     final data = answer is Map ? answer['data'] : null;
     if (data is! List) return;
     await db.transaction(() async {
+      db.taskOrderMoves++;
       for (final item in data.whereType<Map>()) {
         final id = item['id'];
         if (id is! int) continue;

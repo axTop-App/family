@@ -1,9 +1,11 @@
 import 'dart:convert';
 
+import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/areas/day_keys.dart';
 import '../../core/auth/auth_controller.dart';
+import '../../core/calendar/event_time.dart';
 import '../../core/db/database.dart';
 import '../../core/schedule/schedule_days.dart';
 import '../../core/schedule/schedule_held.dart';
@@ -234,6 +236,32 @@ List<TaskRow> calendarTasks(Iterable<TaskRow> tasks) =>
       if (time != 0) return time;
       return a.title.toLowerCase().compareTo(b.title.toLowerCase());
     });
+
+/// The appointments and tasks of [day] in one order by time: a task without
+/// a time comes last, and at the same time the appointment comes first.
+List<T> dayEntries<T>({
+  required List<PlacedEvent> events,
+  required List<TaskRow> tasks,
+  required String day,
+  required T Function(PlacedEvent event) event,
+  required T Function(TaskRow task) task,
+}) {
+  int due(TaskRow task) {
+    final parts = task.dueTime?.split(':').map(int.tryParse).toList();
+    return switch (parts) {
+      [final hour?, final minute?, ...] => hour * 60 + minute,
+      _ => 24 * 60,
+    };
+  }
+
+  final rows = [
+    for (final e in events) (placeInDay(e.span, day), event(e)),
+    for (final t in tasks) (due(t), task(t)),
+  ];
+  // Only a stable sort keeps the appointment first and each kind in order.
+  mergeSort(rows, compare: (a, b) => a.$1.compareTo(b.$1));
+  return [for (final row in rows) row.$2];
+}
 
 /// The shifts, collections and due tasks the device holds, by day
 /// (`YYYY-MM-DD`).

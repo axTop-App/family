@@ -2,6 +2,8 @@
 /// checked as the web app checks it, and the body `POST` and `PUT` take.
 library;
 
+import 'dart:math' show pow;
+
 import 'package:flutter/foundation.dart';
 
 import '../money/money.dart' show currencyDigits;
@@ -127,6 +129,7 @@ class SplitPrefill {
     required this.cents,
     required this.currency,
     required this.date,
+    this.mills,
     this.people = const [],
   });
 
@@ -134,6 +137,9 @@ class SplitPrefill {
 
   /// The amount without its sign.
   final int cents;
+
+  /// The same in thousandths, where the currency has three places.
+  final int? mills;
   final String currency;
 
   /// `YYYY-MM-DD`.
@@ -227,9 +233,15 @@ class SplitExpenseDraft {
       for (final id in prefill.people)
         if (fresh.members.contains(id)) id,
     };
+    final digits = currencyDigits(prefill.currency);
     return fresh.copyWith(
       title: prefill.title,
-      amount: splitShown(prefill.cents.abs(), currencyDigits(prefill.currency)),
+      amount: splitShown(
+        // From thousandths to the smallest unit of the currency.
+        ((prefill.mills ?? prefill.cents * 10).abs() * pow(10, digits) / 1000)
+            .round(),
+        digits,
+      ),
       currency: prefill.currency,
       participants: inGroup.isEmpty ? null : inGroup,
     );

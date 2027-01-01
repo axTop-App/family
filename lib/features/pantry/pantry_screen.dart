@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -319,6 +320,18 @@ class _PantryListState extends ConsumerState<PantryList> {
   final _search = TextEditingController();
   PantryFilter _filter = const PantryAll();
 
+  /// What "runs short" showed last, and the product whose amount is being
+  /// changed there: it keeps its place, also once there is enough of it, so
+  /// that the next tap does not hit another one.
+  var _lowShown = <int>[];
+  ({int product, int index})? _held;
+
+  void _hold(int product) {
+    if (_held?.product == product) return;
+    final index = _lowShown.indexOf(product);
+    setState(() => _held = index < 0 ? null : (product: product, index: index));
+  }
+
   @override
   void dispose() {
     _search.dispose();
@@ -370,6 +383,20 @@ class _PantryListState extends ConsumerState<PantryList> {
               : p.total / p.minQuantity!;
           return share(a).compareTo(share(b));
         });
+    final held = switch (_held) {
+      null => null,
+      (:final product, index: _) =>
+        stock.products
+            .where((p) => p.id == product && search.name(p.name))
+            .firstOrNull,
+    };
+    final lowShown = [...low];
+    if (held != null) {
+      lowShown
+        ..removeWhere((p) => p.id == held.id)
+        ..insert(math.min(_held!.index, lowShown.length), held);
+    }
+    _lowShown = [for (final product in lowShown) product.id];
     final places = [
       for (final location in stock.locations)
         (location, items.where((i) => i.locationId == location.id).length),
@@ -378,7 +405,7 @@ class _PantryListState extends ConsumerState<PantryList> {
     final filter = switch (_filter) {
       PantryExpired() when expired.isEmpty => const PantryAll(),
       PantrySoon() when soon.isEmpty => const PantryAll(),
-      PantryLow() when low.isEmpty => const PantryAll(),
+      PantryLow() when lowShown.isEmpty => const PantryAll(),
       PantryAt(:final location) when !places.any((p) => p.$1.id == location) =>
         const PantryAll(),
       final other => other,
@@ -408,7 +435,10 @@ class _PantryListState extends ConsumerState<PantryList> {
               : Icon(icon, size: 18),
           label: Text(label),
           selected: selected,
-          onSelected: (_) => setState(() => _filter = value),
+          onSelected: (_) => setState(() {
+            _filter = value;
+            _held = null;
+          }),
         ),
       );
     }
@@ -442,7 +472,7 @@ class _PantryListState extends ConsumerState<PantryList> {
           );
         }
         children.addAll([
-          for (final product in low)
+          for (final product in lowShown)
             if (product.batches.length == 1)
               _batch(product.batches.single)
             else
@@ -522,7 +552,7 @@ class _PantryListState extends ConsumerState<PantryList> {
           child: TextField(
             key: const ValueKey('pantry search'),
             controller: _search,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => setState(() => _held = null),
             textInputAction: TextInputAction.search,
             decoration: searchDecoration(
               context,
@@ -533,7 +563,10 @@ class _PantryListState extends ConsumerState<PantryList> {
                       tooltip: MaterialLocalizations.of(context)
                           .deleteButtonTooltip,
                       icon: const Icon(Icons.clear),
-                      onPressed: () => setState(_search.clear),
+                      onPressed: () => setState(() {
+                        _search.clear();
+                        _held = null;
+                      }),
                     ),
             ),
           ),
@@ -558,7 +591,7 @@ class _PantryListState extends ConsumerState<PantryList> {
                   const PantrySoon(),
                   icon: Icons.schedule,
                 ),
-              if (low.isNotEmpty)
+              if (low.isNotEmpty || filter is PantryLow)
                 chip(
                   'low',
                   '${l.pantryFilterLow} ${low.length}',
@@ -606,6 +639,7 @@ class _PantryListState extends ConsumerState<PantryList> {
       today: today,
       canWrite: canWrite,
       canShop: canShop,
+      onStep: product == null ? null : () => _hold(product.id),
     );
   }
 
@@ -663,11 +697,15 @@ class PantryBatchTile extends ConsumerStatefulWidget {
     this.showPlace = true,
     this.canWrite = false,
     this.canShop = false,
+    this.onStep,
   });
 
   final PantryItem item;
   final PantryProduct? product;
   final DateTime today;
+
+  /// Called with each tap on "−" and "+".
+  final VoidCallback? onStep;
 
   /// What the row is called; the name of the batch where it is `null`.
   final String? title;
@@ -691,11 +729,38 @@ class _PantryBatchTileState extends ConsumerState<PantryBatchTile> {
   Timer? _wait;
   var _sending = false;
 
+  // What is said once the row is gone; its context is no more then.
+  late ScaffoldMessengerState _messenger;
+  PantryWriter? _writer;
+  late AppLocalizations _l;
+
   bool get _idle => _wait == null && !_sending;
 
   void _follow() {
     _quantity = widget.item.quantity;
     _version = widget.item.version;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.of(context);
+    _l = context.l10n;
+  }
+
+  /// Says that a step sent while the row went away did not land, or that
+  /// nobody knows.
+  void _tellAfterwards(String name, PantryFailure? failure) {
+    if (failure == null || !_messenger.mounted) return;
+    _messenger.showSnackBar(
+      SnackBar(
+        content: Text(switch (failure) {
+          PantryFailure.unanswered ||
+          PantryFailure.temporary => _l.pantryStepUnclear(name),
+          _ => _l.pantryStepDropped(name),
+        }),
+      ),
+    );
   }
 
   @override
@@ -712,13 +777,20 @@ class _PantryBatchTileState extends ConsumerState<PantryBatchTile> {
     if (_wait != null) {
       _wait!.cancel();
       _wait = null;
-      final writer = ref.read(pantryWriterProvider);
-      if (writer != null && !_sending) unawaited(_sendAll(writer));
+      final writer = _writer;
+      if (writer != null && !_sending) {
+        final name = widget.item.name;
+        unawaited(
+          _sendAll(writer).then((failure) => _tellAfterwards(name, failure)),
+        );
+      }
     }
     super.dispose();
   }
 
   void _step(double by) {
+    widget.onStep?.call();
+    _writer = ref.read(pantryWriterProvider);
     final next = ((_quantity + by) * 100).roundToDouble() / 100;
     setState(() => _quantity = next < 0 ? 0 : next);
     _wait?.cancel();
@@ -751,11 +823,12 @@ class _PantryBatchTileState extends ConsumerState<PantryBatchTile> {
     if (_sending) return;
     final l = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
+    final name = widget.item.name;
     final writer = ref.read(pantryWriterProvider);
     final failure = writer == null
         ? PantryFailure.offline
         : await _sendAll(writer);
-    if (!mounted) return;
+    if (!mounted) return _tellAfterwards(name, failure);
     if (failure == null) {
       // Somebody else changed it right after.
       final now = widget.item.version;

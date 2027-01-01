@@ -92,6 +92,16 @@ void main() {
       expect(server.requests, isNot(contains('GET /shopping/$list/items')));
     });
 
+    test('a list whose estimates moved along is read again', () async {
+      final list = server.addList('Liste');
+      await engine.run();
+      server.estimatesMoved = true;
+      await shopping.addItem(await localListId(list), name: 'Milch');
+      server.requests.clear();
+      await engine.run();
+      expect(server.requests, contains('GET /shopping/$list/items'));
+    });
+
     test('ticking back and forth offline becomes one request', () async {
       final list = server.addList('Liste');
       final item = server.addItem(list, 'Milch');

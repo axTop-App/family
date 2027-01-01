@@ -461,6 +461,7 @@ void main() {
     tester,
   ) async {
     app.server.tracedAccounts.add(2);
+    app.server.openTasksLeft = 3;
     await show(tester);
 
     await tapText(tester, 'Ben');
@@ -470,9 +471,13 @@ void main() {
     await app.settle(tester);
 
     expect(
-      find.text('Ben deaktiviert. Die Einträge bleiben erhalten.'),
+      find.text(
+        'Ben deaktiviert. Die Einträge bleiben erhalten. '
+        'Noch zugewiesene offene Aufgaben: 3.',
+      ),
       findsOneWidget,
     );
+    await app.settle(tester);
     expect(find.text('ben · Familienmitglied · Ehemalig'), findsOneWidget);
     await done(tester);
   });

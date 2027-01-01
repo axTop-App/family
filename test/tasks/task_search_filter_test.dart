@@ -328,6 +328,27 @@ void main() {
       expect(find.text('Fenster putzen'), findsOneWidget);
     });
 
+    testWidgets('"Bis heute fällig" stands over the list and goes with its '
+        'cross', (tester) async {
+      await open(tester);
+      final shown = find.byKey(const ValueKey('due today chip'));
+      expect(shown, findsNothing);
+      await tester.tap(filterButton);
+      await tester.pumpAndSettle();
+      await chip(tester, 'due today');
+      await closeSheet(tester);
+      expect(shown, findsOneWidget);
+      expect(badge(tester), 1);
+
+      await tester.tap(
+        find.descendant(of: shown, matching: find.byIcon(Icons.clear)),
+      );
+      await tester.pumpAndSettle();
+      expect(shown, findsNothing);
+      expect(badge(tester), 0);
+      expect(find.text('Geschenk kaufen'), findsOneWidget);
+    });
+
     testWidgets('a category narrows it', (tester) async {
       await open(tester);
       await tester.tap(filterButton);

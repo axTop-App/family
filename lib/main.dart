@@ -29,6 +29,7 @@ import 'core/sync/sync_controller.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/status_bar_style.dart';
 import 'core/widgets/common.dart';
+import 'core/widgets/form_guard.dart';
 import 'features/screensaver/screensaver_host.dart';
 import 'features/today/today_widget.dart';
 import 'features/onboarding/onboarding_screen.dart';
@@ -124,13 +125,21 @@ class _YuvomiAppState extends ConsumerState<YuvomiApp> {
     super.dispose();
   }
 
+  /// Whether what leads elsewhere from outside may do so: a form with
+  /// something unsaved asks first.
+  Future<bool> _mayLeave() => FormGuard.mayLeave(
+    ref.read(routerProvider).routerDelegate.navigatorKey.currentContext,
+  );
+
   /// Takes the person to what the reminder is about, in the app. The
-  /// reminder is settled either way.
+  /// reminder is settled with it.
   Future<void> _onReminderTap(ReminderResponse response) async {
     // "Done" and "Later" are answered without the app.
     if (response.action != null) return;
     final session = await ref.read(authProvider.future);
     if (!mounted || session == null) return;
+    // Who stays with a form keeps the reminder as well.
+    if (!await _mayLeave() || !mounted) return;
     final destination = await ref
         .read(reminderAnswersProvider)
         .tapped(response.payload);
@@ -162,6 +171,7 @@ class _YuvomiAppState extends ConsumerState<YuvomiApp> {
     if (shortcut == null) return _onShare(uri);
     final session = await ref.read(authProvider.future);
     if (!mounted || session == null) return;
+    if (!await _mayLeave() || !mounted) return;
     ref.read(routerProvider).go(shortcut.route(session));
   }
 
@@ -207,6 +217,11 @@ class _YuvomiAppState extends ConsumerState<YuvomiApp> {
         return;
       }
     }
+    if (!await _mayLeave()) {
+      await SharedContent.discard(cache);
+      return;
+    }
+    if (!mounted) return;
     ref.read(pendingShareProvider.notifier).set(content);
     router.go('/today');
     unawaited(router.push('/share'));

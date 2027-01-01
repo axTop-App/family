@@ -576,14 +576,23 @@ class MemberAdmin {
     await _followed();
   }
 
-  Future<MemberRemoval> remove(MemberAccount account) async {
+  /// Removes [account], and says how many open tasks a deactivated one still
+  /// has; a server before v2.104.0 does not count them.
+  Future<({MemberRemoval outcome, int openTasks})> remove(
+    MemberAccount account,
+  ) async {
     final answer = await _send(
       (api) => api.delete('/auth/users/${account.id}'),
     );
     await _followed();
-    return answer is Map<String, dynamic> && answer['outcome'] == 'deactivated'
-        ? MemberRemoval.deactivated
-        : MemberRemoval.deleted;
+    final data = answer is Map<String, dynamic> ? answer : const {};
+    final open = data['open_tasks'];
+    return (
+      outcome: data['outcome'] == 'deactivated'
+          ? MemberRemoval.deactivated
+          : MemberRemoval.deleted,
+      openTasks: open is int ? open : 0,
+    );
   }
 }
 

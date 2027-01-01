@@ -31,6 +31,10 @@ const _pollInterval = Duration(seconds: 30);
 /// reached. A part of [_pollInterval].
 const _offlinePollInterval = Duration(seconds: 5);
 
+/// How often it is asked whether another device changed something, where the
+/// server counts changes. A multiple of [_offlinePollInterval].
+const _livePollInterval = Duration(seconds: 10);
+
 /// Changes made in quick succession go out together.
 const _debounce = Duration(milliseconds: 350);
 
@@ -109,7 +113,13 @@ class SyncController extends Notifier<SyncStatus> {
       final due =
           ticks % (_pollInterval.inSeconds ~/ _offlinePollInterval.inSeconds) ==
           0;
-      if (due || state.phase == SyncPhase.offline) request();
+      if (due || state.phase == SyncPhase.offline) {
+        request();
+      } else if (ticks %
+              (_livePollInterval.inSeconds ~/ _offlinePollInterval.inSeconds) ==
+          0) {
+        unawaited(lookForChanges());
+      }
     });
     _lifecycle = AppLifecycleListener(
       onResume: () {
@@ -186,6 +196,20 @@ class SyncController extends Notifier<SyncStatus> {
       await job();
     } catch (e, stack) {
       debugPrint('background job: $e\n$stack');
+    }
+  }
+
+  /// Asks the server whether another device changed something, and starts a
+  /// sync if so.
+  Future<void> lookForChanges() async {
+    final engine = _engine;
+    if (engine == null || _running != null || state.phase != SyncPhase.idle) {
+      return;
+    }
+    if (await engine.changedElsewhere() &&
+        ref.mounted &&
+        identical(engine, _engine)) {
+      request();
     }
   }
 

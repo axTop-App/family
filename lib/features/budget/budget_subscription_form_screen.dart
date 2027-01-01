@@ -15,9 +15,9 @@ import '../../core/budget/budget_writer.dart';
 import '../../core/documents/document_source.dart';
 import '../../core/look/clock.dart';
 import '../../core/money/money.dart';
-import '../../core/time/clock.dart';
 import '../../core/widgets/color_dots.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import '../documents/documents_providers.dart'
     show documentSourceFailureText, documentSourceProvider;
@@ -167,7 +167,7 @@ class _BudgetSubscriptionFormScreenState
         ? null
         : all.subscriptions.where((s) => s.id == id).firstOrNull;
     _subscription = subscription;
-    final today = ref.read(clockProvider);
+    final today = ref.read(budgetTodayProvider);
     var draft = subscription == null
         ? BudgetSubscriptionDraft(
             currency: all.baseCurrency,
@@ -324,7 +324,8 @@ class _BudgetSubscriptionFormScreenState
   /// what is paid by now could not be read.
   Future<({bool asked, String? missed})> _askMissed() async {
     final l = context.l10n;
-    final today = DateFormat('yyyy-MM-dd').format(ref.read(clockProvider));
+    final today = DateFormat('yyyy-MM-dd')
+        .format(ref.read(budgetTodayProvider));
     var open = _draft.missedPayments(_subscription, today);
     if (open == null) return (asked: true, missed: null);
     final subscription = _subscription;
@@ -429,7 +430,7 @@ class _BudgetSubscriptionFormScreenState
     // Else the keyboard comes back for the last field once the dialog
     // closes.
     FocusManager.instance.primaryFocus?.unfocus();
-    final today = ref.read(clockProvider);
+    final today = ref.read(budgetTodayProvider);
     final picked = await showDatePicker(
       context: context,
       initialDate: DateTime.tryParse(shown) ?? today,
@@ -598,7 +599,7 @@ class _BudgetSubscriptionFormScreenState
     }
     final error = _ready ? null : (listRead.error ?? metaRead.error);
     final missing = !_adding && _ready && _subscription == null;
-    return PopScope(
+    return FormGuard(
       canPop: _closing || !_ready || !_dirty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_leave());

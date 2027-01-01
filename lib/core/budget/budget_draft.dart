@@ -28,6 +28,13 @@ enum BudgetDraftFault {
 /// An amount as a person types it, in cents: `3,50`, `3.50`, `1.234,56`
 /// or `1,234.56`; `null` for what is no amount of money.
 int? budgetCentsOf(String text) {
+  final mills = budgetMillsOf(text);
+  return mills == null ? null : mills ~/ 10;
+}
+
+/// The same in thousandths, with at most [digits] places: three for a
+/// currency like the Kuwaiti dinar.
+int? budgetMillsOf(String text, [int digits = 2]) {
   var value = text.trim().replaceAll(' ', '').replaceAll(' ', '');
   if (value.startsWith('-') || value.startsWith('+')) return null;
   final comma = value.lastIndexOf(',');
@@ -40,21 +47,26 @@ int? budgetCentsOf(String text) {
   } else {
     value = value.replaceAll(',', '.');
   }
-  if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value)) return null;
+  if (!RegExp('^\\d+(\\.\\d{1,$digits})?\$').hasMatch(value)) return null;
   final parts = value.split('.');
   final whole = int.tryParse(parts.first);
   if (whole == null) return null;
-  final cents = parts.length == 2 ? int.parse(parts[1].padRight(2, '0')) : 0;
-  return whole * 100 + cents;
+  final rest = parts.length == 2 ? int.parse(parts[1].padRight(3, '0')) : 0;
+  return whole * 1000 + rest;
 }
 
 /// [cents] as a form shows it: without a sign, with a comma.
-String budgetCentsText(int cents) {
-  final value = cents.abs();
-  final rest = value % 100;
+String budgetCentsText(int cents) => budgetMillsText(cents * 10);
+
+/// [mills] the same way, with a third place only where there is one.
+String budgetMillsText(int mills) {
+  final value = mills.abs();
+  final rest = value % 1000;
+  final places = rest.toString().padLeft(3, '0');
   return rest == 0
-      ? '${value ~/ 100}'
-      : '${value ~/ 100},${rest.toString().padLeft(2, '0')}';
+      ? '${value ~/ 1000}'
+      : '${value ~/ 1000},'
+            '${rest % 10 == 0 ? places.substring(0, 2) : places}';
 }
 
 /// Whether [entry] itself waits for the person to book it: not the first
@@ -85,6 +97,7 @@ class BudgetDraft {
     this.smoothed = false,
     this.end,
     this.seriesFrom,
+    this.digits = 2,
   });
 
   /// The form of [entry]. The rhythm is only that of the first entry: an
@@ -97,8 +110,13 @@ class BudgetDraft {
   /// A transfer in a series shows the [rhythm] read with it at every
   /// entry. Its category is that of the side that leaves; read from the
   /// other side it stays empty and is not sent.
-  factory BudgetDraft.of(BudgetEntry entry, {BudgetRhythm? rhythm}) {
-    final draft = BudgetDraft._of(entry);
+  /// The amount shows as many places as its currency has, at most [digits].
+  factory BudgetDraft.of(
+    BudgetEntry entry, {
+    BudgetRhythm? rhythm,
+    int digits = 2,
+  }) {
+    final draft = BudgetDraft._of(entry, digits);
     if (!entry.transfer) return draft;
     final arriving = entry.income;
     final shown = arriving
@@ -115,18 +133,21 @@ class BudgetDraft {
     );
   }
 
-  factory BudgetDraft._of(BudgetEntry entry) => BudgetDraft(
+  factory BudgetDraft._of(BudgetEntry entry, int digits) => BudgetDraft(
+    digits: digits,
     date: entry.date,
     income: !entry.transfer && entry.income,
     transfer: entry.transfer,
     toAccountId: entry.transfer
         ? (entry.income ? entry.accountId : entry.transferAccountId)
         : null,
-    amount: budgetCentsText(
-      entry.seriesStart && entry.smoothed
-          ? entry.fullCents ?? entry.cents
-          : entry.cents,
-    ),
+    amount: entry.seriesStart && entry.smoothed
+        ? _shown(
+            entry.fullCents ?? entry.cents,
+            entry.fullCents == null ? entry.mills : entry.fullMills,
+            digits,
+          )
+        : _shown(entry.cents, entry.mills, digits),
     title: entry.title,
     category: entry.category,
     subcategory: entry.subcategory,
@@ -146,6 +167,11 @@ class BudgetDraft {
     end: entry.seriesStart ? entry.seriesEnd : null,
     seriesFrom: entry.seriesStart ? entry.seriesFrom : null,
   );
+
+  static String _shown(int cents, int? mills, int digits) =>
+      digits > 2 && mills != null
+      ? budgetMillsText(mills)
+      : budgetCentsText(cents);
 
   /// `YYYY-MM-DD`.
   final String date;
@@ -195,7 +221,12 @@ class BudgetDraft {
   /// The day [end] must not lie before.
   String get beginsOn => seriesFrom ?? date;
 
-  int? get cents => budgetCentsOf(amount);
+  /// How many places the amount may have: two, three where the currency has
+  /// them.
+  final int digits;
+
+  /// In thousandths of the main unit.
+  int? get mills => budgetMillsOf(amount, digits);
 
   /// What "book only after confirmation" shows: the switch is one for the
   /// series and for the entry alone.
@@ -225,7 +256,9 @@ class BudgetDraft {
     bool? pending,
     bool? smoothed,
     String? Function()? end,
+    int? digits,
   }) => BudgetDraft(
+    digits: digits ?? this.digits,
     date: date ?? this.date,
     income: income ?? this.income,
     transfer: transfer ?? this.transfer,
@@ -252,8 +285,8 @@ class BudgetDraft {
     // Without a title the form fills one in: that of the transfer, or
     // the name of the category.
     if (title.trim().length > budgetTitleMax) return BudgetDraftFault.title;
-    final cents = this.cents;
-    if (cents == null || cents <= 0) return BudgetDraftFault.amount;
+    final mills = this.mills;
+    if (mills == null || mills <= 0) return BudgetDraftFault.amount;
     if (transfer) {
       if (accountId == null ||
           toAccountId == null ||
@@ -271,7 +304,17 @@ class BudgetDraft {
   }
 
   /// The amount with the sign of an expense or income, in the main unit.
-  num get _signed => (income ? 1 : -1) * (cents ?? 0) / 100;
+  num get _signed => (income ? 1 : -1) * (mills ?? 0) / 1000;
+
+  /// Whether the amount and what it stands for are those of [before]. It is
+  /// then not sent: the server keeps it to the last place, and the rate it
+  /// was booked with.
+  bool _sameAmount(BudgetDraft before) =>
+      amount.trim() == before.amount.trim() &&
+      income == before.income &&
+      transfer == before.transfer &&
+      repeat == before.repeat &&
+      smoothed == before.smoothed;
 
   /// The values of the entry itself. [personal] sends who sees it.
   Map<String, Object?> _values({required bool personal}) => {
@@ -332,8 +375,12 @@ Map<String, Object?> budgetEntryBody(
   BudgetEntry entry,
   BudgetDraft after, {
   required bool personal,
+  BudgetDraft? before,
 }) => {
-  ...after._values(personal: personal),
+  ...after._values(personal: personal)..removeWhere(
+    (key, _) =>
+        key == 'amount' && after._sameAmount(before ?? BudgetDraft.of(entry)),
+  ),
   'date': after.date,
   if (!entry.occurrence)
     if (after.repeat)
@@ -411,7 +458,7 @@ Map<String, Object?> _transferValues(
   final title = draft.title.trim();
   return {
     'title': title.isEmpty ? fallbackTitle : title,
-    'amount': (draft.cents ?? 0) / 100,
+    'amount': (draft.mills ?? 0) / 1000,
     'from_account_id': draft.accountId,
     'to_account_id': draft.toAccountId,
     if (draft.category.isNotEmpty) ...{
@@ -433,8 +480,15 @@ Map<String, Object?> budgetTransferBody(
   required bool personal,
   bool create = true,
   BudgetEntry? entry,
+  BudgetDraft? before,
 }) => {
-  ..._transferValues(draft, fallbackTitle, personal: personal),
+  ..._transferValues(draft, fallbackTitle, personal: personal)..removeWhere(
+    (key, _) =>
+        key == 'amount' &&
+        !create &&
+        before != null &&
+        draft._sameAmount(before),
+  ),
   'date': draft.date,
   if (create)
     if (draft.repeat)

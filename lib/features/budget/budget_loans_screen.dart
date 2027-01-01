@@ -9,7 +9,6 @@ import 'package:uuid/uuid.dart';
 import '../../core/budget/budget.dart';
 import '../../core/budget/budget_writer.dart';
 import '../../core/providers.dart';
-import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
 import 'budget_providers.dart';
@@ -76,7 +75,7 @@ Future<void> payBudgetLoan(
   // The page may be gone when the person takes the payment back.
   final container = ProviderScope.containerOf(context, listen: false);
   final writer = ref.read(budgetWriterProvider);
-  final body = loan.nextPayment(dayKey(ref.read(clockProvider)));
+  final body = loan.nextPayment(dayKey(ref.read(budgetTodayProvider)));
   if (body == null) return;
   void say(String text, {SnackBarAction? action}) => messenger
     ..clearSnackBars()

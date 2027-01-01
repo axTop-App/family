@@ -403,11 +403,8 @@ void main() {
       await tester.tap(find.byTooltip('Neues Darlehen'));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/more/budget/loans/new');
-      await choose(
-        tester,
-        'Verliehen (kommt zurück)',
-        'Aufgenommen (wird abbezahlt)',
-      );
+      // As in the web app a new one starts as borrowed.
+      expect(find.text('Aufgenommen (wird abbezahlt)'), findsOne);
       expect(field('Kreditgeber'), findsOne);
       await type(tester, 'Kreditgeber', 'Tante Grete');
       await type(tester, 'Gesamtbetrag', '1200');
@@ -455,7 +452,7 @@ void main() {
       await type(tester, 'Bereits gezahlte Raten', '5');
       await type(tester, 'Raten', '2');
       expect(paidField(tester), '5');
-      await type(tester, 'Person', 'Lais');
+      await type(tester, 'Kreditgeber', 'Lais');
       await type(tester, 'Gesamtbetrag', '100');
       await tester.tap(find.text('Hinzufügen'));
       await tester.pumpAndSettle();
@@ -477,7 +474,7 @@ void main() {
       expect(find.text('Person ist erforderlich'), findsOne);
       expect(server.budgetLoanSaves, isEmpty);
       // Typing takes the message away.
-      await type(tester, 'Person', 'Lais');
+      await type(tester, 'Kreditgeber', 'Lais');
       expect(find.text('Person ist erforderlich'), findsNothing);
     });
 
@@ -596,7 +593,7 @@ void main() {
 
     testWidgets('another currency needs its rate', (tester) async {
       await pump(tester, at: '/more/budget/loans/new');
-      await type(tester, 'Person', 'Lais');
+      await type(tester, 'Kreditgeber', 'Lais');
       await type(tester, 'Gesamtbetrag', '100');
       await type(tester, 'Raten', '5');
       await tester.scrollUntilVisible(
@@ -631,7 +628,7 @@ void main() {
       tester,
     ) async {
       await pump(tester, at: '/more/budget/loans/new');
-      await type(tester, 'Person', 'Lais');
+      await type(tester, 'Kreditgeber', 'Lais');
       await type(tester, 'Gesamtbetrag', '100');
       await type(tester, 'Raten', '5');
       server.offline = true;

@@ -473,6 +473,18 @@ void main() {
       expect(contactImportMax, 500);
     });
 
+    test('a card without a name is called after the company, or else after '
+        'the e-mail address', () {
+      expect(
+        one([r'ORG:Stadtwerke\, Köln;Abrechnung', 'EMAIL:a@b.de']).name,
+        'Stadtwerke, Köln',
+      );
+      expect(one(['N:;;;;', 'FN:', 'EMAIL:a@b.de']).name, 'a@b.de');
+      expect(one(['N:Berg;Jana;;;', 'ORG:Stadtwerke']).name, 'Jana Berg');
+      // A number alone is no name.
+      expect(readVCards(card(['TEL:0221 1'])).contacts, isEmpty);
+    });
+
     test('what the server would not take is cut or left out, and the '
         'contact says so', () {
       VCardContact read(List<String> lines) =>
@@ -499,7 +511,7 @@ void main() {
         'TEL:${'9' * 101}',
         'TEL;TYPE=X-${'l' * 60}:77',
         'EMAIL:keine',
-        'EMAIL:${'a' * 200}@b',
+        'EMAIL:${'a' * 255}@b',
         'EMAIL:a@b',
       ]);
       expect(entries.fitted, isTrue);

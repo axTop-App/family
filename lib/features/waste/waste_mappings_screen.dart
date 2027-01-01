@@ -11,6 +11,7 @@ import '../../core/waste/waste_sources.dart';
 import '../../core/waste/waste_types.dart';
 import '../../core/waste/waste_writer.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import '../documents/documents_providers.dart';
 import 'waste_types_screen.dart' show wasteTypeChipMark;
@@ -365,7 +366,7 @@ class _WasteMappingsViewState extends State<WasteMappingsView> {
     final scheme = theme.colorScheme;
     final muted = TextStyle(color: scheme.onSurfaceVariant);
     final draft = _draft;
-    return PopScope(
+    return FormGuard(
       // While a change is on its way the page stays: what the server
       // answers belongs to it.
       canPop: !_writing && (_closing || !(draft?.changed ?? false)),

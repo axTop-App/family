@@ -28,6 +28,9 @@ String dayRangeLabel(String locale, EventSpan span) {
   final end = span.endClock;
   if (start != null && end != null) {
     String moment(DateTime at) => dayAndClock(day, at, locale);
+    if (span.endDay != null) {
+      return '${moment(start)} – ${day.format(parseDay(span.lastDay)!)}';
+    }
     return '${moment(start)} – ${moment(end)}';
   }
   final first = parseDay(span.firstDay);

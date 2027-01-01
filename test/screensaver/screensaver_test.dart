@@ -115,6 +115,27 @@ void main() {
         numericDate(photos[1].takenAt!, formats),
       );
       expect(screensaverCaption(photos[2], formats), 'Bonn');
+      // The day at the place of the photo comes before the moment, and the
+      // moment is read in the household's zone.
+      const late = '2026-07-14T23:30:00.000Z';
+      String caption(Map<String, dynamic> row, String zone) =>
+          screensaverCaption(
+            ScreensaverPhoto.of({'id': 'x', ...row})!,
+            formats,
+            zone: zone,
+          );
+      expect(
+        caption({'takenAt': late, 'takenOn': '2026-07-13'}, 'Europe/Berlin'),
+        numericDate(DateTime(2026, 7, 13), formats),
+      );
+      expect(
+        caption({'takenAt': late, 'takenOn': null}, 'Europe/Berlin'),
+        numericDate(DateTime(2026, 7, 15), formats),
+      );
+      expect(
+        caption({'takenAt': late}, 'America/New_York'),
+        numericDate(DateTime(2026, 7, 14), formats),
+      );
       expect(ScreensaverPhoto.of({'id': ''}), isNull);
       expect(ScreensaverPhoto.of('x'), isNull);
     });

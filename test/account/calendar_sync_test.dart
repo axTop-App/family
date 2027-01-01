@@ -305,6 +305,37 @@ void main() {
     expect(app.server.requests, contains('GET /tasks'));
   });
 
+  testWidgets('an account whose run failed says why, each in its words', (
+    tester,
+  ) async {
+    connected();
+    await show(tester);
+    for (final (reason, status, text) in [
+      ('remote_auth_failed', null, 'Der Server hat die Anmeldung abgelehnt.'),
+      ('remote_http_status', 503, 'Der Server hat mit Status 503'),
+      ('remote_unreachable', null, 'Der Server ist nicht erreichbar.'),
+      ('remote_redirect_refused', null, 'unverschlüsselte Adresse'),
+      ('remote_failed', null, 'Die Anfrage an den Server ist gescheitert.'),
+      ('caldav_sync_calendar_unreadable', null, 'ließ sich nicht lesen'),
+      ('caldav_sync_nothing_listed', null, 'keine Kalender oder Listen'),
+      ('caldav_sync_failed', null, 'CalDAV-Synchronisation fehlgeschlagen'),
+      ('something_new', null, 'CalDAV-Synchronisation fehlgeschlagen'),
+    ]) {
+      app.server.caldavRunErrors[4] = {
+        'reason': reason,
+        if (status != null) 'params': {'status': status},
+      };
+      await tapText(tester, 'Jetzt synchronisieren');
+      // In the message and under the account.
+      expect(find.textContaining(text), findsNWidgets(2), reason: reason);
+      expect(find.textContaining('Zuletzt mit Fehlern'), findsOneWidget);
+    }
+    app.server.caldavRunErrors.clear();
+    await tapText(tester, 'Jetzt synchronisieren');
+    expect(find.textContaining('Zuletzt mit Fehlern'), findsNothing);
+    expect(find.text('CalDAV-Synchronisation erfolgreich'), findsOneWidget);
+  });
+
   testWidgets('refreshing reads the calendars anew at the foreign server', (
     tester,
   ) async {

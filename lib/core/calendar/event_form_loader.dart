@@ -9,6 +9,7 @@ import 'calendar_reader.dart';
 import 'calendar_window.dart';
 import 'event_people.dart';
 import 'event_reminders.dart';
+import 'event_draft.dart' show SeriesHead;
 import 'event_scope.dart';
 import 'sync_targets.dart';
 
@@ -120,7 +121,7 @@ class EventFormData {
     this.gone = false,
     this.primaryAssignee,
     this.calendarId,
-    this.seriesStart,
+    this.series,
     this.members = const [],
     this.calendars = const [],
     this.reminders = const LoadedReminders.none(),
@@ -151,9 +152,11 @@ class EventFormData {
   final int? primaryAssignee;
   final int? calendarId;
 
-  /// For "all occurrences": the start of the series as the server wrote
-  /// it. `null` when it could not be read.
-  final String? seriesStart;
+  /// For "all occurrences": the series as the server wrote it. `null` when
+  /// it could not be read.
+  final SeriesHead? series;
+
+  String? get seriesStart => series?.start;
 
   /// The people to choose from: the household where the server could be
   /// asked, otherwise who the device knows.
@@ -262,9 +265,9 @@ class EventFormLoader {
     final fresh = row != null;
     final target = EventTarget.of(row ?? held);
 
-    final seriesStart = scope == EventScope.all && !gone
-        ? _ask(() => _seriesStart(target, json), null)
-        : Future<String?>.value();
+    final series = scope == EventScope.all && !gone
+        ? _ask(() => readSeries(target), null)
+        : Future<SeriesHead?>.value();
     final reminders = fresh
         ? _ask(
             () => _reminders(row, json!, scope, zone),
@@ -291,7 +294,7 @@ class EventFormLoader {
           json != null &&
           ((json['external_source'] ?? 'local') == 'local' ||
               current.leavesOwnCalendar),
-      seriesStart: await _notFoundIsNull(seriesStart),
+      series: await _notFoundIsNull(series),
       members: await members,
       calendars: await calendars,
       reminders: loadedReminders,
@@ -355,11 +358,24 @@ class EventFormLoader {
     );
   }
 
-  /// For a save that moves a whole series: the start of the series, where
-  /// the form could not read it when it opened. Throws an [ApiException]
-  /// when it still cannot be read.
-  Future<String?> readSeriesStart(EventTarget target) =>
-      _seriesStart(target, null);
+  /// The series of [target] itself, for a change of all its occurrences.
+  /// Throws an [ApiException] when it cannot be read.
+  Future<SeriesHead?> readSeries(EventTarget target) async {
+    final series = target.seriesId;
+    if (series == null) return null;
+    final answer = await api.get('/calendar/$series');
+    final data = answer is Map<String, dynamic> ? answer['data'] : null;
+    if (data is! Map<String, dynamic>) return null;
+    final start = data['start_datetime'];
+    final end = data['end_datetime'];
+    final zone = data['tzid'];
+    if (start is! String) return null;
+    return (
+      start: start,
+      end: end is String ? end : null,
+      zone: zone is String ? zone : null,
+    );
+  }
 
   /// For a save that moves an appointment whose reminders the form could
   /// not read when it opened: they are read now, so they can move along.
@@ -380,7 +396,7 @@ class EventFormLoader {
     );
   }
 
-  Future<String?> _notFoundIsNull(Future<String?> read) async {
+  Future<SeriesHead?> _notFoundIsNull(Future<SeriesHead?> read) async {
     try {
       return await read;
     } on ApiException {
@@ -439,10 +455,7 @@ class EventFormLoader {
     if (series == null) return null;
     final named = json?['reminder_anchor_start'];
     if (json?['reminder_owner_id'] == series && named is String) return named;
-    final answer = await api.get('/calendar/$series');
-    final data = answer is Map<String, dynamic> ? answer['data'] : null;
-    final start = data is Map<String, dynamic> ? data['start_datetime'] : null;
-    return start is String ? start : null;
+    return (await readSeries(target))?.start;
   }
 
   Future<List<DateTime>> _remindersOf(int owner) async {

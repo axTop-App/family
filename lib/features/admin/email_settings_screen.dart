@@ -8,18 +8,21 @@ import '../../core/account/own_account.dart';
 import '../../core/admin/admin_unlock.dart';
 import '../../core/email/email_settings.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import 'account_action.dart';
 
 /// What the page says about a test mail.
-String emailTestText(AppLocalizations l, EmailTestOutcome outcome) =>
-    switch (outcome) {
+String emailTestText(AppLocalizations l, EmailTestResult result) =>
+    switch (result.outcome) {
       EmailTestOutcome.sent => l.smtpTestSent,
       EmailTestOutcome.notConfigured => l.smtpTestNotConfigured,
       EmailTestOutcome.auth => l.smtpTestAuth,
       EmailTestOutcome.connection => l.smtpTestConnection,
       EmailTestOutcome.tls => l.smtpTestTls,
       EmailTestOutcome.rejected => l.smtpTestRejected,
+      EmailTestOutcome.greeting => l.smtpTestGreeting,
+      EmailTestOutcome.stalled => l.smtpTestStalled(result.step ?? ''),
       EmailTestOutcome.unknown => l.smtpTestUnknown,
       EmailTestOutcome.noRecipient => l.smtpTestNoRecipient,
     };
@@ -224,13 +227,13 @@ class _EmailSettingsScreenState extends ConsumerState<EmailSettingsScreen> {
       if (_draftOf(config).changed && !await _store(config, quiet: true)) {
         return;
       }
-      final outcome = await withAdministration(ref, l, _service.test);
+      final result = await withAdministration(ref, l, _service.test);
       if (!mounted) return;
       _tell(
         _Note(
-          emailTestText(l, outcome),
-          failed: outcome != EmailTestOutcome.sent,
-          toProfile: outcome == EmailTestOutcome.noRecipient,
+          emailTestText(l, result),
+          failed: result.outcome != EmailTestOutcome.sent,
+          toProfile: result.outcome == EmailTestOutcome.noRecipient,
         ),
       );
     } on AccountException catch (e) {
@@ -257,7 +260,7 @@ class _EmailSettingsScreenState extends ConsumerState<EmailSettingsScreen> {
     final l = context.l10n;
     final config = _config;
     final changed = config != null && _draftOf(config).changed;
-    return PopScope(
+    return FormGuard(
       canPop: !_busy && (_closing || !changed),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_busy) unawaited(_leave());

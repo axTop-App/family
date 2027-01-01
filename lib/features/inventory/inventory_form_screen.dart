@@ -21,6 +21,7 @@ import '../../core/time/clock.dart';
 import '../../core/time/household_time.dart';
 import '../../core/share/form_stash.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import '../documents/documents_providers.dart' show documentSourceProvider;
 import '../../core/widgets/square_photo_flow.dart';
@@ -641,7 +642,7 @@ class _InventoryFormState extends State<InventoryForm> {
       ));
     }
 
-    return PopScope(
+    return FormGuard(
       // While saving the form stays: what the server answers belongs to it.
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {

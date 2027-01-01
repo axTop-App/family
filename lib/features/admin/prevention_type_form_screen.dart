@@ -10,6 +10,7 @@ import '../../core/health/prevention_types.dart';
 import '../../core/icons/icon_picker_sheet.dart';
 import '../../core/widgets/common.dart';
 import 'account_action.dart';
+import '../../core/widgets/form_guard.dart';
 import '../health/prevention_pane.dart' show preventionIcon;
 import 'prevention_types_screen.dart';
 
@@ -167,7 +168,7 @@ class _PreventionTypeFormScreenState
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

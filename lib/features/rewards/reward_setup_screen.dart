@@ -270,10 +270,7 @@ class _RewardSetupScreenState extends ConsumerState<RewardSetupScreen> {
                     color: parseHexColor(member.color),
                     child: Text(
                       initialsOf(member.name),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
                   title: Text(member.name),

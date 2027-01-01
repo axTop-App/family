@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/health/cycle.dart';
 import '../../core/health/health_failure.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'cycle_parts.dart';
 import 'health_providers.dart';
 
@@ -164,107 +165,116 @@ class _CyclePeriodFormState extends ConsumerState<CyclePeriodForm> {
           cycleOverlaps(_start, _end, widget.args.periods, except: before?.id))
         l.cyclePeriodWarningOverlap,
     ];
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(before == null ? l.cyclePeriodAdd : l.cyclePeriodEdit),
-        actions: [
-          if (before != null)
-            IconButton(
-              key: const ValueKey('cycle period delete'),
-              tooltip: l.delete,
-              onPressed: _busy ? null : () => context.pop(CycleOutcome.delete),
-              icon: const Icon(Icons.delete_outline),
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            _date(
-              keyName: 'cycle period start',
-              label: l.cycleFieldStartDate,
-              value: _start,
-              onTap: () async {
-                final day = await _pick(_start);
-                if (day != null && mounted) setState(() => _start = day);
-              },
-            ),
-            const SizedBox(height: 16),
-            _date(
-              keyName: 'cycle period end',
-              label: l.cycleFieldEndDate,
-              value: _end,
-              onTap: () async {
-                final day = await _pick(_end, from: _start);
-                if (day != null && mounted) setState(() => _end = day);
-              },
-              clear: _end == null
-                  ? null
-                  : IconButton(
-                      key: const ValueKey('cycle period end clear'),
-                      tooltip: l.eventRemoveEnd,
-                      onPressed: () => setState(() => _end = null),
-                      icon: const Icon(Icons.clear),
-                    ),
-            ),
-            if (_endBeforeStart)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  l.cycleEndBeforeStart,
-                  key: const ValueKey('cycle period error'),
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+    return UnsavedGuard(
+      held: () => [_note.text, _start, _end, _visibility],
+      fields: [_note],
+      busy: _busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(before == null ? l.cyclePeriodAdd : l.cyclePeriodEdit),
+          actions: [
+            if (before != null)
+              IconButton(
+                key: const ValueKey('cycle period delete'),
+                tooltip: l.delete,
+                onPressed: _busy
+                    ? null
+                    : () => context.pop(CycleOutcome.delete),
+                icon: const Icon(Icons.delete_outline),
               ),
-            for (final warning in warnings)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(
-                  key: const ValueKey('cycle period warning'),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.info_outline,
-                      size: 18,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(warning)),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 16),
-            CycleVisibilityField(
-              value: _visibility,
-              onChanged: (value) => setState(() => _visibility = value),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              key: const ValueKey('cycle period note'),
-              controller: _note,
-              minLines: 2,
-              maxLines: 5,
-              textCapitalization: TextCapitalization.sentences,
-              inputFormatters: [LengthLimitingTextInputFormatter(cycleNoteMax)],
-              decoration: InputDecoration(labelText: l.cycleFieldNote),
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Text(
-                  _error!,
-                  key: const ValueKey('cycle period failed'),
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              ),
-            const SizedBox(height: 24),
-            FilledButton(
-              key: const ValueKey('cycle period save'),
-              onPressed: _busy || _endBeforeStart ? null : _save,
-              child: Text(before == null ? l.add : l.save),
-            ),
           ],
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _date(
+                keyName: 'cycle period start',
+                label: l.cycleFieldStartDate,
+                value: _start,
+                onTap: () async {
+                  final day = await _pick(_start);
+                  if (day != null && mounted) setState(() => _start = day);
+                },
+              ),
+              const SizedBox(height: 16),
+              _date(
+                keyName: 'cycle period end',
+                label: l.cycleFieldEndDate,
+                value: _end,
+                onTap: () async {
+                  final day = await _pick(_end, from: _start);
+                  if (day != null && mounted) setState(() => _end = day);
+                },
+                clear: _end == null
+                    ? null
+                    : IconButton(
+                        key: const ValueKey('cycle period end clear'),
+                        tooltip: l.eventRemoveEnd,
+                        onPressed: () => setState(() => _end = null),
+                        icon: const Icon(Icons.clear),
+                      ),
+              ),
+              if (_endBeforeStart)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    l.cycleEndBeforeStart,
+                    key: const ValueKey('cycle period error'),
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+              for (final warning in warnings)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    key: const ValueKey('cycle period warning'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.info_outline,
+                        size: 18,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(warning)),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 16),
+              CycleVisibilityField(
+                value: _visibility,
+                onChanged: (value) => setState(() => _visibility = value),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                key: const ValueKey('cycle period note'),
+                controller: _note,
+                minLines: 2,
+                maxLines: 5,
+                textCapitalization: TextCapitalization.sentences,
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(cycleNoteMax),
+                ],
+                decoration: InputDecoration(labelText: l.cycleFieldNote),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(
+                    _error!,
+                    key: const ValueKey('cycle period failed'),
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+              const SizedBox(height: 24),
+              FilledButton(
+                key: const ValueKey('cycle period save'),
+                onPressed: _busy || _endBeforeStart ? null : _save,
+                child: Text(before == null ? l.add : l.save),
+              ),
+            ],
+          ),
         ),
       ),
     );

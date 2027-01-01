@@ -10,6 +10,7 @@ import '../../core/health/prevention.dart';
 import '../../core/health/prevention_types.dart';
 import '../../core/look/clock.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import 'health_providers.dart';
 import 'prevention_pane.dart';
@@ -247,78 +248,96 @@ class _PreventionFormScreenState extends ConsumerState<PreventionFormScreen> {
         _record?.intervalMonths != null ||
         _record?.nextDueOn != null ||
         _record?.reminderOffsetDays != null;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(editing ? l.preventionRecEdit : l.preventionRecAdd),
-        actions: [
-          if (editing)
-            IconButton(
-              key: const ValueKey('prevention delete'),
-              tooltip: l.delete,
-              onPressed: _busy ? null : _delete,
-              icon: const Icon(Icons.delete_outline),
-            ),
-        ],
-      ),
-      body: AbsorbPointer(
-        absorbing: _busy,
-        child: FailureToTop(
-          failure: failure,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              if (failure != null)
-                Card(
-                  color: scheme.errorContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      healthFailureText(l, failure),
-                      key: const ValueKey('prevention failure'),
-                      style: TextStyle(color: scheme.onErrorContainer),
+    return UnsavedGuard(
+      held: () => [
+        _name.text,
+        _dose.text,
+        _provider.text,
+        _batch.text,
+        _note.text,
+        _interval.text,
+        _offset.text,
+        _typeId,
+        _givenOn,
+        _years,
+        _nextDue,
+        _visibility,
+      ],
+      fields: [_name, _dose, _provider, _batch, _note, _interval, _offset],
+      busy: _busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(editing ? l.preventionRecEdit : l.preventionRecAdd),
+          actions: [
+            if (editing)
+              IconButton(
+                key: const ValueKey('prevention delete'),
+                tooltip: l.delete,
+                onPressed: _busy ? null : _delete,
+                icon: const Icon(Icons.delete_outline),
+              ),
+          ],
+        ),
+        body: AbsorbPointer(
+          absorbing: _busy,
+          child: FailureToTop(
+            failure: failure,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                if (failure != null)
+                  Card(
+                    color: scheme.errorContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        healthFailureText(l, failure),
+                        key: const ValueKey('prevention failure'),
+                        style: TextStyle(color: scheme.onErrorContainer),
+                      ),
                     ),
                   ),
-                ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<int?>(
-                key: ValueKey('prevention type $_typeId ${_types.length}'),
-                initialValue: _typeId,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: l.preventionRecFieldType,
-                ),
-                items: [
-                  DropdownMenuItem(child: Text(l.preventionRecNoType)),
-                  for (final type in _types)
-                    DropdownMenuItem(value: type.id, child: Text(type.name)),
-                ],
-                onChanged: (id) => setState(() => _typeId = id),
-              ),
-              if (_typeId == null) ...[
-                const SizedBox(height: 16),
-                TextField(
-                  key: const ValueKey('prevention name'),
-                  controller: _name,
-                  textCapitalization: TextCapitalization.sentences,
-                  inputFormatters: [
-                    LengthLimitingTextInputFormatter(preventionNameMax),
-                  ],
+                const SizedBox(height: 8),
+                DropdownButtonFormField<int?>(
+                  key: ValueKey('prevention type $_typeId ${_types.length}'),
+                  initialValue: _typeId,
+                  isExpanded: true,
                   decoration: InputDecoration(
-                    labelText: '${l.preventionRecFieldName} *',
-                    errorText: _tried ? _nameFault(l) : null,
+                    labelText: l.preventionRecFieldType,
                   ),
-                  onChanged: (_) => setState(() {}),
+                  items: [
+                    DropdownMenuItem(child: Text(l.preventionRecNoType)),
+                    for (final type in _types)
+                      DropdownMenuItem(value: type.id, child: Text(type.name)),
+                  ],
+                  onChanged: (id) => setState(() => _typeId = id),
+                ),
+                if (_typeId == null) ...[
+                  const SizedBox(height: 16),
+                  TextField(
+                    key: const ValueKey('prevention name'),
+                    controller: _name,
+                    textCapitalization: TextCapitalization.sentences,
+                    inputFormatters: [
+                      LengthLimitingTextInputFormatter(preventionNameMax),
+                    ],
+                    decoration: InputDecoration(
+                      labelText: '${l.preventionRecFieldName} *',
+                      errorText: _tried ? _nameFault(l) : null,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+                ..._detailFields(editing: editing),
+                ..._moreTile(more: more, muted: muted, next: next),
+                const SizedBox(height: 24),
+                FilledButton(
+                  key: const ValueKey('prevention save'),
+                  onPressed: _busy ? null : _save,
+                  child: Text(editing ? l.save : l.add),
                 ),
               ],
-              ..._detailFields(editing: editing),
-              ..._moreTile(more: more, muted: muted, next: next),
-              const SizedBox(height: 24),
-              FilledButton(
-                key: const ValueKey('prevention save'),
-                onPressed: _busy ? null : _save,
-                child: Text(editing ? l.save : l.add),
-              ),
-            ],
+            ),
           ),
         ),
       ),

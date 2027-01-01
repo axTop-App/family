@@ -46,6 +46,9 @@ enum WriteFailure {
   /// the server asks whether that is meant.
   needsConfirmation,
 
+  /// The end lies before the start.
+  endBeforeStart,
+
   /// The repetition comes to no occurrence, or ends before it starts.
   repeatEmpty,
 
@@ -129,6 +132,9 @@ WriteFailure writeFailureOf(ApiException error) {
       final reason = error.reason;
       if (reason == 'calendar_series_changed') {
         return WriteFailure.seriesChanged;
+      }
+      if (reason == 'calendar_end_before_start') {
+        return WriteFailure.endBeforeStart;
       }
       if (_staleReasons.contains(reason)) return WriteFailure.stale;
       if (_emptyRepeatReasons.contains(reason)) return WriteFailure.repeatEmpty;

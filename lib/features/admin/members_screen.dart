@@ -142,7 +142,7 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
     }
     final said = back
         ? await reactivateMember(context, ref, account)
-        : await removeMember(context, ref, account);
+        : (await removeMember(context, ref, account))?.text;
     if (!mounted || said == null) return;
     _say(said);
     if (said != l.membersNeedsAdmin) await _load();
@@ -197,7 +197,6 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
                               ? '?'
                               : account.displayName.characters.first
                                     .toUpperCase(),
-                          style: const TextStyle(color: Colors.white),
                         ),
                       ),
                     ),
@@ -307,8 +306,9 @@ Future<String> _administeredAnswer(
 }
 
 /// Asks whether [account] shall go and removes it with the administration;
-/// answers what to say afterwards, `null` where nobody wanted it.
-Future<String?> removeMember(
+/// answers what to say afterwards and whether the account is gone from the
+/// household, `null` where nobody wanted it.
+Future<({String text, bool removed})?> removeMember(
   BuildContext context,
   WidgetRef ref,
   MemberAccount account,
@@ -328,18 +328,27 @@ Future<String?> removeMember(
       l,
       () => ref.read(memberAdminProvider).remove(account),
     );
-    return switch (removal) {
-      MemberRemoval.deleted => l.membersDeleted(account.displayName),
-      MemberRemoval.deactivated => l.membersDeactivated(account.displayName),
-    };
+    return (
+      text: switch (removal.outcome) {
+        MemberRemoval.deleted => l.membersDeleted(account.displayName),
+        MemberRemoval.deactivated => [
+          l.membersDeactivated(account.displayName),
+          if (removal.openTasks > 0) l.membersOpenTasks(removal.openTasks),
+        ].join(' '),
+      },
+      removed: true,
+    );
   } on MemberRefusal catch (e) {
-    return memberProblemText(l, e.problem);
+    return (text: memberProblemText(l, e.problem), removed: false);
   } on AccountException catch (e) {
-    return adminErrorText(
-      l,
-      e,
-      ref.read(adminUnlockProvider).stage,
-      signedOut: l.membersNeedsAdmin,
+    return (
+      text: adminErrorText(
+        l,
+        e,
+        ref.read(adminUnlockProvider).stage,
+        signedOut: l.membersNeedsAdmin,
+      ),
+      removed: false,
     );
   }
 }

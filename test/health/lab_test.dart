@@ -20,6 +20,7 @@ import 'package:yuvomi_mobile/l10n/app_localizations_de.dart';
 import '../support/fake_jobs.dart';
 import '../support/fake_notifier.dart';
 import '../support/fake_server.dart';
+import '../support/held_client.dart';
 import '../support/memory_session_store.dart';
 
 Session _session(FakeServer server, String access) => Session(
@@ -254,6 +255,7 @@ void main() {
       Future<void> save() => client.change(
         before,
         LabReportDraft(reportDate: before.reportDate, results: results),
+        key: 'form',
         removed: (id) => before = before.withResults([
           for (final r in before.results)
             if (r.id != id) r,
@@ -306,6 +308,7 @@ void main() {
 
   group('lab pane', () {
     late FakeServer server;
+    late HeldClient held;
     late AppDatabase db;
 
     setUp(() {
@@ -313,6 +316,7 @@ void main() {
         ..userId = 2
         ..clock = (() => DateTime.utc(2026, 12, 13, 9));
       server.labReports.addAll(_reports());
+      held = HeldClient(server.client);
       db = AppDatabase(NativeDatabase.memory());
     });
 
@@ -365,7 +369,7 @@ void main() {
               MemorySessionStore(_session(server, access)),
             ),
             databaseProvider.overrideWithValue(db),
-            httpClientFactoryProvider.overrideWithValue(() => server.client),
+            httpClientFactoryProvider.overrideWithValue(() => held),
             reminderNotifierProvider.overrideWithValue(FakeNotifier()),
             backgroundJobsProvider.overrideWithValue(FakeJobs()),
           ],
@@ -593,6 +597,84 @@ void main() {
       expect(server.labBodies.last, 'DELETE labs/1');
       expect(find.text('Befund gelöscht.'), findsOneWidget);
       expect(find.byKey(const ValueKey('lab 1')), findsNothing);
+    });
+
+    testWidgets('a report on its way keeps the form', (tester) async {
+      await show(tester);
+      await tester.tap(find.byKey(const ValueKey('lab add')));
+      await settle(tester);
+      final gate = held.hold('POST', '/health/labs');
+      await tester.tap(find.byKey(const ValueKey('lab save')));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('lab save')), findsOneWidget);
+      expect(find.text('Eingaben verwerfen?'), findsNothing);
+      gate.complete();
+      await settle(tester);
+      expect(find.byKey(const ValueKey('lab save')), findsNothing);
+      expect(server.labReports, hasLength(5));
+    });
+
+    testWidgets('an answer that got lost: saved again there is one report and '
+        'one value of it', (tester) async {
+      await show(tester);
+      await tester.tap(find.byKey(const ValueKey('lab add')));
+      await settle(tester);
+      server.unanswered.add((method: 'POST', path: '/health/labs'));
+      await tester.tap(find.byKey(const ValueKey('lab save')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('lab save')), findsOneWidget);
+      expect(server.labReports, hasLength(5));
+      await tester.tap(find.byKey(const ValueKey('lab save')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('lab save')), findsNothing);
+      expect(server.labReports, hasLength(5));
+
+      await tester.tap(find.byKey(const ValueKey('lab edit 1')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('lab result add')));
+      await settle(tester);
+      await tester.enterText(find.byKey(const ValueKey('lab analyte')), 'CRP');
+      await tester.enterText(find.byKey(const ValueKey('lab value')), '0,4');
+      await tester.tap(find.byKey(const ValueKey('lab result done')));
+      await settle(tester);
+      server.unanswered.add((method: 'POST', path: '/health/labs/1/results'));
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byKey(const ValueKey('lab save')));
+        await settle(tester);
+      }
+      expect(find.byKey(const ValueKey('lab save')), findsNothing);
+      final report = server.labReports.firstWhere((r) => r['id'] == 1);
+      expect(
+        (report['results'] as List).where((r) => r['analyte'] == 'CRP'),
+        hasLength(1),
+      );
+    });
+
+    testWidgets('a report saved in part is shown as the server holds it, also '
+        'where the rest is discarded', (tester) async {
+      await show(tester);
+      await tester.tap(find.byKey(const ValueKey('lab edit 1')));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Vitamin D entfernen'));
+      await settle(tester);
+      server.failures.add((
+        method: 'DELETE',
+        path: RegExp(r'^/health/results/4$'),
+        status: 503,
+      ));
+      await tester.enterText(find.byKey(const ValueKey('lab name')), 'Neu');
+      await tester.tap(find.byKey(const ValueKey('lab save')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('lab save')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      await tester.tap(find.text('Verwerfen'));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('lab save')), findsNothing);
+      expect(server.labReports.first['lab_name'], 'Neu');
+      expect(find.textContaining('Neu'), findsOneWidget);
     });
 
     testWidgets('another person: only shared reports, only to read', (

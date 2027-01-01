@@ -5,6 +5,7 @@ ben GET /preferences
 ada GET /preferences
 ben GET /dashboard
 ben GET /dashboard?audience=household
+ben GET /dashboard/versions
 ben GET /family/members
 ben GET /weather
 ben POST /tasks {"title":"Steuer abgeben","due_date":"{today}","assigned_to":[2]}
@@ -26,6 +27,7 @@ ben GET /dashboard?audience=household
 ben GET /search?q=steuer
 ben GET /calendar?from={today}&to={today+365}
 ben GET /search?q=xyzunbekannt
+ben GET /dashboard/versions
 ben PUT /preferences {"tasks_default_visibility":"private"}
 ben PUT /preferences {"calendar_default_reminders":[15,60],"calendar_default_assign_me":true}
 ben PUT /preferences {"module_order":["tasks","calendar","notes"]}

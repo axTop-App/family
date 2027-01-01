@@ -10,6 +10,7 @@ import '../../core/admin/admin_unlock.dart';
 import '../../core/inventory/inventory_photos.dart' show photoBytesOf;
 import '../../core/providers.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../core/widgets/square_photo_flow.dart';
 import '../documents/documents_providers.dart';
 import 'account_action.dart';
@@ -270,7 +271,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return PopScope(
+    return FormGuard(
       // While saving the form stays: what the server answers belongs to it.
       canPop: !_busy && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {
@@ -330,9 +331,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       child: CircleAvatar(
         radius: 42,
         backgroundColor: parseHexColor(_color),
+        foregroundColor: inkOn(parseHexColor(_color)),
         child: Text(
           name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-          style: const TextStyle(color: Colors.white, fontSize: 32),
+          style: const TextStyle(fontSize: 32),
         ),
       ),
     );

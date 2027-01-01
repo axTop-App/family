@@ -530,6 +530,14 @@ class FakeServer {
   /// before 2.97.0 does not.
   bool namesBinding = true;
 
+  /// Whether what is written to a shopping list also moves the estimated
+  /// price of another item of it.
+  bool estimatesMoved = false;
+
+  /// How many open tasks a deactivated account still has; counted where
+  /// `null`.
+  int? openTasksLeft;
+
   /// Accounts entries point to: removing one only deactivates it.
   final tracedAccounts = <int>{};
 
@@ -704,6 +712,22 @@ class FakeServer {
     },
   ];
 
+  /// How the last run of an account failed, by its number: with its
+  /// calendars and with its reminder lists (`reason`, `params`).
+  final caldavRunErrors = <int, Map<String, dynamic>>{};
+  final caldavReminderErrors = <int, Map<String, dynamic>>{};
+
+  /// How many entries a list leaves behind when its area changes.
+  var caldavReleases = 0;
+
+  List<Map<String, dynamic>> _caldavFailed(
+    Map<int, Map<String, dynamic>> errors,
+  ) => [
+    for (final account in caldavAccounts)
+      if (errors[account['id']] case final error?)
+        {'id': account['id'], 'name': account['name'], ...error},
+  ];
+
   /// What an admin sent to `/calendar/caldav`, in order.
   final caldavChanges = <String>[];
 
@@ -787,6 +811,8 @@ class FakeServer {
           'success': true,
           'syncedAccounts': caldavAccounts.length,
           'syncedEvents': events,
+          if (calendarSince104)
+            'failedAccounts': _caldavFailed(caldavRunErrors),
         },
       });
     }
@@ -829,6 +855,28 @@ class FakeServer {
                   .length +
               waiting.length,
           'pushedItems': 0,
+          if (calendarSince104)
+            'failedAccounts': _caldavFailed(caldavReminderErrors),
+        },
+      });
+    }
+    if (calendarSince104 &&
+        method == 'GET' &&
+        rest.join('/') == 'reminders/status') {
+      return _json(200, {
+        'data': {
+          'accounts': [
+            for (final account in caldavAccounts)
+              {
+                'id': account['id'],
+                'name': account['name'],
+                'lastSync': account['lastSync'],
+                'lastErrorReason':
+                    caldavReminderErrors[account['id']]?['reason'],
+                'lastErrorParams':
+                    caldavReminderErrors[account['id']]?['params'],
+              },
+          ],
         },
       });
     }
@@ -839,7 +887,11 @@ class FakeServer {
       return _json(200, {
         'data': [
           for (final account in caldavAccounts)
-            {'lastErrorReason': null, 'lastErrorParams': null, ...account},
+            {
+              'lastErrorReason': caldavRunErrors[account['id']]?['reason'],
+              'lastErrorParams': caldavRunErrors[account['id']]?['params'],
+              ...account,
+            },
         ],
       });
     }
@@ -1181,13 +1233,17 @@ class FakeServer {
       list['defaultAssigneeUserIds'] = [...assignees];
     }
     if (enabled is bool) list['enabled'] = enabled;
+    final moved = target is String && target != list['targetModule'];
     if (target is String) list['targetModule'] = target;
     caldavChanges.add(
       'PATCH $id ${list['listName']} '
       '${[if (enabled != null) 'enabled=$enabled', if (target != null) 'target=$target', if (assignees != null) 'assignees=${(assignees as List).join(',')}'].join(' ')}',
     );
     return _json(200, {
-      'data': {'success': true},
+      'data': {
+        'success': true,
+        if (calendarSince104) 'released': moved ? caldavReleases : 0,
+      },
     });
   }
 
@@ -2111,6 +2167,9 @@ class FakeServer {
   /// How the next test mail goes: `null` arrives, else the server's reason.
   String? emailTestFailure;
 
+  /// Where a test mail stalled, beside the reason `stalled`.
+  String? emailTestStep;
+
   /// Whether the signed-in account has an address of its own.
   var emailRecipient = true;
 
@@ -2249,6 +2308,7 @@ class FakeServer {
               : {
                   'ok': false,
                   'reason': failure,
+                  'step': ?emailTestStep,
                   'error': 'The test email could not be sent.',
                 },
         });
@@ -5136,6 +5196,18 @@ class FakeServer {
           'ok': true,
           'outcome': 'deactivated',
           'traces': traces,
+          if (calendarSince104)
+            'open_tasks':
+                openTasksLeft ??
+                tasks.values
+                    .where(
+                      (task) =>
+                          task['status'] != 'done' &&
+                          (task['assigned_users'] as List? ?? const []).any(
+                            (user) => (user as Map)['id'] == id,
+                          ),
+                    )
+                    .length,
         });
       }
       accounts.remove(account);
@@ -5341,18 +5413,21 @@ class FakeServer {
     {
       'id': '11111111-1111-4111-8111-111111111111',
       'takenAt': '2026-07-14T10:30:00.000Z',
+      'takenOn': '2026-07-14',
       'city': 'Köln',
       'country': 'Deutschland',
     },
     {
       'id': '22222222-2222-4222-8222-222222222222',
       'takenAt': '2025-12-24T18:00:00.000Z',
+      'takenOn': '2025-12-24',
       'city': null,
       'country': null,
     },
     {
       'id': '33333333-3333-4333-8333-333333333333',
       'takenAt': null,
+      'takenOn': null,
       'city': 'Bonn',
       'country': null,
     },
@@ -5714,6 +5789,12 @@ class FakeServer {
 
   /// What `GET /budget/stats` answers; a minimal answer where `null`.
   Map<String, dynamic>? budgetStats;
+
+  /// What the overview names as open in the shared expenses.
+  Map<String, dynamic> splitBalance = {
+    'net': <Object>[],
+    'positions': <Object>[],
+  };
   var _budgetIds = 0;
 
   /// What a month carries of [amount] each [interval] times [count], as
@@ -13047,7 +13128,21 @@ class FakeServer {
   /// answer is on its way.
   Future<void> Function(String request)? onAnswered;
 
-  http.Client get client => MockClient(_handle);
+  http.Client get client => MockClient((request) async {
+    final answer = await _handle(request);
+    final area = request.url.path.replaceFirst('/api/v1/', '').split('/').first;
+    if (request.method != 'GET' &&
+        answer.statusCode < 300 &&
+        liveVersions.containsKey(area)) {
+      liveVersions.update(area, (version) => version + 1);
+    } else if (request.method != 'GET' &&
+        answer.statusCode < 300 &&
+        area == 'birthdays') {
+      // A birthday stands in the calendar as well.
+      liveVersions.update('calendar', (version) => version + 1);
+    }
+    return answer;
+  });
 
   int _id() => _nextId++;
 
@@ -13351,6 +13446,8 @@ class FakeServer {
     Map<String, dynamic> fields,
   ) => {
     'id': id,
+    // The zone a series of a connected calendar is counted in.
+    'tzid': null,
     'title': title,
     'description': null,
     'start_datetime': start,
@@ -14550,6 +14647,18 @@ class FakeServer {
       'calendar' => _calendar(method, segments.skip(1).toList(), query, body),
       'birthdays' => _birthdays(method, segments.skip(1).toList(), body),
       'rewards' => _rewards(method, segments.skip(1).toList(), query, body),
+      'dashboard'
+          when method == 'GET' &&
+              path == '/dashboard/versions' &&
+              calendarSince104 =>
+        _json(200, {
+          'data': [
+            for (final MapEntry(key: area, value: version)
+                in liveVersions.entries)
+              if (areaAccess[area] != 'none')
+                {'area': area, 'version': version},
+          ],
+        }),
       'dashboard' when method == 'GET' && segments.length == 1 => _dashboard(
         wall: query['audience'] == 'household',
       ),
@@ -19257,6 +19366,13 @@ class FakeServer {
               400,
               'contacts_email_invalid',
               'Email value must be a valid email address',
+            );
+          }
+          if (kind == 'email' && value.length > 255) {
+            return refused(
+              400,
+              'contacts_email_too_long',
+              'Email value invalid or too long',
             );
           }
           list.add({
@@ -31046,6 +31162,11 @@ class FakeServer {
   /// What `GET /version` names to a signed-in caller.
   String version = '2.104.0';
 
+  /// The change numbers of `GET /dashboard/versions`: a write through the
+  /// API moves the one of its area; a test that changes something behind the
+  /// API moves it itself.
+  final liveVersions = <String, int>{'calendar': 0, 'rewards': 0, 'tasks': 0};
+
   /// The number of each connected calendar something came in from.
   final _calendarRefs = <String, int>{};
 
@@ -33271,7 +33392,7 @@ class FakeServer {
       'countdowns': countdowns,
       'countdownTotal': countdownTotal ?? countdowns.length,
       'quicklinks': _visibleQuickLinks(),
-      'splitBalance': {'net': <Object>[], 'positions': <Object>[]},
+      'splitBalance': splitBalance,
       'rewards': <String, Object>{},
       'nutrition': <String, Object>{},
       'housekeeping': {..._helpToday(now), if (wall) ...wallHelp},
@@ -37552,6 +37673,7 @@ class FakeServer {
     'list_id': listId,
     'before': before,
     'after': versions[listId],
+    if (estimatesMoved) 'estimates_moved': true,
   };
 }
 

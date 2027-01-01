@@ -18,6 +18,7 @@ import '../../core/contacts/contacts.dart';
 import '../../core/contacts/contacts_held.dart';
 import '../../core/members/member_pictures.dart' show pictureBytes;
 import '../../core/providers.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../core/widgets/square_photo_flow.dart';
 import '../documents/documents_providers.dart';
 import '../../core/widgets/common.dart';
@@ -440,7 +441,7 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
     final failure = _failure;
     final months = DateFormat.MMMM(l.localeName);
 
-    return PopScope(
+    return FormGuard(
       // While saving the form stays: what the server answers belongs to it.
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {

@@ -11,6 +11,7 @@ import '../../core/health/health_failure.dart';
 import '../../core/health/nutrition.dart';
 import '../../core/look/clock.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import 'health_providers.dart';
 import 'nutrition_pane.dart';
@@ -257,135 +258,151 @@ class _NutritionFormState extends ConsumerState<NutritionFormScreen> {
     final scheme = Theme.of(context).colorScheme;
     final failure = _failure;
     final editing = _entry != null;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(editing ? l.nutritionEdit : l.nutritionAdd),
-        actions: [
-          if (editing)
-            IconButton(
-              key: const ValueKey('nutrition delete'),
-              tooltip: l.delete,
-              onPressed: _busy ? null : _delete,
-              icon: const Icon(Icons.delete_outline),
-            ),
-        ],
-      ),
-      body: AbsorbPointer(
-        absorbing: _busy,
-        child: FailureToTop(
-          failure: failure,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              if (failure != null)
-                Card(
-                  color: scheme.errorContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      healthFailureText(l, failure),
-                      key: const ValueKey('nutrition failure'),
-                      style: TextStyle(color: scheme.onErrorContainer),
+    return UnsavedGuard(
+      held: () => [
+        _title.text,
+        _note.text,
+        for (final field in _values.values) field.text,
+        _at,
+        _meal,
+        _visibility,
+      ],
+      fields: [_title, _note, ..._values.values],
+      busy: _busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(editing ? l.nutritionEdit : l.nutritionAdd),
+          actions: [
+            if (editing)
+              IconButton(
+                key: const ValueKey('nutrition delete'),
+                tooltip: l.delete,
+                onPressed: _busy ? null : _delete,
+                icon: const Icon(Icons.delete_outline),
+              ),
+          ],
+        ),
+        body: AbsorbPointer(
+          absorbing: _busy,
+          child: FailureToTop(
+            failure: failure,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                if (failure != null)
+                  Card(
+                    color: scheme.errorContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        healthFailureText(l, failure),
+                        key: const ValueKey('nutrition failure'),
+                        style: TextStyle(color: scheme.onErrorContainer),
+                      ),
                     ),
                   ),
-                ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const ValueKey('nutrition title'),
-                controller: _title,
-                autofocus: !editing,
-                textCapitalization: TextCapitalization.sentences,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(nutritionTitleMax),
-                ],
-                decoration: InputDecoration(
-                  labelText: '${l.nutritionFieldTitle} *',
-                  errorText: _tried ? _titleFault(l) : null,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 16),
-              InkWell(
-                key: const ValueKey('nutrition when'),
-                onTap: _pickWhen,
-                child: InputDecorator(
-                  decoration: InputDecoration(
-                    labelText: l.nutritionFieldConsumedAt,
-                    suffixIcon: const Icon(Icons.event_outlined),
-                  ),
-                  child: Text(
-                    '${numericDate(_at)} · ${clockText(_at, l.localeName)}',
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String?>(
-                key: const ValueKey('nutrition meal'),
-                initialValue: _meal,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: l.nutritionFieldMealType,
-                ),
-                items: [
-                  DropdownMenuItem(child: Text(l.nutritionFieldNoMealType)),
-                  for (final meal in nutritionMeals)
-                    DropdownMenuItem(
-                      value: meal,
-                      child: Text(nutritionMealLabel(l, meal)),
-                    ),
-                ],
-                onChanged: (meal) => setState(() => _meal = meal),
-              ),
-              _nutrient(nutrients.first),
-              const SizedBox(height: 8),
-              ListTile(
-                key: const ValueKey('nutrition more'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l.nutritionMoreDetails),
-                subtitle: Text(l.nutritionMoreDetailsHint),
-                trailing: Icon(_more ? Icons.expand_less : Icons.expand_more),
-                onTap: () => setState(() => _more = !_more),
-              ),
-              if (_more) ...[
-                for (final key in nutrients.skip(1)) _nutrient(key),
-                const SizedBox(height: 16),
+                const SizedBox(height: 8),
                 TextField(
-                  key: const ValueKey('nutrition note'),
-                  controller: _note,
-                  minLines: 2,
-                  maxLines: 5,
+                  key: const ValueKey('nutrition title'),
+                  controller: _title,
+                  autofocus: !editing,
                   textCapitalization: TextCapitalization.sentences,
-                  inputFormatters: [LengthLimitingTextInputFormatter(_noteMax)],
-                  decoration: InputDecoration(labelText: l.nutritionFieldNote),
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(nutritionTitleMax),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: '${l.nutritionFieldTitle} *',
+                    errorText: _tried ? _titleFault(l) : null,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 16),
+                InkWell(
+                  key: const ValueKey('nutrition when'),
+                  onTap: _pickWhen,
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: l.nutritionFieldConsumedAt,
+                      suffixIcon: const Icon(Icons.event_outlined),
+                    ),
+                    child: Text(
+                      '${numericDate(_at)} · ${clockText(_at, l.localeName)}',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String?>(
+                  key: const ValueKey('nutrition meal'),
+                  initialValue: _meal,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: l.nutritionFieldMealType,
+                  ),
+                  items: [
+                    DropdownMenuItem(child: Text(l.nutritionFieldNoMealType)),
+                    for (final meal in nutritionMeals)
+                      DropdownMenuItem(
+                        value: meal,
+                        child: Text(nutritionMealLabel(l, meal)),
+                      ),
+                  ],
+                  onChanged: (meal) => setState(() => _meal = meal),
+                ),
+                _nutrient(nutrients.first),
+                const SizedBox(height: 8),
+                ListTile(
+                  key: const ValueKey('nutrition more'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l.nutritionMoreDetails),
+                  subtitle: Text(l.nutritionMoreDetailsHint),
+                  trailing: Icon(_more ? Icons.expand_less : Icons.expand_more),
+                  onTap: () => setState(() => _more = !_more),
+                ),
+                if (_more) ...[
+                  for (final key in nutrients.skip(1)) _nutrient(key),
+                  const SizedBox(height: 16),
+                  TextField(
+                    key: const ValueKey('nutrition note'),
+                    controller: _note,
+                    minLines: 2,
+                    maxLines: 5,
+                    textCapitalization: TextCapitalization.sentences,
+                    inputFormatters: [
+                      LengthLimitingTextInputFormatter(_noteMax),
+                    ],
+                    decoration: InputDecoration(
+                      labelText: l.nutritionFieldNote,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String?>(
+                  key: const ValueKey('nutrition visibility'),
+                  initialValue: _visibility,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: l.healthMedVisibility),
+                  items: [
+                    if (!editing)
+                      DropdownMenuItem(child: Text(l.healthVisibilityAuto)),
+                    DropdownMenuItem(
+                      value: 'private',
+                      child: Text(l.nutritionVisibilityPrivate),
+                    ),
+                    DropdownMenuItem(
+                      value: 'all',
+                      child: Text(l.nutritionVisibilityAll),
+                    ),
+                  ],
+                  onChanged: (value) => setState(() => _visibility = value),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  key: const ValueKey('nutrition save'),
+                  onPressed: _busy ? null : _save,
+                  child: Text(editing ? l.save : l.add),
                 ),
               ],
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String?>(
-                key: const ValueKey('nutrition visibility'),
-                initialValue: _visibility,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: l.healthMedVisibility),
-                items: [
-                  if (!editing)
-                    DropdownMenuItem(child: Text(l.healthVisibilityAuto)),
-                  DropdownMenuItem(
-                    value: 'private',
-                    child: Text(l.nutritionVisibilityPrivate),
-                  ),
-                  DropdownMenuItem(
-                    value: 'all',
-                    child: Text(l.nutritionVisibilityAll),
-                  ),
-                ],
-                onChanged: (value) => setState(() => _visibility = value),
-              ),
-              const SizedBox(height: 24),
-              FilledButton(
-                key: const ValueKey('nutrition save'),
-                onPressed: _busy ? null : _save,
-                child: Text(editing ? l.save : l.add),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -587,6 +587,15 @@ class _EventDetails extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
+        if (icsSourceHint(l, row) case final hint?) ...[
+          Text(
+            hint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (lock == EventLock.birthday) _BirthdayLink(eventId: row.eventId),
         if (lock == null && wholeSeries != null) ...[
           Text(

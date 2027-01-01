@@ -22,6 +22,7 @@ import 'package:yuvomi_mobile/features/calendar/calendar_person_filter.dart';
 import 'package:yuvomi_mobile/features/calendar/calendar_screen.dart';
 import 'package:yuvomi_mobile/l10n/app_localizations.dart';
 
+import '../support/events.dart';
 import '../support/fake_server.dart';
 import '../support/memory_session_store.dart';
 
@@ -103,6 +104,46 @@ void main() {
         ['Blumen gießen', 'Anrufen', 'Steuer abgeben'],
       );
       expect(days['2026-12-11']!.isEmpty, isFalse);
+    });
+
+    test('stand between the appointments by time: without one last, at the '
+        'same time the appointment first', () {
+      List<String> order(String day, List<(String, String, String?)> events) =>
+          dayEntries(
+            events: eventsOn(
+              day,
+              placeEvents([
+                for (final (title, start, end) in events)
+                  event(title, start, end: end, allDay: start.length == 10),
+              ]),
+            ),
+            tasks: calendarTasks([
+              for (final t in tasks)
+                if (t.dueDate == day) t,
+              _task(8, 'Um Mitternacht', due: day, time: '00:00'),
+            ]),
+            day: day,
+            event: (e) => e.event.title,
+            task: (t) => t.title,
+          );
+      expect(
+        order('2026-12-10', [
+          ('Sitzung', '2026-12-10T14:30', null),
+          ('Frühstück', '2026-12-10T08:00', null),
+          ('Nacht', '2026-12-09T22:00', '2026-12-10T06:00'),
+          ('Ferien', '2026-12-10', null),
+        ]),
+        [
+          'Ferien',
+          'Nacht',
+          'Um Mitternacht',
+          'Frühstück',
+          'Anrufen',
+          'Sitzung',
+          'Steuer abgeben',
+          'Blumen gießen',
+        ],
+      );
     });
 
     test('the people filter holds for tasks', () {
@@ -303,6 +344,9 @@ void main() {
       expect(find.text('Aufgabe'), findsOneWidget);
       expect(find.text('Schon erledigt'), findsNothing);
       expect(find.text('Elternabend'), findsOneWidget);
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('Steuer abgeben'), lessThan(top('Elternabend')));
+      expect(top('Elternabend'), lessThan(top('Blumen gießen')));
       // The cell names what is due.
       expect(
         find.bySemanticsLabel(RegExp('2 Aufgaben fällig, 1 Termin')),
@@ -339,6 +383,9 @@ void main() {
       expect(find.text('Nur eine Aufgabe'), findsOneWidget);
       expect(find.text('Steuer abgeben'), findsOneWidget);
       expect(find.text('Schon erledigt'), findsNothing);
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('Steuer abgeben'), lessThan(top('Elternabend')));
+      expect(top('Elternabend'), lessThan(top('Blumen gießen')));
     });
 
     testWidgets('the week shows a task with the whole-day entries; a tap '

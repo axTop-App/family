@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../../core/today/quick_links.dart';
 import '../../core/widgets/color_dots.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../core/widgets/square_photo_flow.dart';
 import '../documents/documents_providers.dart';
 import '../today/today_links.dart';
@@ -170,147 +171,159 @@ class _QuickLinkFormScreenState extends ConsumerState<QuickLinkFormScreen> {
     );
     final failure = _failure;
     final editing = widget.link != null;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(editing ? l.quickLinkEditTitle : l.quickLinkAddTitle),
-        actions: [
-          if (editing)
-            IconButton(
-              tooltip: l.delete,
-              onPressed: _busy ? null : _delete,
-              icon: const Icon(Icons.delete_outline),
+    return UnsavedGuard(
+      held: () => [
+        _name.text,
+        _url.text,
+        _iconData,
+        _iconName,
+        _color,
+        _private,
+      ],
+      fields: [_name, _url],
+      busy: _busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(editing ? l.quickLinkEditTitle : l.quickLinkAddTitle),
+          actions: [
+            if (editing)
+              IconButton(
+                tooltip: l.delete,
+                onPressed: _busy ? null : _delete,
+                icon: const Icon(Icons.delete_outline),
+              ),
+          ],
+        ),
+        body: AbsorbPointer(
+          absorbing: _busy,
+          child: FailureToTop(
+            failure: failure,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                if (failure != null)
+                  Card(
+                    color: scheme.errorContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        failure,
+                        style: TextStyle(color: scheme.onErrorContainer),
+                      ),
+                    ),
+                  ),
+                Center(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: _chooseIcon,
+                    child: QuickLinkFace(
+                      key: const Key('quick link preview'),
+                      link: _preview,
+                      size: 80,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _chooseIcon,
+                      icon: const Icon(Icons.category_outlined),
+                      label: Text(l.quickLinkIconSymbol),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _choosePicture,
+                      icon: const Icon(Icons.image_outlined),
+                      label: Text(l.quickLinkIconPick),
+                    ),
+                    if (_iconData != null || _iconName != null)
+                      TextButton(
+                        onPressed: () => setState(() {
+                          _iconData = null;
+                          _iconName = null;
+                        }),
+                        child: Text(l.quickLinkIconClear),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  l.quickLinkIconHint,
+                  style: muted,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  key: const Key('quick link name'),
+                  controller: _name,
+                  maxLength: 100,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: l.quickLinkNameLabel,
+                    hintText: l.quickLinkNamePlaceholder,
+                    errorText: _tried ? _nameFault(l) : null,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('quick link url'),
+                  controller: _url,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: l.quickLinkUrlLabel,
+                    hintText: l.quickLinkUrlPlaceholder,
+                    helperText: l.quickLinkUrlHint,
+                    helperMaxLines: 2,
+                    errorText: _tried ? _urlFault(l) : null,
+                    errorMaxLines: 2,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(l.quickLinkColorLabel, style: theme.textTheme.titleSmall),
+                const SizedBox(height: 8),
+                ColorDots(
+                  tones: quickLinkColors,
+                  chosen: _color,
+                  label: l.quickLinkColorLabel,
+                  onChosen: (color) => setState(() => _color = color),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  l.quickLinkVisibilityLabel,
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<bool>(
+                  segments: [
+                    ButtonSegment(
+                      value: false,
+                      label: Text(l.quickLinkVisibilityAll),
+                    ),
+                    ButtonSegment(
+                      value: true,
+                      label: Text(l.quickLinkVisibilityPrivate),
+                    ),
+                  ],
+                  selected: {_private},
+                  onSelectionChanged: (value) =>
+                      setState(() => _private = value.first),
+                ),
+                const SizedBox(height: 4),
+                Text(l.quickLinkVisibilityHint, style: muted),
+                const SizedBox(height: 24),
+                FilledButton(
+                  key: const Key('quick link save'),
+                  onPressed: _busy ? null : _save,
+                  child: Text(editing ? l.save : l.add),
+                ),
+              ],
             ),
-        ],
-      ),
-      body: AbsorbPointer(
-        absorbing: _busy,
-        child: FailureToTop(
-          failure: failure,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              if (failure != null)
-                Card(
-                  color: scheme.errorContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      failure,
-                      style: TextStyle(color: scheme.onErrorContainer),
-                    ),
-                  ),
-                ),
-              Center(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: _chooseIcon,
-                  child: QuickLinkFace(
-                    key: const Key('quick link preview'),
-                    link: _preview,
-                    size: 80,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _chooseIcon,
-                    icon: const Icon(Icons.category_outlined),
-                    label: Text(l.quickLinkIconSymbol),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _choosePicture,
-                    icon: const Icon(Icons.image_outlined),
-                    label: Text(l.quickLinkIconPick),
-                  ),
-                  if (_iconData != null || _iconName != null)
-                    TextButton(
-                      onPressed: () => setState(() {
-                        _iconData = null;
-                        _iconName = null;
-                      }),
-                      child: Text(l.quickLinkIconClear),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                l.quickLinkIconHint,
-                style: muted,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const Key('quick link name'),
-                controller: _name,
-                maxLength: 100,
-                textCapitalization: TextCapitalization.sentences,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: l.quickLinkNameLabel,
-                  hintText: l.quickLinkNamePlaceholder,
-                  errorText: _tried ? _nameFault(l) : null,
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('quick link url'),
-                controller: _url,
-                keyboardType: TextInputType.url,
-                autocorrect: false,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: l.quickLinkUrlLabel,
-                  hintText: l.quickLinkUrlPlaceholder,
-                  helperText: l.quickLinkUrlHint,
-                  helperMaxLines: 2,
-                  errorText: _tried ? _urlFault(l) : null,
-                  errorMaxLines: 2,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(l.quickLinkColorLabel, style: theme.textTheme.titleSmall),
-              const SizedBox(height: 8),
-              ColorDots(
-                tones: quickLinkColors,
-                chosen: _color,
-                label: l.quickLinkColorLabel,
-                onChosen: (color) => setState(() => _color = color),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                l.quickLinkVisibilityLabel,
-                style: theme.textTheme.titleSmall,
-              ),
-              const SizedBox(height: 8),
-              SegmentedButton<bool>(
-                segments: [
-                  ButtonSegment(
-                    value: false,
-                    label: Text(l.quickLinkVisibilityAll),
-                  ),
-                  ButtonSegment(
-                    value: true,
-                    label: Text(l.quickLinkVisibilityPrivate),
-                  ),
-                ],
-                selected: {_private},
-                onSelectionChanged: (value) =>
-                    setState(() => _private = value.first),
-              ),
-              const SizedBox(height: 4),
-              Text(l.quickLinkVisibilityHint, style: muted),
-              const SizedBox(height: 24),
-              FilledButton(
-                key: const Key('quick link save'),
-                onPressed: _busy ? null : _save,
-                child: Text(editing ? l.save : l.add),
-              ),
-            ],
           ),
         ),
       ),

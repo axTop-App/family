@@ -12,6 +12,7 @@ import '../../core/pantry/pantry.dart';
 import '../../core/pantry/pantry_writer.dart';
 import '../../core/shopping/shopping_category_admin.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../categories/category_manager_screen.dart'
     show ManagerTexts, categoryErrorText;
 import 'pantry_providers.dart';
@@ -357,7 +358,7 @@ class _PantryFormScreenState extends ConsumerState<PantryFormScreen> {
     ];
     final locations = stock.locations;
     final location = locations.any((p) => p.id == _location) ? _location : null;
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

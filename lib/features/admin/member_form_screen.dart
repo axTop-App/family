@@ -17,6 +17,7 @@ import '../../core/members/member_caregivers.dart';
 import '../../core/providers.dart';
 import '../../core/widgets/color_dots.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../core/widgets/person_picture_row.dart';
 import '../../core/widgets/square_photo_flow.dart';
 import '../../l10n/app_localizations.dart';
@@ -434,15 +435,13 @@ class _MemberFormScreenState extends ConsumerState<MemberFormScreen> {
   Future<void> _remove() async {
     final account = widget.account;
     if (account == null) return;
-    final l = context.l10n;
     final said = await removeMember(context, ref, account);
     if (!mounted || said == null) return;
-    if (said == l.membersDeleted(account.displayName) ||
-        said == l.membersDeactivated(account.displayName)) {
+    if (said.removed) {
       setState(() => _closing = true);
-      Navigator.of(context).pop(said);
+      Navigator.of(context).pop(said.text);
     } else {
-      _say(said);
+      _say(said.text);
     }
   }
 
@@ -572,7 +571,7 @@ class _MemberFormScreenState extends ConsumerState<MemberFormScreen> {
     final account = widget.account;
     final ownAccount = account != null && account.id == own;
     final birthday = _draft.birthDate;
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

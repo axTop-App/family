@@ -19,7 +19,7 @@ import '../calendar/event_look.dart' show isCancelled;
 import '../rewards/rewards_providers.dart';
 import '../tasks/task_order.dart';
 import '../tasks/tasks_repository.dart';
-import 'today_screen.dart' show TodayHintTile;
+import 'today_screen.dart' show TodayHintTile, dayNotesProvider;
 
 /// How far "Coming up" looks, in days from today, and how many rows each
 /// of its lists shows.
@@ -184,6 +184,10 @@ List<Widget> todayOverviewTiles(
       ? null
       : largestExpense(month.entries, cents: budget!.householdCents);
   final lacking = budgetConversionText(l, month?.summary.conversion);
+  // What the person owes or is owed is their own, so "Mine" keeps it.
+  final split = session.canRead(budgetArea)
+      ? ref.watch(dayNotesProvider).value?.split
+      : null;
 
   final zone = ref.watch(householdZoneProvider).value;
   final schedule = !onlyMine && session.canRead(scheduleArea)
@@ -229,6 +233,28 @@ List<Widget> todayOverviewTiles(
         ].join(' · '),
         trailing: arrow,
         onTap: () => context.push('/more/budget'),
+      ),
+    if (split != null)
+      TodayHintTile(
+        key: const ValueKey('today split'),
+        icon: Icons.groups_outlined,
+        color: scheme.primary,
+        title: l.splitTitle,
+        detail: [
+          split.owing
+              ? l.todaySplitOwe(split.name)
+              : l.todaySplitOwed(split.name),
+          budgetAmountText(
+            (split.mills / 10).round(),
+            split.currency,
+            l.localeName,
+            sign: true,
+            mills: split.mills,
+          ),
+          if (split.more > 0) '+${split.more}',
+        ].join(' · '),
+        trailing: arrow,
+        onTap: () => context.push('/more/budget/split/${split.group}'),
       ),
     for (final shift in others)
       TodayHintTile(

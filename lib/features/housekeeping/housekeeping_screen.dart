@@ -129,7 +129,7 @@ Widget _avatarOf(BuildContext context, Housekeeper worker, String name) {
   final bytes = photoBytesOf(worker.picture);
   return CircleAvatar(
     backgroundColor: _colorOf(context, worker),
-    foregroundColor: Colors.white,
+    foregroundColor: inkOn(_colorOf(context, worker)),
     foregroundImage: bytes == null ? null : MemoryImage(bytes),
     child: Text(name.characters.first.toUpperCase()),
   );

@@ -13,6 +13,7 @@ import '../../core/auth/auth_controller.dart';
 import '../../core/share/file_out.dart';
 import '../../core/share/page_out.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../core/widgets/svg_squares.dart';
 import '../../l10n/app_localizations.dart';
 import 'account_action.dart';
@@ -315,7 +316,7 @@ class _TwoFactorScreenState extends ConsumerState<TwoFactorScreen> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return PopScope(
+    return FormGuard(
       canPop: !_busy && _stage != _Stage.codes,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_busy && _stage == _Stage.codes) {

@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:uuid/uuid.dart';
 
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
@@ -46,6 +49,9 @@ enum BudgetWriteFailure {
 
   /// Receipts are documents, and the account may not read them.
   noDocuments,
+
+  /// Inviting a contact takes the right to read the contacts.
+  noContacts,
 
   /// A transfer names an archived account.
   transferArchived,
@@ -213,7 +219,7 @@ class BudgetWriter {
     required String key,
     void Function(Object? answer)? answered,
   }) => _send(
-    () => api.post('/budget', body: body, idempotencyKey: key),
+    () => _post('/budget', body: body, key: key),
     answered: answered,
   );
 
@@ -236,7 +242,7 @@ class BudgetWriter {
     required String key,
     void Function(Object? answer)? answered,
   }) => _send(
-    () => api.post('/budget/transfers', body: body, idempotencyKey: key),
+    () => _post('/budget/transfers', body: body, key: key),
     answered: answered,
   );
 
@@ -268,12 +274,12 @@ class BudgetWriter {
   /// its sign) on [date].
   Future<BudgetWriteFailure?> confirm(
     int id, {
-    required num amount,
+    required num? amount,
     required String date,
   }) => _send(
     () => api.patch(
       '/budget/$id/confirm',
-      body: {'amount': amount, 'date': date},
+      body: {'amount': ?amount, 'date': date},
     ),
   );
 
@@ -313,10 +319,10 @@ class BudgetWriter {
   }) async {
     Object? answer;
     final failure = await _send(
-      () async => answer = await api.post(
+      () async => answer = await _post(
         '/budget/import',
         body: bankImportBody(account, header, mapping, rows),
-        idempotencyKey: key,
+        key: key,
       ),
     );
     if (failure != null) return (failure: failure, result: null);
@@ -335,9 +341,7 @@ class BudgetWriter {
   Future<BudgetWriteFailure?> createAccount(
     Map<String, Object?> body, {
     required String key,
-  }) => _send(
-    () => api.post('/budget/accounts', body: body, idempotencyKey: key),
-  );
+  }) => _send(() => _post('/budget/accounts', body: body, key: key));
 
   /// Writes [body] over the account [id]; `{archived: true}` archives it.
   Future<BudgetWriteFailure?> updateAccount(
@@ -374,10 +378,10 @@ class BudgetWriter {
     required bool income,
     required String key,
   }) => _send(
-    () => api.post(
+    () => _post(
       '/budget/categories',
       body: {'name': name, 'type': income ? 'income' : 'expense'},
-      idempotencyKey: key,
+      key: key,
     ),
   );
 
@@ -411,10 +415,10 @@ class BudgetWriter {
     String name, {
     required String key,
   }) => _send(
-    () => api.post(
+    () => _post(
       '/budget/categories/${_part(category)}/subcategories',
       body: {'name': name},
-      idempotencyKey: key,
+      key: key,
     ),
   );
 
@@ -460,10 +464,10 @@ class BudgetWriter {
   }) async {
     Object? answer;
     final failure = await _send(() async {
-      answer = await api.post(
+      answer = await _post(
         '/budget/loans/$loan/payments',
         body: body,
-        idempotencyKey: key,
+        key: key,
       );
     });
     if (failure != null) return (failure: failure, payment: null);
@@ -488,7 +492,7 @@ class BudgetWriter {
     final failure = await _send(() async {
       try {
         await (id == null
-            ? api.post('/budget/loans', body: body, idempotencyKey: key)
+            ? _post('/budget/loans', body: body, key: key)
             : api.put('/budget/loans/$id', body: body));
       } on ApiException catch (error) {
         refusal = error;
@@ -536,7 +540,7 @@ class BudgetWriter {
     Object? answer;
     final (:failure, :reason) = await _sendForReason(
       () async => answer = await (id == null
-          ? api.post('/budget/subscriptions', body: body, idempotencyKey: key)
+          ? _post('/budget/subscriptions', body: body, key: key)
           : api.put('/budget/subscriptions/$id', body: body)),
     );
     return (
@@ -610,7 +614,7 @@ class BudgetWriter {
   }) async {
     Object? answer;
     final (:failure, :reason) = await _sendForReason(
-      () async => answer = await api.post(
+      () async => answer = await _post(
         '/budget/subscriptions/$id/history',
         body: {
           'from': from,
@@ -621,7 +625,7 @@ class BudgetWriter {
           'account_id': history.accountId,
           'rows': history.body(choices),
         },
-        idempotencyKey: key,
+        key: key,
       ),
     );
     final data = switch (answer) {
@@ -657,10 +661,10 @@ class BudgetWriter {
   renewSubscription(int id, {required String key, String? due}) async {
     Object? answer;
     final (:failure, :reason) = await _sendForReason(
-      () async => answer = await api.post(
+      () async => answer = await _post(
         '/budget/subscriptions/$id/renew',
         body: {'due_date': ?due},
-        idempotencyKey: key,
+        key: key,
       ),
     );
     return (
@@ -707,7 +711,7 @@ class BudgetWriter {
     final body = {'name': name, 'color': ?color};
     return _send(
       () => id == null
-          ? api.post(path, body: body, idempotencyKey: key)
+          ? _post(path, body: body, key: key)
           : api.put('$path/$id', body: body),
     );
   }
@@ -774,11 +778,7 @@ class BudgetWriter {
     required String key,
   }) => _send(
     () => id == null
-        ? api.post(
-            '/split-expenses/groups/$group/expenses',
-            body: body,
-            idempotencyKey: key,
-          )
+        ? _post('/split-expenses/groups/$group/expenses', body: body, key: key)
         : api.put('/split-expenses/expenses/$id', body: body),
   );
 
@@ -805,7 +805,7 @@ class BudgetWriter {
     required String key,
     void Function(Object? answer)? answered,
   }) => _send(
-    () => api.post(
+    () => _post(
       '/split-expenses/groups/$group/settlements',
       body: {
         'payer_id': payer,
@@ -815,7 +815,7 @@ class BudgetWriter {
         'notes': ?notes,
         'proof_document_id': ?proof,
       },
-      idempotencyKey: key,
+      key: key,
     ),
     answered: answered,
   );
@@ -828,10 +828,10 @@ class BudgetWriter {
     required Map<String, Object?> body,
     required String key,
   }) => _send(
-    () => api.post(
+    () => _post(
       '/split-expenses/groups/$group/settlements/$settlement/budget-income',
       body: body,
-      idempotencyKey: key,
+      key: key,
     ),
   );
 
@@ -884,10 +884,10 @@ class BudgetWriter {
     final failure = await _send(() async {
       try {
         await (id == null
-            ? api.post(
+            ? _post(
                 '/split-expenses/groups/$group/recurring',
                 body: body,
-                idempotencyKey: key,
+                key: key,
               )
             : api.put('/split-expenses/recurring/$id', body: body));
       } on ApiException catch (error) {
@@ -932,7 +932,7 @@ class BudgetWriter {
     Object? answer;
     final failure = await _send(() async {
       answer = await (id == null
-          ? api.post('/split-expenses/groups', body: body, idempotencyKey: key)
+          ? _post('/split-expenses/groups', body: body, key: key)
           : api.patch('/split-expenses/groups/$id', body: body));
     });
     final data = answer is Map<String, dynamic>
@@ -981,12 +981,18 @@ class BudgetWriter {
     int? user,
     int? contact,
     String role = 'guest',
-  }) => _send(
-    () => api.post(
-      '/split-expenses/groups/$group/members',
-      body: {'user_id': ?user, 'contact_id': ?contact, 'role': role},
-    ),
-  );
+  }) =>
+      _send(
+        () => api.post(
+          '/split-expenses/groups/$group/members',
+          body: {'user_id': ?user, 'contact_id': ?contact, 'role': role},
+        ),
+      ).then(
+        // Here it is the contacts the person may not read, not the documents.
+        (failure) => failure == BudgetWriteFailure.noDocuments
+            ? BudgetWriteFailure.noContacts
+            : failure,
+      );
 
   /// Takes [user] out of [group]; one out already counts as done.
   Future<BudgetWriteFailure?> removeSplitMember(int group, int user) async {
@@ -1007,11 +1013,7 @@ class BudgetWriter {
     required String key,
   }) async {
     try {
-      await api.post(
-        '/split-expenses/groups/$group/guests',
-        body: body,
-        idempotencyKey: key,
-      );
+      await _post('/split-expenses/groups/$group/guests', body: body, key: key);
     } on ApiException catch (error) {
       if (error.statusCode == 409) {
         if (error.reason == 'email_in_use') {
@@ -1024,6 +1026,20 @@ class BudgetWriter {
     unawaited(_quietly(refresh));
     return null;
   }
+
+  /// Posts under a key made of [key], which names the try, and of what is
+  /// sent: the same thing sent again after a lost answer is booked once, and
+  /// what was corrected since is no longer refused as another request under a
+  /// used key.
+  Future<Object?> _post(String path, {Object? body, required String key}) =>
+      api.post(
+        path,
+        body: body,
+        idempotencyKey: const Uuid().v5(
+          Namespace.url.value,
+          '$key\n$path\n${jsonEncode(body)}',
+        ),
+      );
 
   Future<BudgetWriteFailure?> _send(
     Future<dynamic> Function() send, {
@@ -1069,7 +1085,8 @@ class BudgetWriter {
         await sessionEnded();
       case BudgetWriteFailure.readOnly ||
           BudgetWriteFailure.noAccess ||
-          BudgetWriteFailure.noDocuments:
+          BudgetWriteFailure.noDocuments ||
+          BudgetWriteFailure.noContacts:
         unawaited(_quietly(refreshRights));
         unawaited(_quietly(refresh));
       case BudgetWriteFailure.notOwner ||

@@ -731,6 +731,20 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                       ],
                     ),
                   ),
+                  if (_shown.dueToday)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: InputChip(
+                          key: const ValueKey('due today chip'),
+                          avatar: const Icon(Icons.event_available),
+                          label: Text(l.taskFilterDueToday),
+                          onDeleted: () =>
+                              _setFilter(_filter.copyWith(dueToday: false)),
+                        ),
+                      ),
+                    ),
                   ..._tagFilter(tasks.value ?? const []),
                   Expanded(
                     child: RefreshIndicator(
@@ -1945,11 +1959,7 @@ class MemberAvatar extends StatelessWidget {
       color: parseHexColor(member.avatarColor),
       child: Text(
         initialsOf(member.displayName),
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: radius * 0.8,
-          fontWeight: FontWeight.w600,
-        ),
+        style: TextStyle(fontSize: radius * 0.8, fontWeight: FontWeight.w600),
       ),
     );
   }

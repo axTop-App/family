@@ -26,6 +26,7 @@ ben GET /calendar/sync-targets
 admin GET /calendar/caldav/accounts/{dav}/reminder-lists > list=data.0.listUrl
 admin PATCH /calendar/caldav/accounts/{dav}/reminder-lists {"listUrl":"{list}","enabled":true,"targetModule":"tasks","defaultAssigneeUserIds":[2]}
 admin POST /calendar/caldav/reminders/sync
+admin GET /calendar/caldav/reminders/status
 admin GET /calendar/caldav/accounts/{dav}/reminder-lists
 ben GET /tasks/sync-targets
 # A task written into the list names it.

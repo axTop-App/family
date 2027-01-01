@@ -1127,6 +1127,7 @@ class AppLocalizationsDe extends AppLocalizations {
       'forbidden': 'Der Server erlaubt das diesem Konto nicht.',
       'gone': 'Diesen Termin gibt es nicht mehr.',
       'stale': 'Die Serie wurde inzwischen geändert. Der Kalender zeigt ihren neuen Stand.',
+      'endBeforeStart': 'Das Ende liegt vor dem Beginn.',
       'repeatEmpty': 'Diese Wiederholung ergibt keinen Termin.',
       'calendarGone': 'Diesen Kalender gibt es nicht mehr.',
       'attachmentUploadRefused':
@@ -18082,7 +18083,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get taskBulkSelect => 'Mehrfachauswahl';
 
   @override
-  String get taskBulkMarkDone => 'Erledigt';
+  String get taskBulkMarkDone => 'Erledigen';
 
   @override
   String get taskBulkMarkOpen => 'Offen';
@@ -22234,4 +22235,121 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get largeTextHint =>
       'Nur für dich, auf jedem Gerät, auf dem du angemeldet bist.';
+
+  @override
+  String get eventEndWithoutTime => 'Ohne Uhrzeit';
+
+  @override
+  String get eventIcsSource =>
+      'Aus einem abonnierten Kalender, der nur gelesen werden kann. Änderungen hier bleiben in Yuvomi.';
+
+  @override
+  String get eventIcsEdited => 'Dieser Termin wurde in Yuvomi geändert.';
+
+  @override
+  String get searchScheduleAlias => 'Stundenplan';
+
+  @override
+  String get remMapReleased =>
+      'Zuordnung aktualisiert. Die bisherigen Einträge bleiben hier, werden aber nicht mehr abgeglichen.';
+
+  @override
+  String get caldavLastFailed => 'Zuletzt mit Fehlern';
+
+  @override
+  String get remStateUnknown => 'Unbekannt';
+
+  @override
+  String get remStateUnread =>
+      'Wie der letzte Abgleich ausging, konnte nicht geladen werden.';
+
+  @override
+  String get remSyncFailed => 'Erinnerungssynchronisation fehlgeschlagen';
+
+  @override
+  String get caldavRunFailed => 'CalDAV-Synchronisation fehlgeschlagen';
+
+  @override
+  String get caldavRemoteAuth =>
+      'Der Server hat die Anmeldung abgelehnt. Benutzername und Passwort prüfen.';
+
+  @override
+  String caldavRemoteStatus(String status) {
+    return 'Der Server hat mit Status $status geantwortet.';
+  }
+
+  @override
+  String get caldavRemoteUnreachable =>
+      'Der Server ist nicht erreichbar. Die Adresse prüfen und ob der Server läuft.';
+
+  @override
+  String get caldavRemoteRedirect =>
+      'Der Server verweist auf eine unverschlüsselte Adresse (http). Yuvomi folgt dem nicht, weil er mit https eingetragen ist.';
+
+  @override
+  String get caldavRemoteFailed => 'Die Anfrage an den Server ist gescheitert.';
+
+  @override
+  String get caldavCalendarUnreadable =>
+      'Ein Kalender oder eine Liste ließ sich nicht lesen. Der Rest des Kontos wurde normal synchronisiert.';
+
+  @override
+  String get caldavNothingListed =>
+      'Der Server hat keine Kalender oder Listen genannt, obwohl welche ausgewählt sind. Es wurde nichts synchronisiert.';
+
+  @override
+  String todaySplitOwe(String name) {
+    return 'Du schuldest $name';
+  }
+
+  @override
+  String todaySplitOwed(String name) {
+    return '$name schuldet dir';
+  }
+
+  @override
+  String budgetPlanTargetOf(String amount) {
+    return 'von $amount';
+  }
+
+  @override
+  String budgetPlanTargetSr(String amount, String percent) {
+    return 'Ziel $amount, zu $percent ausgeschöpft';
+  }
+
+  @override
+  String membersOpenTasks(int number) {
+    return 'Noch zugewiesene offene Aufgaben: $number.';
+  }
+
+  @override
+  String get splitMemberNoContacts =>
+      'Dein Konto darf die Kontakte nicht lesen und deshalb niemanden daraus hinzufügen.';
+
+  @override
+  String get recipeIngredientQuantityExample => 'z. B. 500 g';
+
+  @override
+  String recipeRemoveIngredientNamed(String name) {
+    return '$name entfernen';
+  }
+
+  @override
+  String pantryStepDropped(String name) {
+    return 'Deine Änderung an „$name“ wurde nicht bestätigt. Bitte prüfe den Bestand.';
+  }
+
+  @override
+  String pantryStepUnclear(String name) {
+    return 'Es ist unklar, ob deine Änderung an „$name“ übernommen wurde. Bitte prüfe den Bestand.';
+  }
+
+  @override
+  String get smtpTestGreeting =>
+      'Der Server wurde erreicht, hat aber keine Begrüßung gesendet. Prüfe, ob der Port zur Verschlüsselung passt.';
+
+  @override
+  String smtpTestStalled(String step) {
+    return 'Der Server wurde erreicht, hat aber beim Schritt $step nicht mehr geantwortet oder die Verbindung geschlossen.';
+  }
 }

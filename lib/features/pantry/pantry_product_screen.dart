@@ -9,6 +9,7 @@ import '../../core/pantry/pantry.dart';
 import '../../core/pantry/pantry_import.dart' show pantryMatchKey;
 import '../../core/pantry/pantry_writer.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'pantry_providers.dart';
 
 // A product as a whole: its name, unit, category and minimum for all its
@@ -315,7 +316,7 @@ class _PantryProductScreenState extends ConsumerState<PantryProductScreen> {
     final l = context.l10n;
     final theme = Theme.of(context);
     final known = ref.watch(pantryStockProvider).categories;
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

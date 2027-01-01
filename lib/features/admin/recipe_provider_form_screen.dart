@@ -7,6 +7,7 @@ import '../../core/account/own_account.dart';
 import '../../core/admin/admin_unlock.dart';
 import '../../core/recipes/recipe_providers.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'account_action.dart';
 import 'recipe_providers_screen.dart';
 
@@ -148,7 +149,7 @@ class _RecipeProviderFormScreenState
       ),
       onChanged: (_) => setState(() {}),
     );
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

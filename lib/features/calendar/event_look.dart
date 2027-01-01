@@ -117,6 +117,19 @@ List<String> eventWhen(AppLocalizations l, EventSpan span) {
   }
   return [
     '${DateFormat.MMMEd(locale).format(start)}, ${clock.format(start)} –',
-    '${DateFormat.yMMMEd(locale).format(end!)}, ${clock.format(end)}',
+    if (span.endDay != null)
+      DateFormat.yMMMEd(locale).format(day(span.lastDay))
+    else
+      '${DateFormat.yMMMEd(locale).format(end!)}, ${clock.format(end)}',
   ];
 }
+
+/// Where an appointment of a subscribed calendar comes from and that a
+/// change stays in Yuvomi; `null` for every other one.
+String? icsSourceHint(AppLocalizations l, CalendarEventRow? row) =>
+    row?.externalSource != 'ics'
+    ? null
+    : [
+        l.eventIcsSource,
+        if (row!.userModified == true) l.eventIcsEdited,
+      ].join(' ');

@@ -149,6 +149,22 @@ void main() {
     );
   });
 
+  test('an end before the start is named', () {
+    final failure = of(
+      ApiErrorKind.rejected,
+      status: 400,
+      reason: 'calendar_end_before_start',
+    );
+    expect(failure, WriteFailure.endBeforeStart);
+    for (final locale in ['de', 'en']) {
+      final l = lookupAppLocalizations(Locale(locale));
+      expect(
+        l.eventWriteFailure(failure.name),
+        isNot(l.eventWriteFailure('refused')),
+      );
+    }
+  });
+
   test('a repetition that comes to no appointment', () {
     for (final reason in [
       'calendar_series_ends_before_start',

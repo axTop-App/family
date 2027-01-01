@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/health/cycle.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'cycle_parts.dart';
 import 'cycle_period_form.dart';
 import 'health_providers.dart';
@@ -214,186 +215,207 @@ class _CycleDayFormState extends ConsumerState<CycleDayForm> {
         day?.lhTest != null ||
         day?.pregnancyTest != null ||
         day?.intimacy != null;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          l.cycleDayFormTitle(numericDateOfKey(widget.args.date)),
-          maxLines: 2,
-        ),
-        actions: [
-          if (day != null)
-            IconButton(
-              key: const ValueKey('cycle day delete'),
-              tooltip: l.delete,
-              onPressed: _busy ? null : () => context.pop(CycleOutcome.delete),
-              icon: const Icon(Icons.delete_outline),
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          children: [
-            _label(l.cycleFlowLabel),
-            _one(
-              name: 'flow',
-              value: _flow,
-              values: [null, ...cycleFlows],
-              text: (flow) => cycleFlowText(l, flow),
-              onChanged: (flow) => setState(() => _flow = flow),
-            ),
-            _label(l.cycleSymptomLabel),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                for (final symptom in cycleSymptoms)
-                  FilterChip(
-                    key: ValueKey('cycle symptom $symptom'),
-                    label: Text(switch (_symptoms[symptom]) {
-                      final int strength => l.cycleSymptomWith(
-                        cycleSymptomText(l, symptom),
-                        cycleStrengthText(l, strength),
-                      ),
-                      null => cycleSymptomText(l, symptom),
-                    }),
-                    selected: _symptoms.containsKey(symptom),
-                    showCheckmark: false,
-                    onSelected: _busy ? null : (_) => _step(symptom),
-                  ),
-              ],
-            ),
-            _label(l.cycleFeelingsLabel),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                for (final feeling in cycleFeelings)
-                  FilterChip(
-                    key: ValueKey('cycle feeling $feeling'),
-                    label: Text(cycleFeelingText(l, feeling)),
-                    selected: _feelings.contains(feeling),
-                    onSelected: _busy
-                        ? null
-                        : (on) => setState(() {
-                            _feelings.remove(feeling);
-                            if (on) _feelings.add(feeling);
-                          }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            CycleVisibilityField(
-              value: _visibility,
-              onChanged: (value) => setState(() => _visibility = value),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              key: const ValueKey('cycle day note'),
-              controller: _note,
-              minLines: 2,
-              maxLines: 5,
-              textCapitalization: TextCapitalization.sentences,
-              inputFormatters: [LengthLimitingTextInputFormatter(cycleNoteMax)],
-              decoration: InputDecoration(labelText: l.cycleFieldNote),
-            ),
-            const SizedBox(height: 8),
-            ExpansionTile(
-              key: const ValueKey('cycle more'),
-              initiallyExpanded: more,
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: EdgeInsets.zero,
-              expandedCrossAxisAlignment: CrossAxisAlignment.start,
-              title: Text(l.cycleMoreDetails),
-              subtitle: Text(l.cycleMoreDetailsHint),
-              children: [
-                _label(l.cycleBbtLabel, hint: l.cycleBbtHint),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('cycle temp'),
-                        controller: _temp,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: l.cycleBbtPlaceholder,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    SegmentedButton<String>(
-                      key: const ValueKey('cycle temp unit'),
-                      showSelectedIcon: false,
-                      segments: [
-                        ButtonSegment(
-                          value: 'c',
-                          label: Text(l.cycleBbtCelsius),
-                        ),
-                        ButtonSegment(
-                          value: 'f',
-                          label: Text(l.cycleBbtFahrenheit),
-                        ),
-                      ],
-                      selected: {_unit},
-                      onSelectionChanged: _busy
-                          ? null
-                          : (chosen) => setState(() => _unit = chosen.first),
-                    ),
-                  ],
-                ),
-                _label(l.cycleMucusLabel, hint: l.cycleMucusHint),
-                _one(
-                  name: 'mucus',
-                  value: _mucus,
-                  values: [null, ...cycleMucus],
-                  text: (value) => cycleMucusText(l, value),
-                  onChanged: (value) => setState(() => _mucus = value),
-                ),
-                _label(l.cycleTestLhLabel),
-                _one(
-                  name: 'lh',
-                  value: _lh,
-                  values: [null, ...cycleTests],
-                  text: (value) => cycleTestText(l, value),
-                  onChanged: (value) => setState(() => _lh = value),
-                ),
-                _label(l.cycleTestPregnancyLabel),
-                _one(
-                  name: 'pregnancy',
-                  value: _pregnancy,
-                  values: [null, ...cycleTests],
-                  text: (value) => cycleTestText(l, value),
-                  onChanged: (value) => setState(() => _pregnancy = value),
-                ),
-                _label(l.cycleIntimacyLabel, hint: l.cycleIntimacyHint),
-                _one(
-                  name: 'intimacy',
-                  value: _intimacy,
-                  values: [null, ...cycleIntimacy],
-                  text: (value) => cycleIntimacyText(l, value),
-                  onChanged: (value) => setState(() => _intimacy = value),
-                ),
-              ],
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Text(
-                  _error!,
-                  key: const ValueKey('cycle day error'),
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+    return UnsavedGuard(
+      held: () => [
+        _note.text,
+        _temp.text,
+        _flow,
+        '$_symptoms',
+        '$_feelings',
+        _visibility,
+        _unit,
+        _mucus,
+        _lh,
+        _pregnancy,
+        _intimacy,
+      ],
+      fields: [_note, _temp],
+      busy: _busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            l.cycleDayFormTitle(numericDateOfKey(widget.args.date)),
+            maxLines: 2,
+          ),
+          actions: [
+            if (day != null)
+              IconButton(
+                key: const ValueKey('cycle day delete'),
+                tooltip: l.delete,
+                onPressed: _busy
+                    ? null
+                    : () => context.pop(CycleOutcome.delete),
+                icon: const Icon(Icons.delete_outline),
               ),
-            const SizedBox(height: 24),
-            FilledButton(
-              key: const ValueKey('cycle day save'),
-              onPressed: _busy ? null : _save,
-              child: Text(l.save),
-            ),
           ],
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              _label(l.cycleFlowLabel),
+              _one(
+                name: 'flow',
+                value: _flow,
+                values: [null, ...cycleFlows],
+                text: (flow) => cycleFlowText(l, flow),
+                onChanged: (flow) => setState(() => _flow = flow),
+              ),
+              _label(l.cycleSymptomLabel),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final symptom in cycleSymptoms)
+                    FilterChip(
+                      key: ValueKey('cycle symptom $symptom'),
+                      label: Text(switch (_symptoms[symptom]) {
+                        final int strength => l.cycleSymptomWith(
+                          cycleSymptomText(l, symptom),
+                          cycleStrengthText(l, strength),
+                        ),
+                        null => cycleSymptomText(l, symptom),
+                      }),
+                      selected: _symptoms.containsKey(symptom),
+                      showCheckmark: false,
+                      onSelected: _busy ? null : (_) => _step(symptom),
+                    ),
+                ],
+              ),
+              _label(l.cycleFeelingsLabel),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final feeling in cycleFeelings)
+                    FilterChip(
+                      key: ValueKey('cycle feeling $feeling'),
+                      label: Text(cycleFeelingText(l, feeling)),
+                      selected: _feelings.contains(feeling),
+                      onSelected: _busy
+                          ? null
+                          : (on) => setState(() {
+                              _feelings.remove(feeling);
+                              if (on) _feelings.add(feeling);
+                            }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              CycleVisibilityField(
+                value: _visibility,
+                onChanged: (value) => setState(() => _visibility = value),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                key: const ValueKey('cycle day note'),
+                controller: _note,
+                minLines: 2,
+                maxLines: 5,
+                textCapitalization: TextCapitalization.sentences,
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(cycleNoteMax),
+                ],
+                decoration: InputDecoration(labelText: l.cycleFieldNote),
+              ),
+              const SizedBox(height: 8),
+              ExpansionTile(
+                key: const ValueKey('cycle more'),
+                initiallyExpanded: more,
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: EdgeInsets.zero,
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                title: Text(l.cycleMoreDetails),
+                subtitle: Text(l.cycleMoreDetailsHint),
+                children: [
+                  _label(l.cycleBbtLabel, hint: l.cycleBbtHint),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('cycle temp'),
+                          controller: _temp,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: l.cycleBbtPlaceholder,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      SegmentedButton<String>(
+                        key: const ValueKey('cycle temp unit'),
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(
+                            value: 'c',
+                            label: Text(l.cycleBbtCelsius),
+                          ),
+                          ButtonSegment(
+                            value: 'f',
+                            label: Text(l.cycleBbtFahrenheit),
+                          ),
+                        ],
+                        selected: {_unit},
+                        onSelectionChanged: _busy
+                            ? null
+                            : (chosen) => setState(() => _unit = chosen.first),
+                      ),
+                    ],
+                  ),
+                  _label(l.cycleMucusLabel, hint: l.cycleMucusHint),
+                  _one(
+                    name: 'mucus',
+                    value: _mucus,
+                    values: [null, ...cycleMucus],
+                    text: (value) => cycleMucusText(l, value),
+                    onChanged: (value) => setState(() => _mucus = value),
+                  ),
+                  _label(l.cycleTestLhLabel),
+                  _one(
+                    name: 'lh',
+                    value: _lh,
+                    values: [null, ...cycleTests],
+                    text: (value) => cycleTestText(l, value),
+                    onChanged: (value) => setState(() => _lh = value),
+                  ),
+                  _label(l.cycleTestPregnancyLabel),
+                  _one(
+                    name: 'pregnancy',
+                    value: _pregnancy,
+                    values: [null, ...cycleTests],
+                    text: (value) => cycleTestText(l, value),
+                    onChanged: (value) => setState(() => _pregnancy = value),
+                  ),
+                  _label(l.cycleIntimacyLabel, hint: l.cycleIntimacyHint),
+                  _one(
+                    name: 'intimacy',
+                    value: _intimacy,
+                    values: [null, ...cycleIntimacy],
+                    text: (value) => cycleIntimacyText(l, value),
+                    onChanged: (value) => setState(() => _intimacy = value),
+                  ),
+                ],
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(
+                    _error!,
+                    key: const ValueKey('cycle day error'),
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+              const SizedBox(height: 24),
+              FilledButton(
+                key: const ValueKey('cycle day save'),
+                onPressed: _busy ? null : _save,
+                child: Text(l.save),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:yuvomi_mobile/core/api/api_client.dart';
 import 'package:yuvomi_mobile/core/api/auth_api.dart';
 import 'package:yuvomi_mobile/core/auth/auth_controller.dart';
@@ -18,6 +19,27 @@ import '../support/fake_jobs.dart';
 import '../support/fake_notifier.dart';
 import '../support/fake_server.dart';
 import '../support/memory_session_store.dart';
+
+/// Runs [then] once a request was answered, before the answer arrives.
+class _AfterAnswer extends http.BaseClient {
+  _AfterAnswer(this.inner, this.then);
+
+  final http.Client inner;
+  final Future<void> Function(http.BaseRequest request) then;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final answer = await inner.send(request);
+    final bytes = await answer.stream.toBytes();
+    await then(request);
+    return http.StreamedResponse(
+      Stream.value(bytes),
+      answer.statusCode,
+      headers: answer.headers,
+      request: request,
+    );
+  }
+}
 
 /// The household's own order of tasks: how a category sorts, and how the
 /// order reaches the server.
@@ -148,6 +170,46 @@ void main() {
       expect(server.tasks[b]!['sort_order'], 8);
       expect(server.tasks[d]!['sort_order'], 9);
       expect([await rank(a), await rank(b), await rank(d)], [7, 8, 9]);
+    });
+
+    test('a list asked for before the change does not put the old order '
+        'back', () async {
+      final a = server.addTask('A');
+      final b = server.addTask('B');
+      server.tasks[a]!['sort_order'] = 1;
+      server.tasks[b]!['sort_order'] = 2;
+      await engine.run();
+
+      // The list is answered, and before it arrives the order changes here.
+      var late = true;
+      final slow = _AfterAnswer(server.client, (request) async {
+        if (!late || request.url.path != '/api/v1/tasks') return;
+        late = false;
+        await ordering().reorder([b, a]);
+      });
+      server.tasks[a]!['title'] = 'A neu';
+      await (SyncEngine(
+        db: db,
+        queue: OutboxQueue(db),
+        api: ApiClient(
+          server: Uri.parse('https://yuvomi.test'),
+          credential: server.credential,
+          httpClient: slow,
+        ),
+      )..readableModules = const {'tasks'}).run();
+
+      expect(late, isFalse);
+      expect([await rank(b), await rank(a)], [1, 2]);
+      // What else the list says counts.
+      final row = await (db.select(
+        db.tasks,
+      )..where((t) => t.serverId.equals(a))).getSingle();
+      expect(row.title, 'A neu');
+
+      // The next list carries the order again.
+      server.tasks[a]!['sort_order'] = 9;
+      await engine.run();
+      expect(await rank(a), 9);
     });
 
     test('back to the automatic order', () async {

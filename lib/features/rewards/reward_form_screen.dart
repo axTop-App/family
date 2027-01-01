@@ -9,6 +9,7 @@ import '../../core/account/own_account.dart';
 import '../../core/admin/admin_unlock.dart';
 import '../../core/rewards/reward_catalog_admin.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../admin/account_action.dart';
 
 /// Adds a reward, or changes or deletes [reward]. Closes with `true` where
@@ -248,7 +249,7 @@ class _RewardFormScreenState extends ConsumerState<RewardFormScreen> {
     final error = _error;
     String? shown(String? wrong) => _tried ? wrong : null;
 
-    return PopScope(
+    return FormGuard(
       // While saving the form stays: what the server answers belongs to it.
       canPop: !_busy && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {

@@ -316,9 +316,10 @@ class MemberAvatarSmall extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CircleAvatar(
     backgroundColor: parseHexColor(member.avatarColor),
+    foregroundColor: inkOn(parseHexColor(member.avatarColor)),
     child: Text(
       member.displayName.isEmpty ? '?' : member.displayName.characters.first,
-      style: const TextStyle(color: Colors.white, fontSize: 11),
+      style: const TextStyle(fontSize: 11),
     ),
   );
 }

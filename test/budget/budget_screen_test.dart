@@ -285,6 +285,44 @@ void main() {
       );
     });
 
+    testWidgets('a month read later goes by the rates read with it', (
+      tester,
+    ) async {
+      final franc = server.addBudgetAccount('Franken', currency: 'CHF');
+      server.budgetSubscriptionRates['CHF>EUR'] = 1.1;
+      for (final sub in ['fuel', 'parking']) {
+        server.addBudgetEntry(
+          'Zug $sub',
+          -30,
+          '2026-11-08',
+          category: 'housing',
+          subcategory: sub,
+          accountId: franc,
+        );
+      }
+      server.addBudgetEntry('Kiosk', -5, '2026-11-09');
+      await engine.run(fresh: true);
+      server.budgetSubscriptionRates['CHF>EUR'] = 1.2;
+      await pump(tester, const Scaffold(body: BudgetMonthView()), height: 6000);
+      await tester.tap(
+        find.byTooltip(
+          lookupAppLocalizations(const Locale('de')).budgetPreviousMonth,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final chip = find.widgetWithText(ChoiceChip, 'Wohnen / Zuhause');
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('budget sub fuel')),
+          matching: find.textContaining('−36,00'),
+        ),
+        findsOne,
+      );
+    });
+
     testWidgets('a category narrows the list', (tester) async {
       await month(tester);
       final housing = find.widgetWithText(ChoiceChip, 'Wohnen / Zuhause');
@@ -612,6 +650,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('braucht Verbindung zum Server'), findsOne);
     });
+  });
+
+  testWidgets('the evaluation measures a category against its plan, in a '
+      'month only', (tester) async {
+    server
+      ..budgetEntries.clear()
+      ..budgetPlans.clear()
+      ..budgetPlans.addAll({'food': 50, 'housing': 1000})
+      ..addBudgetEntry('Essen', -60, '2026-12-08', category: 'food')
+      ..addBudgetEntry('Miete', -900, '2026-12-08', category: 'housing');
+    await pump(tester, const BudgetStatsScreen(), height: 4000);
+    Text of(String amount) => tester.widget(find.text('von $amount,00\u00a0€'));
+    final scheme = Theme.of(tester.element(find.byType(BudgetStatsScreen)))
+        .colorScheme;
+    expect(of('50').style!.color, scheme.error);
+    expect(of('50').semanticsLabel, contains('zu 120 % ausgeschöpft'));
+    expect(of('1.000').style!.color, scheme.onSurfaceVariant);
+
+    // The plan of the rent is the longest of all: its mark ends the scale.
+    final marks = find.byKey(const ValueKey('budget target'));
+    expect(marks, findsNWidgets(2));
+    final bar = tester.getRect(find.byType(LinearProgressIndicator).first);
+    expect(tester.getRect(marks.first).right, moreOrLessEquals(bar.right));
+    final shares = tester
+        .widgetList<LinearProgressIndicator>(
+          find.byType(LinearProgressIndicator),
+        )
+        .map((bar) => bar.value);
+    expect(shares, [0.9, 0.06]);
+
+    await tester.tap(find.text('Jahr'));
+    await tester.pumpAndSettle();
+    expect(marks, findsNothing);
   });
 
   testWidgets('the evaluation says what is converted, here and before, and '

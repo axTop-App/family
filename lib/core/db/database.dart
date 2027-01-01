@@ -540,6 +540,10 @@ class Meta extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
+  /// How often the order of the tasks was changed from here. A list asked
+  /// for before the last change does not put the old order back.
+  int taskOrderMoves = 0;
+
   /// The database of the installed app. One isolate of its own holds the
   /// file and every isolate of the app connects to it: the open app, a
   /// background run and the answer to a notification action then take turns

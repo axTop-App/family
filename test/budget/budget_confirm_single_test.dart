@@ -143,6 +143,17 @@ void main() {
       });
     });
 
+    test('the same figure goes again where it came to stand for something '
+        'else', () {
+      final booked = entry({'is_recurring': 1, 'is_smoothed': 0});
+      final before = BudgetDraft.of(booked);
+      bool sent(BudgetDraft after) =>
+          budgetEntryBody(booked, after, personal: false).containsKey('amount');
+      expect(sent(before.copyWith(title: 'Brot')), isFalse);
+      expect(sent(before.copyWith(income: !before.income)), isTrue);
+      expect(sent(before.copyWith(smoothed: !before.smoothed)), isTrue);
+    });
+
     test('the payment of a loan and a series never send it', () {
       final rate = entry({'loan_id': 1, 'is_pending': 0});
       expect(

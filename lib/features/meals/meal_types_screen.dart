@@ -9,6 +9,7 @@ import '../../core/admin/admin_unlock.dart';
 import '../../core/meals/meal_type_settings.dart';
 import '../../core/meals/meals.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../admin/account_action.dart' show accountErrorText;
 import '../recipes/recipes_providers.dart' show recipeMealLabel;
 import 'meals_providers.dart';
@@ -142,7 +143,7 @@ class _MealTypesScreenState extends ConsumerState<MealTypesScreen> {
     final shown = _showing ?? ref.watch(mealTypesShownProvider).value;
     final names = ref.watch(mealTypeNamesProvider).value;
     if (names != null) _fill(names);
-    return PopScope(
+    return FormGuard(
       canPop: !_savingNames && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_savingNames) unawaited(_leave());

@@ -10,9 +10,9 @@ import '../../core/budget/budget.dart';
 import '../../core/budget/budget_draft.dart';
 import '../../core/budget/budget_writer.dart';
 import '../../core/look/clock.dart';
+import '../../core/providers.dart';
 import '../../core/share/file_out.dart';
 import '../../core/share/page_out.dart' show OutOutcome;
-import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
 import 'budget_providers.dart';
@@ -211,9 +211,13 @@ class BudgetBookSheet extends ConsumerStatefulWidget {
 }
 
 class _BudgetBookSheetState extends ConsumerState<BudgetBookSheet> {
-  late final _amount = TextEditingController(
-    text: budgetCentsText(widget.entry.cents),
+  /// The expected amount as the field shows it first.
+  late final _was = BudgetDraft.of(widget.entry, digits: _digits).amount;
+  late final _digits = budgetEntryDigits(
+    ref.read(budgetHeldProvider).currencyOf(widget.entry.accountId) ??
+        ref.read(householdCurrencyProvider).value,
   );
+  late final _amount = TextEditingController(text: _was);
   late String _date = widget.entry.date;
   bool _saving = false;
   bool _showFault = false;
@@ -238,8 +242,8 @@ class _BudgetBookSheetState extends ConsumerState<BudgetBookSheet> {
   }
 
   Future<void> _book() async {
-    final cents = budgetCentsOf(_amount.text);
-    if (cents == null || cents <= 0) {
+    final mills = budgetMillsOf(_amount.text, _digits);
+    if (mills == null || mills <= 0) {
       setState(() => _showFault = true);
       return;
     }
@@ -255,7 +259,8 @@ class _BudgetBookSheetState extends ConsumerState<BudgetBookSheet> {
     final sign = widget.entry.income ? 1 : -1;
     final failure = await writer.confirm(
       widget.entry.id!,
-      amount: sign * cents / 100,
+      // Left alone it stays what the server expects, to the last place.
+      amount: _amount.text.trim() == _was ? null : sign * mills / 1000,
       date: _date,
     );
     if (!mounted) return;
@@ -346,7 +351,7 @@ String _shownMonth(WidgetRef ref) =>
     ref.read(budgetShownMonthProvider) ??
     ref.read(budgetHeldProvider).month?.month ??
     budgetMonthOf(
-      ref.read(clockProvider),
+      ref.read(budgetTodayProvider),
       ref.read(budgetHeldProvider).startDay,
     );
 
@@ -362,7 +367,7 @@ Future<void> exportBudgetRange(BuildContext context, WidgetRef ref) async {
     _shownMonth(ref),
     ref.read(budgetHeldProvider).startDay,
   );
-  final now = ref.read(clockProvider);
+  final now = ref.read(budgetTodayProvider);
   final range = await showDateRangePicker(
     context: context,
     firstDate: DateTime(2000),

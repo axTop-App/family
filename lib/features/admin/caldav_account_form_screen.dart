@@ -7,6 +7,7 @@ import '../../core/account/own_account.dart';
 import '../../core/admin/admin_unlock.dart';
 import '../../core/calendar/caldav_accounts.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'account_action.dart';
 import 'calendar_sync_screen.dart';
 
@@ -141,7 +142,7 @@ class _CaldavAccountFormScreenState
     final l = context.l10n;
     final theme = Theme.of(context);
     final error = _error;
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

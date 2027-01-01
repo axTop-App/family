@@ -373,7 +373,7 @@ class EventEditor {
       gone: loaded.gone,
       primaryAssignee: loaded.primaryAssignee,
       calendarId: loaded.calendarId,
-      seriesStart: loaded.seriesStart,
+      series: loaded.series,
       members: fresh.members,
       calendars: fresh.calendars.isEmpty ? loaded.calendars : fresh.calendars,
       reminders: loaded.reminders,
@@ -560,22 +560,22 @@ class EventEditor {
       remindersEditable && reminders.length < maxEventReminders;
 
   /// The moment the lead times count from, for what the form shows now.
-  DateTime get reminderAnchorNow => _anchorWith(data?.seriesStart);
+  DateTime get reminderAnchorNow => _anchorWith(data?.series);
 
-  DateTime _anchorWith(String? seriesStart) {
+  DateTime _anchorWith(SeriesHead? series) {
     if (scope != EventScope.all) {
       return draftAnchor(draft, zone: zone, device: device);
     }
     final was = before;
-    final start = seriesStart != null && was != null && !draft.sameTimeAs(was)
+    final start = series != null && was != null && !draft.sameTimeAs(was)
         ? shiftedSeries(
-            seriesStart: seriesStart,
+            series: series,
             before: was,
             after: draft,
             zone: zone,
             device: device,
           ).start
-        : seriesStart;
+        : series?.start;
     final anchor = start == null
         ? null
         : reminderAnchor(start: start, allDay: draft.allDay, zone: zone);
@@ -655,18 +655,18 @@ class EventEditor {
     final target = row == null ? null : EventTarget.of(row);
     final timeChanged = _timeChanged;
 
-    var seriesStart = loaded?.seriesStart;
+    var series = loaded?.series;
     var stored = loaded?.reminders.stored;
     var choices = reminders;
     try {
       // Moving a whole series takes its own start, and so do its reminders.
       if (scope == EventScope.all &&
-          seriesStart == null &&
+          series == null &&
           target != null &&
           (timeChanged ||
               remindersTouched ||
               movesSeriesStart(before, draft))) {
-        seriesStart = await loader.readSeriesStart(target);
+        series = await loader.readSeries(target);
       }
       // Reminders the form could not read when it opened are read now, so
       // that they move with the appointment.
@@ -677,7 +677,7 @@ class EventEditor {
         final read = await loader.readForSave(
           row,
           scope,
-          seriesStart: seriesStart,
+          seriesStart: series?.start,
           zone: zone,
         );
         stored = read.stored;
@@ -712,7 +712,7 @@ class EventEditor {
             scope: scope,
             zone: zone,
             device: device,
-            seriesStart: seriesStart,
+            series: series,
           ),
           ...attached,
         },
@@ -721,7 +721,7 @@ class EventEditor {
           stored: stored,
           choices: choices,
           touched: remindersTouched,
-          anchor: _anchorWith(seriesStart),
+          anchor: _anchorWith(series),
         ),
         timeChanged: timeChanged && before != null,
       ),

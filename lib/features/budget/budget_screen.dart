@@ -8,7 +8,6 @@ import '../../core/budget/budget.dart';
 import '../../core/db/database.dart' show MemberRow;
 import '../../core/look/clock.dart';
 import '../../core/providers.dart';
-import '../../core/time/clock.dart';
 import '../../core/widgets/area_scaffold.dart';
 import '../../core/widgets/common.dart';
 import 'budget_conversion_note.dart';
@@ -113,7 +112,7 @@ class _BudgetMonthViewState extends ConsumerState<BudgetMonthView> {
     final scope = ref.watch(budgetScopeProvider);
     final current =
         held.month?.month ??
-        budgetMonthOf(ref.watch(clockProvider), held.startDay);
+        budgetMonthOf(ref.watch(budgetTodayProvider), held.startDay);
     final account = widget.account;
     final month =
         (account == null ? ref.watch(budgetShownMonthProvider) : _month) ??
@@ -254,7 +253,7 @@ class _BudgetMonthViewState extends ConsumerState<BudgetMonthView> {
         : subcategorySums(
             month.entries,
             category,
-            cents: (entry) => held.householdCents(entry) ?? 0,
+            cents: (entry) => held.householdCents(entry, month) ?? 0,
           );
     final subShown = subs.length > 1;
     final sub = subShown && subs.any((row) => (row.key ?? '') == _sub)
@@ -527,7 +526,7 @@ String _subSum(
   var count = 0;
   for (final entry in month.entries) {
     if (entry.category != category || !inSubcategory(entry, row.key)) continue;
-    if (held.householdCents(entry) != null) continue;
+    if (held.householdCents(entry, month) != null) continue;
     final own = held.currencyOf(entry.accountId) ?? currency;
     lacking[own] = (lacking[own] ?? 0) + entry.cents;
     count++;

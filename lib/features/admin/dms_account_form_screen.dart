@@ -7,6 +7,7 @@ import '../../core/account/own_account.dart';
 import '../../core/admin/admin_unlock.dart';
 import '../../core/documents/dms_accounts.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'account_action.dart';
 import 'dms_accounts_screen.dart';
 
@@ -123,7 +124,7 @@ class _DmsAccountFormScreenState extends ConsumerState<DmsAccountFormScreen> {
       ),
       onChanged: (_) => setState(() {}),
     );
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

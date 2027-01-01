@@ -13,6 +13,7 @@ import '../../core/waste/waste_sources.dart';
 import '../../core/waste/waste_types.dart';
 import '../../core/waste/waste_writer.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import 'waste_types_screen.dart' show wasteTypeChipMark;
 import 'waste_providers.dart';
@@ -387,7 +388,7 @@ class _WasteImportViewState extends State<WasteImportView> {
     final date = DateFormat.yMMMd(l.localeName);
     // The server fetches the calendar from its address: there is no file.
     final fromUrl = widget.source?.fromUrl ?? false;
-    return PopScope(
+    return FormGuard(
       // While the calendar is on its way the page stays: what the server
       // answers belongs to it.
       canPop: !_writing && !_changed,

@@ -26,12 +26,13 @@ Die Familie auf den Bildern ist erfunden.
 
 ## Was die App kann
 
-- **Heute auf einen Blick.** Termine, fällige Aufgaben, Müllabfuhr und offene Einkäufe auf einer Seite. Der Abschnitt „Familie“ zeigt, wer heute was vorhat.
+- **Heute auf einen Blick.** Termine, fällige Aufgaben, Müllabfuhr und offene Einkäufe auf einer Seite. Der Abschnitt „Familie“ zeigt, wer heute was vorhat. Auch offene gemeinsame Ausgaben stehen dort.
 - **Gemeinsamer Kalender.** Monat, Woche, Tag oder Liste, jede Person in ihrer Farbe. Die Woche auch mit einer Spalte je Person. Einzelne Termine und Serien, mit Feiertagen, Ferien und Jahrestagen, dazu Kommentare.
 - **Aufgaben für alle.** „Steuer morgen 9 Uhr“ eintippen, und Tag und Uhrzeit sind ausgefüllt. Zuweisen, Fälligkeit, Wiederholung und Unteraufgaben. Routinen und Vorlagen. Aufgaben, die reihum gehen. Punkte und Belohnungen für Kinder.
 - **Einkauf und Küche.** Gemeinsame Einkaufslisten, sortiert nach Kategorien. Essensplan, Rezepte, auch von einer Webseite, und Vorrat. Zutaten wandern vom Essensplan auf die Einkaufsliste.
-- **Budget.** Ausgaben, Abos und Darlehen, geteilte Ausgaben und die CSV-Datei der Bank.
+- **Budget.** Ausgaben, Abos und Darlehen, geteilte Ausgaben und die CSV-Datei der Bank. Die Auswertung zeigt zu jeder Kategorie, wie viel vom Ziel schon ausgegeben ist.
 - **Und der ganze Rest.** Notizen, Kontakte, Geburtstage, Dokumente, Müllabfuhr, Schichtplan, Inventar, Haushaltshilfe und Gesundheit. Die App zeigt die Bereiche, die euer Haushalt in Yuvomi nutzt.
+- **Alle auf demselben Stand.** Trägt jemand etwas ein, steht es nach etwa zehn Sekunden auch auf den anderen Geräten, solange die App dort offen ist. Dafür braucht ihr Yuvomi ab Version 2.104.
 - **Auch im Funkloch.** Einkaufslisten und Aufgaben lest und ändert ihr auch ohne Netz. Den Kalender und vieles andere könnt ihr lesen. Sobald wieder Verbindung da ist, gleicht die App ab.
 - **Erinnerungen vom Handy.** Erinnerungen an Termine und Aufgaben kommen direkt vom Gerät, auch ohne Netz und bei geschlossener App.
 - **Auf dem Startbildschirm.** Unter Android zeigt das Widget „Heute“ den Tag, und am App-Symbol öffnet ihr direkt eine neue Aufgabe, einen Termin oder den Einkauf.

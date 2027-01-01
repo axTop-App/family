@@ -239,7 +239,6 @@ class MoreScreen extends ConsumerWidget {
                   user.displayName.isEmpty
                       ? '?'
                       : user.displayName.characters.first.toUpperCase(),
-                  style: const TextStyle(color: Colors.white),
                 ),
               ),
               title: Text(user.displayName),

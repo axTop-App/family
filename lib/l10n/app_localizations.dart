@@ -1889,7 +1889,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventWriteFailure.
   ///
   /// In de, this message translates to:
-  /// **'{failure, select, offline{Keine Verbindung zum Server. Ohne Netz kann nicht gespeichert werden; deine Eingaben bleiben stehen.} unanswered{Es ist unklar, ob gespeichert wurde: Die Antwort des Servers blieb aus. Sieh im Kalender nach, bevor du es noch einmal versuchst.} temporary{Der Server konnte gerade nicht speichern. Versuch es gleich noch einmal.} rateLimited{Zu viele Anfragen in kurzer Zeit. Versuch es in Kürze noch einmal.} readOnly{Der Kalender ist für dieses Konto nur lesbar.} notOwner{Du kannst nur Termine ändern, die du angelegt hast oder denen du zugewiesen bist.} noAccess{Dieses Konto hat keinen Zugriff auf den Kalender mehr.} forbidden{Der Server erlaubt das diesem Konto nicht.} gone{Diesen Termin gibt es nicht mehr.} stale{Die Serie wurde inzwischen geändert. Der Kalender zeigt ihren neuen Stand.} repeatEmpty{Diese Wiederholung ergibt keinen Termin.} calendarGone{Diesen Kalender gibt es nicht mehr.} attachmentUploadRefused{Einen Anhang hinzufügen darf nur, wer Dokumente bearbeiten darf.} attachmentChangeRefused{Diesen Anhang kannst du nicht ändern: Das Dokument ist privat, oder dir fehlt das Recht auf Dokumente.} attachmentTooLarge{Der Anhang ist zu groß.} attachmentUnreadable{Der Anhang konnte nicht gelesen werden.} seriesChanged{Die Serie wurde gerade an anderer Stelle geändert. Bitte erneut speichern.} storageChanged{Der Speicherort der Dokumente wurde gerade geändert. Bitte erneut speichern.} other{Der Server hat die Eingaben nicht angenommen.}}'**
+  /// **'{failure, select, offline{Keine Verbindung zum Server. Ohne Netz kann nicht gespeichert werden; deine Eingaben bleiben stehen.} unanswered{Es ist unklar, ob gespeichert wurde: Die Antwort des Servers blieb aus. Sieh im Kalender nach, bevor du es noch einmal versuchst.} temporary{Der Server konnte gerade nicht speichern. Versuch es gleich noch einmal.} rateLimited{Zu viele Anfragen in kurzer Zeit. Versuch es in Kürze noch einmal.} readOnly{Der Kalender ist für dieses Konto nur lesbar.} notOwner{Du kannst nur Termine ändern, die du angelegt hast oder denen du zugewiesen bist.} noAccess{Dieses Konto hat keinen Zugriff auf den Kalender mehr.} forbidden{Der Server erlaubt das diesem Konto nicht.} gone{Diesen Termin gibt es nicht mehr.} stale{Die Serie wurde inzwischen geändert. Der Kalender zeigt ihren neuen Stand.} endBeforeStart{Das Ende liegt vor dem Beginn.} repeatEmpty{Diese Wiederholung ergibt keinen Termin.} calendarGone{Diesen Kalender gibt es nicht mehr.} attachmentUploadRefused{Einen Anhang hinzufügen darf nur, wer Dokumente bearbeiten darf.} attachmentChangeRefused{Diesen Anhang kannst du nicht ändern: Das Dokument ist privat, oder dir fehlt das Recht auf Dokumente.} attachmentTooLarge{Der Anhang ist zu groß.} attachmentUnreadable{Der Anhang konnte nicht gelesen werden.} seriesChanged{Die Serie wurde gerade an anderer Stelle geändert. Bitte erneut speichern.} storageChanged{Der Speicherort der Dokumente wurde gerade geändert. Bitte erneut speichern.} other{Der Server hat die Eingaben nicht angenommen.}}'**
   String eventWriteFailure(String failure);
 
   /// No description provided for @eventDeleteFailure.
@@ -29110,7 +29110,7 @@ abstract class AppLocalizations {
   /// No description provided for @taskBulkMarkDone.
   ///
   /// In de, this message translates to:
-  /// **'Erledigt'**
+  /// **'Erledigen'**
   String get taskBulkMarkDone;
 
   /// No description provided for @taskBulkMarkOpen.
@@ -35375,6 +35375,180 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Nur für dich, auf jedem Gerät, auf dem du angemeldet bist.'**
   String get largeTextHint;
+
+  /// No description provided for @eventEndWithoutTime.
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne Uhrzeit'**
+  String get eventEndWithoutTime;
+
+  /// No description provided for @eventIcsSource.
+  ///
+  /// In de, this message translates to:
+  /// **'Aus einem abonnierten Kalender, der nur gelesen werden kann. Änderungen hier bleiben in Yuvomi.'**
+  String get eventIcsSource;
+
+  /// No description provided for @eventIcsEdited.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieser Termin wurde in Yuvomi geändert.'**
+  String get eventIcsEdited;
+
+  /// No description provided for @searchScheduleAlias.
+  ///
+  /// In de, this message translates to:
+  /// **'Stundenplan'**
+  String get searchScheduleAlias;
+
+  /// No description provided for @remMapReleased.
+  ///
+  /// In de, this message translates to:
+  /// **'Zuordnung aktualisiert. Die bisherigen Einträge bleiben hier, werden aber nicht mehr abgeglichen.'**
+  String get remMapReleased;
+
+  /// No description provided for @caldavLastFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Zuletzt mit Fehlern'**
+  String get caldavLastFailed;
+
+  /// No description provided for @remStateUnknown.
+  ///
+  /// In de, this message translates to:
+  /// **'Unbekannt'**
+  String get remStateUnknown;
+
+  /// No description provided for @remStateUnread.
+  ///
+  /// In de, this message translates to:
+  /// **'Wie der letzte Abgleich ausging, konnte nicht geladen werden.'**
+  String get remStateUnread;
+
+  /// No description provided for @remSyncFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Erinnerungssynchronisation fehlgeschlagen'**
+  String get remSyncFailed;
+
+  /// No description provided for @caldavRunFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'CalDAV-Synchronisation fehlgeschlagen'**
+  String get caldavRunFailed;
+
+  /// No description provided for @caldavRemoteAuth.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Server hat die Anmeldung abgelehnt. Benutzername und Passwort prüfen.'**
+  String get caldavRemoteAuth;
+
+  /// No description provided for @caldavRemoteStatus.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Server hat mit Status {status} geantwortet.'**
+  String caldavRemoteStatus(String status);
+
+  /// No description provided for @caldavRemoteUnreachable.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Server ist nicht erreichbar. Die Adresse prüfen und ob der Server läuft.'**
+  String get caldavRemoteUnreachable;
+
+  /// No description provided for @caldavRemoteRedirect.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Server verweist auf eine unverschlüsselte Adresse (http). Yuvomi folgt dem nicht, weil er mit https eingetragen ist.'**
+  String get caldavRemoteRedirect;
+
+  /// No description provided for @caldavRemoteFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Anfrage an den Server ist gescheitert.'**
+  String get caldavRemoteFailed;
+
+  /// No description provided for @caldavCalendarUnreadable.
+  ///
+  /// In de, this message translates to:
+  /// **'Ein Kalender oder eine Liste ließ sich nicht lesen. Der Rest des Kontos wurde normal synchronisiert.'**
+  String get caldavCalendarUnreadable;
+
+  /// No description provided for @caldavNothingListed.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Server hat keine Kalender oder Listen genannt, obwohl welche ausgewählt sind. Es wurde nichts synchronisiert.'**
+  String get caldavNothingListed;
+
+  /// No description provided for @todaySplitOwe.
+  ///
+  /// In de, this message translates to:
+  /// **'Du schuldest {name}'**
+  String todaySplitOwe(String name);
+
+  /// No description provided for @todaySplitOwed.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} schuldet dir'**
+  String todaySplitOwed(String name);
+
+  /// No description provided for @budgetPlanTargetOf.
+  ///
+  /// In de, this message translates to:
+  /// **'von {amount}'**
+  String budgetPlanTargetOf(String amount);
+
+  /// No description provided for @budgetPlanTargetSr.
+  ///
+  /// In de, this message translates to:
+  /// **'Ziel {amount}, zu {percent} ausgeschöpft'**
+  String budgetPlanTargetSr(String amount, String percent);
+
+  /// No description provided for @membersOpenTasks.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch zugewiesene offene Aufgaben: {number}.'**
+  String membersOpenTasks(int number);
+
+  /// No description provided for @splitMemberNoContacts.
+  ///
+  /// In de, this message translates to:
+  /// **'Dein Konto darf die Kontakte nicht lesen und deshalb niemanden daraus hinzufügen.'**
+  String get splitMemberNoContacts;
+
+  /// No description provided for @recipeIngredientQuantityExample.
+  ///
+  /// In de, this message translates to:
+  /// **'z. B. 500 g'**
+  String get recipeIngredientQuantityExample;
+
+  /// No description provided for @recipeRemoveIngredientNamed.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} entfernen'**
+  String recipeRemoveIngredientNamed(String name);
+
+  /// No description provided for @pantryStepDropped.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine Änderung an „{name}“ wurde nicht bestätigt. Bitte prüfe den Bestand.'**
+  String pantryStepDropped(String name);
+
+  /// No description provided for @pantryStepUnclear.
+  ///
+  /// In de, this message translates to:
+  /// **'Es ist unklar, ob deine Änderung an „{name}“ übernommen wurde. Bitte prüfe den Bestand.'**
+  String pantryStepUnclear(String name);
+
+  /// No description provided for @smtpTestGreeting.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Server wurde erreicht, hat aber keine Begrüßung gesendet. Prüfe, ob der Port zur Verschlüsselung passt.'**
+  String get smtpTestGreeting;
+
+  /// No description provided for @smtpTestStalled.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Server wurde erreicht, hat aber beim Schritt {step} nicht mehr geantwortet oder die Verbindung geschlossen.'**
+  String smtpTestStalled(String step);
 }
 
 class _AppLocalizationsDelegate

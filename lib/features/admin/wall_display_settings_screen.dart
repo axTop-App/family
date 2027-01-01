@@ -8,6 +8,7 @@ import '../../core/admin/admin_unlock.dart';
 import '../../core/api/server_since.dart';
 import '../../core/displays/wall_displays.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'account_action.dart';
 import 'wall_displays_screen.dart';
 
@@ -124,7 +125,7 @@ class _WallDisplaySettingsScreenState
       },
     );
 
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || settings == _start),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/native.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ import 'package:yuvomi_mobile/core/providers.dart';
 import 'package:yuvomi_mobile/core/sync/outbox.dart';
 import 'package:yuvomi_mobile/core/sync/sync_controller.dart';
 import 'package:yuvomi_mobile/core/sync/sync_engine.dart';
+import 'package:yuvomi_mobile/core/widgets/common.dart';
 import 'package:yuvomi_mobile/core/widgets/member_circle.dart';
 import 'package:yuvomi_mobile/features/contacts/contacts_screen.dart';
 import 'package:yuvomi_mobile/features/tasks/tasks_screen.dart';
@@ -242,6 +244,30 @@ void main() {
       );
 
       expect(circle(tester).foregroundImage, isA<MemoryImage>());
+    });
+
+    testWidgets('the letters are dark where white would be hard to read', (
+      tester,
+    ) async {
+      Future<Color?> ink(Color color) async {
+        await show(
+          tester,
+          MemberCircle(id: null, color: color, child: const Text('A')),
+        );
+        return tester
+            .renderObject<RenderParagraph>(find.text('A'))
+            .text
+            .style
+            ?.color;
+      }
+
+      expect(await ink(const Color(0xFFFFCC00)), Colors.black);
+      expect(await ink(const Color(0xFF007AFF)), Colors.black);
+      expect(await ink(const Color(0xFF6C3AED)), Colors.white);
+      // White just holds 4.5 to 1 here, so it stays although black would
+      // read a little better.
+      expect(inkOn(const Color(0xFF767676)), Colors.white);
+      expect(inkOn(const Color(0xFF777777)), Colors.black);
     });
 
     testWidgets('without a number there is no picture', (tester) async {

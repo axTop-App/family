@@ -546,9 +546,10 @@ String _without(String value, String scheme) =>
     : value;
 
 /// The contact one card describes, fitted to what the server takes; `null`
-/// for a card without a name.
+/// for a card without a name, a company and an e-mail address.
 VCardContact? _read(List<String> card, List<VCardCategory> categories) {
   String? formatted;
+  String? company;
   List<String>? parts;
   String? address;
   String? notes;
@@ -589,6 +590,9 @@ VCardContact? _read(List<String> card, List<VCardCategory> categories) {
     switch (property.name) {
       case 'FN':
         formatted ??= _unescape(value).trim();
+      case 'ORG':
+        // The company, and behind it its departments.
+        company ??= _unescape(_split(value, ';').first).trim();
       case 'N':
         parts ??= [
           for (final part in _split(value, ';')) _unescape(part).trim(),
@@ -658,6 +662,11 @@ VCardContact? _read(List<String> card, List<VCardCategory> categories) {
   if (first.isEmpty && middle.isEmpty && last.isEmpty) {
     // Known by one name only: all of it stands as the last name.
     last = cut(formatted ?? '', contactNameMax);
+    // A company or a remembered address, as Google writes them without one.
+    if (last.isEmpty) last = cut(company ?? '', contactNameMax);
+    if (last.isEmpty && emails.isNotEmpty) {
+      last = _cut(emails.first.entry.value, contactNameMax);
+    }
     if (last.isEmpty) return null;
   }
   final name = [first, middle, last].where((p) => p.isNotEmpty).join(' ');

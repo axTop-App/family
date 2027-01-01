@@ -14,6 +14,7 @@ import '../../core/contacts/contact_failure.dart';
 import '../../core/contacts/contacts.dart';
 import '../../core/contacts/phone_format.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import 'contacts_providers.dart';
 import 'contacts_screen.dart';
 
@@ -405,7 +406,7 @@ class _ContactFormState extends ConsumerState<ContactForm> {
       ),
     );
 
-    return PopScope(
+    return FormGuard(
       // While saving the form stays: what the server answers belongs to it.
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {

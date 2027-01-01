@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -29,6 +30,39 @@ List<String> resolveBar(List<String> chosen, List<String> available) {
     if (bar.length == 3) break;
   }
   return bar;
+}
+
+/// What is stored once [name] was chosen and the bar shows [shown]. The bar
+/// leaves out a name that is not [available] right now and fills up, so its
+/// places are not the [stored] ones: what stands up to the chosen place is
+/// kept as shown, and so is every later choice of the person. One that is
+/// not available keeps its position while there is room, the earliest gives
+/// way first; one the person [hidden] gives its place away.
+List<String> placesAfterChoice({
+  required List<String> stored,
+  required List<String> shown,
+  required String name,
+  required Set<String> available,
+  required Set<String> hidden,
+}) {
+  final parked = [
+    for (final one in stored)
+      if (!available.contains(one) && !hidden.contains(one)) one,
+  ];
+  if (parked.isEmpty) return shown;
+  final index = shown.indexOf(name);
+  final places = [
+    for (final (slot, one) in shown.indexed)
+      if (slot <= index || stored.contains(one)) one,
+  ];
+  final room = math.max(0, 3 - places.length);
+  for (final one in parked.skip(math.max(0, parked.length - room))) {
+    final before = stored
+        .take(stored.indexOf(one))
+        .where((other) => available.contains(other) || places.contains(other));
+    places.insert(math.min(before.length, places.length), one);
+  }
+  return places;
 }
 
 /// Whether [area] may have a place in the bar: the account may read it,

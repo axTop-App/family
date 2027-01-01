@@ -61,6 +61,7 @@ class EventDraft {
     required this.title,
     required this.start,
     this.end,
+    this.endDayOnly = false,
     this.allDay = false,
     this.repeat = const NoRepeat(),
     this.location = '',
@@ -85,6 +86,10 @@ class EventDraft {
   /// ends. Without an [end] it only has a start.
   final DateTime start;
   final DateTime? end;
+
+  /// Whether the end of an appointment with a time is a day without one;
+  /// [end] is then that day.
+  final bool endDayOnly;
   final Repeat repeat;
   final String location;
   final String description;
@@ -124,6 +129,7 @@ class EventDraft {
     bool? allDay,
     DateTime? start,
     Object? end = _same,
+    bool? endDayOnly,
     Repeat? repeat,
     String? location,
     String? description,
@@ -140,6 +146,7 @@ class EventDraft {
     allDay: allDay ?? this.allDay,
     start: start ?? this.start,
     end: identical(end, _same) ? this.end : end as DateTime?,
+    endDayOnly: endDayOnly ?? this.endDayOnly,
     repeat: repeat ?? this.repeat,
     location: location ?? this.location,
     description: description ?? this.description,
@@ -181,7 +188,11 @@ class EventDraft {
     marker: marker,
   );
 
-  EventDraft withEnd(DateTime? end) => _with(end: end);
+  EventDraft withEnd(DateTime? end) => _with(end: end, endDayOnly: false);
+
+  /// Ending with [day], without a time.
+  EventDraft withEndDay(DateTime day) =>
+      _with(end: _dayOnly(day), endDayOnly: true);
 
   EventDraft withTarget(SyncTarget target) => _with(target: target);
 
@@ -192,7 +203,10 @@ class EventDraft {
 
   /// Whether day, time or "all day" differ from [other].
   bool sameTimeAs(EventDraft other) =>
-      other.allDay == allDay && other.start == start && other.end == end;
+      other.allDay == allDay &&
+      other.start == start &&
+      other.end == end &&
+      other.endDayOnly == endDayOnly;
 
   @override
   bool operator ==(Object other) =>
@@ -217,6 +231,7 @@ class EventDraft {
     allDay,
     start,
     end,
+    endDayOnly,
     repeat,
     location,
     description,
@@ -251,6 +266,11 @@ EventDraft newEventDraft({
 EventDraft withStart(EventDraft draft, DateTime start) {
   final end = draft.end;
   final begin = draft.allDay ? _dayOnly(start) : start;
+  if (end != null && draft.endDayOnly) {
+    return draft
+        .copyWith(start: begin)
+        .withEndDay(end.add(_dayOnly(begin).difference(_dayOnly(draft.start))));
+  }
   return draft
       .copyWith(start: begin)
       .withEnd(end?.add(begin.difference(draft.start)));
@@ -327,7 +347,9 @@ Set<DraftProblem> problemsOf(EventDraft draft) {
   final end = draft.end;
   return {
     if (draft.title.trim().isEmpty) DraftProblem.titleMissing,
-    if (end != null && end.isBefore(draft.start)) DraftProblem.endBeforeStart,
+    if (end != null &&
+        end.isBefore(draft.endDayOnly ? _dayOnly(draft.start) : draft.start))
+      DraftProblem.endBeforeStart,
     if (endsBeforeStart(draft.repeat, dayOfClock(draft.start)))
       DraftProblem.repeatEndsBeforeStart,
   };
@@ -359,7 +381,11 @@ EventDraft? draftOf(
     end = span.severalDays ? wallDay(span.lastDay) : null;
   } else {
     start = device.wallAt(span.start!);
-    end = span.end == null ? null : device.wallAt(span.end!);
+    end = switch (span) {
+      EventSpan(:final endDay?) => wallDay(endDay),
+      EventSpan(:final end?) => device.wallAt(end),
+      _ => null,
+    };
   }
   final people = assigneeIdsOf(row);
   return EventDraft(
@@ -367,6 +393,7 @@ EventDraft? draftOf(
     allDay: span.allDay,
     start: start,
     end: end,
+    endDayOnly: span.endDay != null,
     repeat: repeatOf(row.recurrenceRule),
     location: row.location ?? '',
     description: row.description ?? '',
@@ -421,54 +448,169 @@ DateTime householdWall(
   }
   String stamp(DateTime wall) =>
       _wallStamp(householdWall(wall, zone: zone, device: device));
-  return (start: stamp(draft.start), end: end == null ? null : stamp(end));
+  return (
+    start: stamp(draft.start),
+    end: end == null
+        ? null
+        : draft.endDayOnly
+        ? dayOfClock(end)
+        : stamp(end),
+  );
 }
+
+/// A series as the server wrote it: when it starts and ends, and the zone
+/// it is counted in where it has one of its own.
+typedef SeriesHead = ({String start, String? end, String? zone});
+
+final _ownZone = RegExp(r'T.*(Z|[+-]\d{2}:?\d{2})$');
 
 /// Start and end of a series after the person moved one of its occurrences
 /// from [before] to [after] and meant all of them.
 ///
-/// The series moves by as many days as the occurrence did and takes the
-/// time now chosen; it keeps the length the form shows. The sums are done
-/// in wall-clock time of the household, so an occurrence in winter does not
-/// shift a series that began in summer by an hour.
-///
-/// [seriesStart] is the start of the series as the server wrote it.
+/// The series moves as far as the occurrence did. The sums are done in
+/// wall-clock time of the zone the series is counted in, so an occurrence
+/// in winter does not shift a series that began in summer by an hour; the
+/// answer is in the household's time.
 ({String start, String? end}) shiftedSeries({
-  required String seriesStart,
+  required SeriesHead series,
   required EventDraft before,
   required EventDraft after,
   String? zone,
   Device device = const Device(),
 }) {
+  // As long as the app does not know a zone, the device's counts.
+  DateTime wallIn(String? zone, DateTime moment) {
+    if (zoneNamed(zone) == null) return device.wallAt(moment);
+    final wall = wallClockAt(moment, zone: zone);
+    return wall.subtract(Duration(seconds: wall.second));
+  }
+
+  DateTime momentOf(String? zone, DateTime wall) => zoneNamed(zone) == null
+      ? device.instant(wall)
+      : wallTimeInstant(
+          wall.year,
+          wall.month,
+          wall.day,
+          hour: wall.hour,
+          minute: wall.minute,
+          zone: zone,
+        );
+
+  /// What [stamp] shows in the household.
+  DateTime? shown(String? stamp) {
+    if (stamp == null || stamp.length <= 10) return wallDay(stamp);
+    final read = DateTime.tryParse(
+      _ownZone.hasMatch(stamp) ? stamp : '${stamp}Z',
+    );
+    if (read == null) return null;
+    if (_ownZone.hasMatch(stamp)) return wallIn(zone, read.toUtc());
+    return DateTime.utc(
+      read.year,
+      read.month,
+      read.day,
+      read.hour,
+      read.minute,
+    );
+  }
+
   DateTime inHousehold(EventDraft draft, DateTime wall) =>
       draft.allDay ? wall : householdWall(wall, zone: zone, device: device);
 
   final was = inHousehold(before, before.start);
   final now = inHousehold(after, after.start);
-  final days = _dayOnly(now).difference(_dayOnly(was)).inDays;
-  final began = wallDay(seriesStart.substring(0, 10)) ?? _dayOnly(was);
-  final firstDay =
-      _monthlyStart(began, _dayOnly(was), _dayOnly(now), before, after) ??
-      began.add(Duration(days: days));
+  final first = shown(series.start) ?? was;
   final end = after.end;
 
   if (after.allDay) {
+    final began = _dayOnly(first);
+    final firstDay =
+        _monthlyStart(began, _dayOnly(was), _dayOnly(now), before, after) ??
+        began.add(_dayOnly(now).difference(_dayOnly(was)));
     final length = end == null ? Duration.zero : end.difference(after.start);
     return (
       start: dayOfClock(firstDay),
       end: length > Duration.zero ? dayOfClock(firstDay.add(length)) : null,
     );
   }
-  final start = firstDay.add(Duration(hours: now.hour, minutes: now.minute));
+
+  // Whole days stand on their dates in every zone.
+  final own = before.allDay || zoneNamed(series.zone) == null
+      ? zone
+      : series.zone;
+  DateTime counted(DateTime wall) =>
+      own == zone ? wall : wallIn(own, momentOf(zone, wall));
+  final began = counted(first);
+  final from = counted(was);
+  final to = counted(now);
+  var moved = began.add(to.difference(from));
+  if (_monthlyStart(
+        _dayOnly(began),
+        _dayOnly(from),
+        _dayOnly(to),
+        before,
+        after,
+      )
+      case final day?) {
+    moved = day.add(moved.difference(_dayOnly(moved)));
+  }
+  final start = moved == began
+      ? first
+      : own == zone
+      ? moved
+      : wallIn(zone, momentOf(own, moved));
+
+  DateTime? lastOf() {
+    if (end == null) return null;
+    final edited = inHousehold(after, end);
+    final asShown = start.add(edited.difference(now));
+    final last = (series.end?.length ?? 0) > 10 ? shown(series.end) : null;
+    // A length nobody changed is that of the series, not that of the one
+    // night shown, which a change of the clocks can make longer or shorter.
+    final untouched =
+        last != null &&
+        before.end != null &&
+        !before.allDay &&
+        !before.endDayOnly &&
+        inHousehold(before, before.end!).difference(was) ==
+            edited.difference(now);
+    if (untouched && start == first) return last;
+    final sum = untouched ? start.add(last.difference(first)) : asShown;
+    // A series without a zone keeps its length on the clock in every night.
+    if (series.zone == null &&
+        !_ownZone.hasMatch(series.start) &&
+        !_ownZone.hasMatch(series.end ?? '')) {
+      return sum;
+    }
+    Duration passes(DateTime a, DateTime b) =>
+        momentOf(zone, b).difference(momentOf(zone, a));
+    bool overClockChange(DateTime a, DateTime b) =>
+        passes(a, b) != b.difference(a);
+    if (!overClockChange(start, sum) &&
+        (last == null || !overClockChange(first, last))) {
+      return sum;
+    }
+    final passed = wallIn(
+      zone,
+      momentOf(
+        zone,
+        start,
+      ).add(device.instant(end).difference(device.instant(after.start))),
+    );
+    // In the hour the clock repeats a later end can read as an earlier one.
+    return passed.isBefore(start) ? asShown : passed;
+  }
+
   return (
     start: _wallStamp(start),
-    end: end == null
-        ? null
-        : _wallStamp(
-            start.add(
-              device.instant(end).difference(device.instant(after.start)),
-            ),
-          ),
+    end: end != null && after.endDayOnly
+        ? dayOfClock(
+            _dayOnly(start)
+                .add(_dayOnly(end).difference(_dayOnly(after.start))),
+          )
+        : switch (lastOf()) {
+            final last? => _wallStamp(last),
+            null => null,
+          },
   );
 }
 
@@ -530,7 +672,7 @@ String? _orNull(String text) => text.trim().isEmpty ? null : text.trim();
 ///
 /// The repetition is never sent for a single occurrence, and a rule of the
 /// web app never at all. The calendar belongs to a series as a whole.
-/// [seriesStart] is needed where [scope] is [EventScope.all] and the time
+/// [series] is needed where [scope] is [EventScope.all] and the time
 /// changed.
 Map<String, dynamic> eventBody({
   required EventDraft? before,
@@ -538,7 +680,7 @@ Map<String, dynamic> eventBody({
   required EventScope scope,
   String? zone,
   Device device = const Device(),
-  String? seriesStart,
+  SeriesHead? series,
 }) {
   final mayRepeat =
       scope != EventScope.thisOnly && after.repeat is! ForeignRepeat;
@@ -573,15 +715,15 @@ Map<String, dynamic> eventBody({
   final moved = !after.sameTimeAs(before);
   if (moved ||
       (scope == EventScope.all &&
-          seriesStart != null &&
+          series != null &&
           movesSeriesStart(before, after))) {
     final ({String start, String? end}) times;
     if (scope == EventScope.all) {
-      if (seriesStart == null) {
+      if (series == null) {
         throw ArgumentError('the start of the series is needed to move it');
       }
       times = shiftedSeries(
-        seriesStart: seriesStart,
+        series: series,
         before: before,
         after: after,
         zone: zone,

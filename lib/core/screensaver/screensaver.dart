@@ -221,12 +221,19 @@ final displayPreferencesPollProvider = Provider<void>((ref) {
 class ScreensaverPhoto {
   const ScreensaverPhoto({
     required this.id,
+    this.takenOn,
     this.takenAt,
     this.city,
     this.country,
   });
 
   final String id;
+
+  /// The day it was where the photo was taken (`YYYY-MM-DD`); `null` where
+  /// the server does not know it or does not say.
+  final String? takenOn;
+
+  /// The moment, in UTC.
   final DateTime? takenAt;
   final String? city;
   final String? country;
@@ -236,11 +243,13 @@ class ScreensaverPhoto {
     final id = row['id'];
     if (id is! String || id.isEmpty) return null;
     final taken = row['takenAt'];
+    final day = row['takenOn'];
     String? text(Object? value) =>
         value is String && value.trim().isNotEmpty ? value.trim() : null;
     return ScreensaverPhoto(
       id: id,
-      takenAt: taken is String ? DateTime.tryParse(taken)?.toLocal() : null,
+      takenOn: day is String && DateTime.tryParse(day) != null ? day : null,
+      takenAt: taken is String ? DateTime.tryParse(taken)?.toUtc() : null,
       city: text(row['city']),
       country: text(row['country']),
     );

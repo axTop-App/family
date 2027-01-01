@@ -46,6 +46,7 @@ class EventSpan {
     this.end,
     this.startClock,
     this.endClock,
+    this.endDay,
   });
 
   /// An appointment of whole days. It has no moments, only days, and stands
@@ -65,6 +66,10 @@ class EventSpan {
   /// What the clock of the device shows at [start] and at [end].
   final DateTime? startClock;
   final DateTime? endClock;
+
+  /// The day an appointment with a time ends on where its end names no time:
+  /// it goes on to the close of that day. `null` for every other one.
+  final String? endDay;
 
   bool get severalDays => firstDay != lastDay;
 
@@ -135,7 +140,10 @@ EventSpan? eventSpan({
 
   final from = _momentOf(start, zone);
   if (from == null) return null;
-  var to = _momentOf(end, zone);
+  // An end that is a day without a time lasts to the close of that day; on
+  // the day it starts there is then no time to show.
+  final endDay = end != null && _day.hasMatch(end) ? _dayIn(end) : null;
+  var to = endDay == null ? _momentOf(end, zone) : _closeOf(endDay, from, zone);
   if (to != null && to.isBefore(from)) to = null;
   final startClock = clock(from);
   final firstDay = dayOfClock(startClock);
@@ -149,7 +157,18 @@ EventSpan? eventSpan({
     end: to,
     startClock: startClock,
     endClock: to == null ? null : clock(to),
+    endDay: endDay,
   );
+}
+
+/// The moment [day] closes in the household's [zone]; `null` where [from]
+/// lies on that day or after it.
+DateTime? _closeOf(String day, DateTime from, String? zone) {
+  if (day.compareTo(dayOfClock(wallClockAt(from, zone: zone))) <= 0) {
+    return null;
+  }
+  final date = DateTime.parse('${day}T00:00:00Z');
+  return wallTimeInstant(date.year, date.month, date.day + 1, zone: zone);
 }
 
 /// An appointment together with where it lies in time on this device.
@@ -233,7 +252,7 @@ TimeOnDay timeOnDay(EventSpan span, String day) {
 
 /// Minutes into [day] at which the appointment takes its place in the
 /// day's order; whole days and everything that began earlier come first.
-int _placeInDay(EventSpan span, String day) {
+int placeInDay(EventSpan span, String day) {
   if (span.allDay) return -2;
   if (span.firstDay != day) return span.lastDay == day ? -1 : -2;
   final clock = span.startClock!;
@@ -249,7 +268,7 @@ List<PlacedEvent> eventsOn(String day, Iterable<PlacedEvent> events) {
   ];
   return here.sortedByCompare<(int, String, int, String)>(
     (e) => (
-      _placeInDay(e.span, day),
+      placeInDay(e.span, day),
       e.event.title.toLowerCase(),
       e.event.eventId,
       e.event.occurrence,

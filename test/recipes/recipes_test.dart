@@ -682,6 +682,21 @@ void main() {
       await tap(tester, byKey('recipe edit'));
       expect(find.text('Rezept bearbeiten'), findsOneWidget);
       await tester.enterText(byKey('recipe title'), 'Crêpes');
+      // Each field says what it is and, aloud, which line it belongs to.
+      expect(find.text('Zutat'), findsNWidgets(2));
+      expect(find.text('Menge'), findsNWidgets(2));
+      for (final label in ['Zutat 2', 'Menge, Zutat 2', 'Kategorie, Zutat 2']) {
+        expect(
+          find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}')),
+          findsWidgets,
+          reason: label,
+        );
+      }
+      expect(find.byTooltip('Eier entfernen'), findsOneWidget);
+      await tester.enterText(byKey('recipe ingredient name 1'), '');
+      await tester.pump();
+      expect(find.byTooltip('Zutat entfernen'), findsOneWidget);
+      await tester.enterText(byKey('recipe ingredient name 1'), 'Eier');
       await tap(tester, byKey('recipe ingredient remove 0'));
       await tap(tester, byKey('recipe save'));
       expect(find.text('Rezept aktualisiert.'), findsOneWidget);

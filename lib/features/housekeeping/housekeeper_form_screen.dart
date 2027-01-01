@@ -13,6 +13,7 @@ import '../../core/look/clock.dart';
 import '../../core/providers.dart';
 import '../../core/widgets/color_dots.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../core/widgets/person_picture_row.dart';
 import '../../core/widgets/square_photo_flow.dart';
 import '../admin/account_action.dart' show adminErrorText;
@@ -236,7 +237,7 @@ class _HousekeeperFormScreenState extends ConsumerState<HousekeeperFormScreen> {
     final l = context.l10n;
     final birthday = _draft.birthDate;
     final hourly = _draft.hourly;
-    return PopScope(
+    return FormGuard(
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) unawaited(_leave());

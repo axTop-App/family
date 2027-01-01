@@ -58,6 +58,8 @@ class IngredientLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    // Six lines do not read as six times "Menge": each names its place.
+    final place = '${l.recipeIngredientName} ${index + 1}';
     final choices = [
       ...categories,
       if (!categories.contains(ingredient.category)) ingredient.category,
@@ -79,7 +81,10 @@ class IngredientLine extends StatelessWidget {
                         controller: ingredient.name,
                         textCapitalization: TextCapitalization.sentences,
                         decoration: InputDecoration(
-                          hintText: l.recipeIngredientName,
+                          label: Text(
+                            l.recipeIngredientName,
+                            semanticsLabel: place,
+                          ),
                           isDense: true,
                         ),
                         onChanged: (_) => onChanged(),
@@ -92,7 +97,12 @@ class IngredientLine extends StatelessWidget {
                         key: ValueKey('$prefix ingredient quantity $index'),
                         controller: ingredient.quantity,
                         decoration: InputDecoration(
-                          hintText: l.recipeIngredientQuantity,
+                          label: Text(
+                            l.recipeIngredientQuantity,
+                            semanticsLabel:
+                                '${l.recipeIngredientQuantity}, $place',
+                          ),
+                          hintText: l.recipeIngredientQuantityExample,
                           isDense: true,
                         ),
                         onChanged: (_) => onChanged(),
@@ -105,7 +115,10 @@ class IngredientLine extends StatelessWidget {
                   initialValue: ingredient.category,
                   isExpanded: true,
                   decoration: InputDecoration(
-                    labelText: l.recipeIngredientCategory,
+                    label: Text(
+                      l.recipeIngredientCategory,
+                      semanticsLabel: '${l.recipeIngredientCategory}, $place',
+                    ),
                     isDense: true,
                   ),
                   items: [
@@ -121,11 +134,17 @@ class IngredientLine extends StatelessWidget {
               ],
             ),
           ),
-          IconButton(
-            key: ValueKey('$prefix ingredient remove $index'),
-            tooltip: l.recipeRemoveIngredient,
-            onPressed: onRemove,
-            icon: const Icon(Icons.close),
+          ValueListenableBuilder(
+            valueListenable: ingredient.name,
+            builder: (context, name, _) => IconButton(
+              key: ValueKey('$prefix ingredient remove $index'),
+              tooltip: switch (name.text.trim()) {
+                '' => l.recipeRemoveIngredient,
+                final name => l.recipeRemoveIngredientNamed(name),
+              },
+              onPressed: onRemove,
+              icon: const Icon(Icons.close),
+            ),
           ),
         ],
       ),

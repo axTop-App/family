@@ -73,6 +73,28 @@ void main() {
       });
     });
 
+    test('an address too long for the single field stays in the list, and '
+        'the next one that fits is the main one', () {
+      final long = '${'a' * 220}@b.de';
+      final draft = ContactDraft(
+        lastName: 'Berg',
+        emails: [ContactEntry(long), const ContactEntry('jana@b.de')],
+      );
+      expect(draft.fault, isNull);
+      final body = contactBody(draft);
+      expect(body['email'], 'jana@b.de');
+      expect(body['emails'], [
+        {'label': 'other', 'value': long, 'isPrimary': false},
+        {'label': 'other', 'value': 'jana@b.de', 'isPrimary': true},
+      ]);
+
+      final only = contactBody(
+        ContactDraft(lastName: 'Berg', emails: [ContactEntry(long)]),
+      );
+      expect(only['email'], isNull);
+      expect((only['emails'] as List).single['isPrimary'], isTrue);
+    });
+
     test('sends what is empty as nothing', () {
       final body = contactBody(const ContactDraft(lastName: 'Grundschule'));
 
@@ -337,7 +359,7 @@ void main() {
         ContactDraftFault.emailInvalid,
       );
       expect(
-        fault(emails: [ContactEntry('${'a' * 200}@b.de')]),
+        fault(emails: [ContactEntry('${'a' * 255}@b.de')]),
         ContactDraftFault.emailTooLong,
       );
       expect(

@@ -104,6 +104,25 @@ void main() {
       expect(from([6]).participants, {1, 2});
     });
 
+    test('an entry keeps its amount in every currency', () {
+      String amount(String currency, int cents, [int? mills]) =>
+          SplitExpenseDraft.prefilled(
+            group: _group,
+            members: _members,
+            me: 2,
+            prefill: SplitPrefill(
+              title: 'x',
+              cents: cents,
+              mills: mills,
+              currency: currency,
+              date: '2026-12-19',
+            ),
+          ).amount;
+      expect(amount('JPY', 120000), '1200');
+      expect(amount('KWD', 123), '1,230');
+      expect(amount('KWD', 123, 1234), '1,234');
+    });
+
     test('a new expense: paid by me, shared by all in the group way', () {
       final draft = fresh(
         group: const SplitGroup(

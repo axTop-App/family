@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/widgets/failure_to_top.dart';
 import '../../core/areas/day_keys.dart' show parseDayKey;
@@ -9,6 +10,7 @@ import '../../core/health/health_failure.dart';
 import '../../core/health/labs.dart';
 import '../../core/look/clock.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import 'health_providers.dart';
 import 'lab_pane.dart';
@@ -59,6 +61,9 @@ class _LabFormState extends ConsumerState<LabFormScreen> {
     for (final result in widget.args.report?.results ?? const <LabResult>[])
       LabResultDraft.of(result),
   ];
+
+  /// Names this form to the server, see [LabClient.create].
+  final _key = const Uuid().v4();
 
   var _busy = false;
   HealthFailure? _failure;
@@ -122,12 +127,14 @@ class _LabFormState extends ConsumerState<LabFormScreen> {
     final before = _before;
     await _run((client) async {
       if (before == null) {
-        await client.create(_draft, forUser: widget.args.forUser);
+        await client.create(_draft, forUser: widget.args.forUser, key: _key);
         return;
       }
       await client.change(
         before,
         _draft,
+        key: _key,
+        filed: widget.args.onFiled,
         removed: (id) => _before = _before?.withResults([
           for (final result in _before!.results)
             if (result.id != id) result,
@@ -195,159 +202,177 @@ class _LabFormState extends ConsumerState<LabFormScreen> {
     final scheme = theme.colorScheme;
     final failure = _failure;
     final editing = widget.args.report != null;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(editing ? l.healthLabEdit : l.healthLabAdd),
-        actions: [
-          if (editing)
-            IconButton(
-              key: const ValueKey('lab delete'),
-              tooltip: l.delete,
-              onPressed: _busy ? null : _delete,
-              icon: const Icon(Icons.delete_outline),
-            ),
-        ],
-      ),
-      body: AbsorbPointer(
-        absorbing: _busy,
-        child: FailureToTop(
-          failure: failure,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              if (failure != null)
-                Card(
-                  color: scheme.errorContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      healthFailureText(l, failure),
-                      key: const ValueKey('lab failure'),
-                      style: TextStyle(color: scheme.onErrorContainer),
+    return UnsavedGuard(
+      held: () => [
+        _labName.text,
+        _note.text,
+        _day,
+        _visibility,
+        for (final result in _results) ...result.held,
+      ],
+      fields: [_labName, _note],
+      busy: _busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(editing ? l.healthLabEdit : l.healthLabAdd),
+          actions: [
+            if (editing)
+              IconButton(
+                key: const ValueKey('lab delete'),
+                tooltip: l.delete,
+                onPressed: _busy ? null : _delete,
+                icon: const Icon(Icons.delete_outline),
+              ),
+          ],
+        ),
+        body: AbsorbPointer(
+          absorbing: _busy,
+          child: FailureToTop(
+            failure: failure,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                if (failure != null)
+                  Card(
+                    color: scheme.errorContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        healthFailureText(l, failure),
+                        key: const ValueKey('lab failure'),
+                        style: TextStyle(color: scheme.onErrorContainer),
+                      ),
                     ),
                   ),
+                const SizedBox(height: 8),
+                InkWell(
+                  key: const ValueKey('lab date'),
+                  onTap: _pickDay,
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: l.healthLabFieldReportDate,
+                      suffixIcon: const Icon(Icons.event_outlined),
+                    ),
+                    child: Text(numericDate(_day)),
+                  ),
                 ),
-              const SizedBox(height: 8),
-              InkWell(
-                key: const ValueKey('lab date'),
-                onTap: _pickDay,
-                child: InputDecorator(
+                const SizedBox(height: 16),
+                TextField(
+                  key: const ValueKey('lab name'),
+                  controller: _labName,
+                  textCapitalization: TextCapitalization.sentences,
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(labNameMax),
+                  ],
                   decoration: InputDecoration(
-                    labelText: l.healthLabFieldReportDate,
-                    suffixIcon: const Icon(Icons.event_outlined),
-                  ),
-                  child: Text(numericDate(_day)),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const ValueKey('lab name'),
-                controller: _labName,
-                textCapitalization: TextCapitalization.sentences,
-                inputFormatters: [LengthLimitingTextInputFormatter(labNameMax)],
-                decoration: InputDecoration(labelText: l.healthLabFieldLabName),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String?>(
-                key: const ValueKey('lab visibility'),
-                initialValue: _visibility,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: l.healthMedVisibility),
-                items: [
-                  if (!editing)
-                    DropdownMenuItem(child: Text(l.healthVisibilityAuto)),
-                  DropdownMenuItem(
-                    value: 'private',
-                    child: Text(l.healthVisibilityPrivate),
-                  ),
-                  DropdownMenuItem(
-                    value: 'family',
-                    child: Text(l.healthVisibilityFamily),
-                  ),
-                ],
-                onChanged: (value) => setState(() => _visibility = value),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const ValueKey('lab note'),
-                controller: _note,
-                minLines: 2,
-                maxLines: 5,
-                textCapitalization: TextCapitalization.sentences,
-                inputFormatters: [LengthLimitingTextInputFormatter(_noteMax)],
-                decoration: InputDecoration(labelText: l.healthLabFieldNote),
-              ),
-              const SizedBox(height: 24),
-              Text(l.healthLabResultsTitle, style: theme.textTheme.titleMedium),
-              if (_results.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    l.healthLabResultsNone,
-                    style: TextStyle(color: scheme.onSurfaceVariant),
+                    labelText: l.healthLabFieldLabName,
                   ),
                 ),
-              for (final (index, result) in _results.indexed)
-                ListTile(
-                  key: ValueKey('lab draft $index'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(result.analyte),
-                  subtitle: Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        labValueText(
-                          l,
-                          result.value,
-                          result.unit.trim().isEmpty
-                              ? null
-                              : result.unit.trim(),
-                        ),
-                      ),
-                      LabFlag(
-                        flag: labFlag(
-                          result.value,
-                          result.refLow,
-                          result.refHigh,
-                        ),
-                      ),
-                    ],
-                  ),
-                  trailing: IconButton(
-                    key: ValueKey('lab draft remove $index'),
-                    tooltip: l.healthLabResultRemove(result.analyte),
-                    onPressed: () => setState(
-                      () => _results = [..._results]..removeAt(index),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String?>(
+                  key: const ValueKey('lab visibility'),
+                  initialValue: _visibility,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: l.healthMedVisibility),
+                  items: [
+                    if (!editing)
+                      DropdownMenuItem(child: Text(l.healthVisibilityAuto)),
+                    DropdownMenuItem(
+                      value: 'private',
+                      child: Text(l.healthVisibilityPrivate),
                     ),
-                    icon: const Icon(Icons.delete_outline),
+                    DropdownMenuItem(
+                      value: 'family',
+                      child: Text(l.healthVisibilityFamily),
+                    ),
+                  ],
+                  onChanged: (value) => setState(() => _visibility = value),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  key: const ValueKey('lab note'),
+                  controller: _note,
+                  minLines: 2,
+                  maxLines: 5,
+                  textCapitalization: TextCapitalization.sentences,
+                  inputFormatters: [LengthLimitingTextInputFormatter(_noteMax)],
+                  decoration: InputDecoration(labelText: l.healthLabFieldNote),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  l.healthLabResultsTitle,
+                  style: theme.textTheme.titleMedium,
+                ),
+                if (_results.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      l.healthLabResultsNone,
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
                   ),
-                  onTap: () => _editResult(index),
-                ),
-              if (_results.length < labResultsMax)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: const ValueKey('lab result add'),
-                    onPressed: () => _editResult(),
-                    icon: const Icon(Icons.add),
-                    label: Text(l.healthLabResultAdd),
+                for (final (index, result) in _results.indexed)
+                  ListTile(
+                    key: ValueKey('lab draft $index'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(result.analyte),
+                    subtitle: Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          labValueText(
+                            l,
+                            result.value,
+                            result.unit.trim().isEmpty
+                                ? null
+                                : result.unit.trim(),
+                          ),
+                        ),
+                        LabFlag(
+                          flag: labFlag(
+                            result.value,
+                            result.refLow,
+                            result.refHigh,
+                          ),
+                        ),
+                      ],
+                    ),
+                    trailing: IconButton(
+                      key: ValueKey('lab draft remove $index'),
+                      tooltip: l.healthLabResultRemove(result.analyte),
+                      onPressed: () => setState(
+                        () => _results = [..._results]..removeAt(index),
+                      ),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                    onTap: () => _editResult(index),
+                  ),
+                if (_results.length < labResultsMax)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const ValueKey('lab result add'),
+                      onPressed: () => _editResult(),
+                      icon: const Icon(Icons.add),
+                      label: Text(l.healthLabResultAdd),
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                Text(
+                  l.healthDisclaimer,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
-              const SizedBox(height: 16),
-              Text(
-                l.healthDisclaimer,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                const SizedBox(height: 24),
+                FilledButton(
+                  key: const ValueKey('lab save'),
+                  onPressed: _busy ? null : _save,
+                  child: Text(editing ? l.save : l.add),
                 ),
-              ),
-              const SizedBox(height: 24),
-              FilledButton(
-                key: const ValueKey('lab save'),
-                onPressed: _busy ? null : _save,
-                child: Text(editing ? l.save : l.add),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

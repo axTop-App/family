@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/budget/budget.dart';
 import '../../core/look/clock.dart';
-import '../../core/time/clock.dart';
 import '../../core/providers.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
@@ -167,7 +166,7 @@ class _WorthCard extends ConsumerWidget {
     final worth = this.worth ?? const BudgetWorth(total: 0);
     // "As of today" only holds for what was read today: without a
     // connection the accounts are those of the last sync.
-    final now = ref.watch(clockProvider);
+    final now = ref.watch(budgetTodayProvider);
     final read = ref.watch(budgetReadAtProvider).value?.toLocal();
     final asOf =
         read == null ||

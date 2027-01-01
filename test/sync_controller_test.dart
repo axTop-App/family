@@ -210,6 +210,130 @@ void main() {
     expect(reads('/dashboard'), 2);
   });
 
+  group('what another device changed', () {
+    int reads(String path) =>
+        server.requests.where((r) => r == 'GET $path').length;
+
+    // The first run learns the account's rights, the second reads by them.
+    Future<void> begin() async {
+      await sync.syncNow();
+      await sync.syncNow();
+      server.requests.clear();
+    }
+
+    // Asks as the timer does, and waits for the sync that may follow.
+    Future<void> look() async {
+      await sync.lookForChanges();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      for (
+        var i = 0;
+        i < 60 && app.read(syncProvider).phase == SyncPhase.syncing;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
+    test('shows once the server counted it: the appointments are read '
+        'although they were read a moment ago', () async {
+      await begin();
+      final today = dayOfClock(DateTime.now());
+      server.addEvent('Elternabend', '${today}T19:00');
+      await look();
+      expect(await db.select(db.calendarEvents).get(), isEmpty);
+
+      server.liveVersions['calendar'] = 1;
+      await look();
+      expect(reads('/calendar'), 1);
+      expect(await db.select(db.calendarEvents).get(), hasLength(1));
+
+      // Known now: nothing is read again.
+      final tasksRead = reads('/tasks');
+      await look();
+      expect(reads('/tasks'), tasksRead);
+      expect(reads('/calendar'), 1);
+    });
+
+    test('a task and a new name of a member come along; the appointments '
+        'are left alone', () async {
+      await begin();
+      server.addTask('Müll rausbringen');
+      final options = reads('/tasks/meta/options');
+      server.liveVersions['tasks'] = 1;
+      await look();
+      expect(await db.select(db.tasks).get(), hasLength(1));
+      expect(reads('/tasks/meta/options'), options + 1);
+      expect(reads('/calendar'), 0);
+    });
+
+    test('what the device sent itself is no news', () async {
+      await begin();
+      await app
+          .read(tasksRepositoryProvider)
+          .createTask(const TaskDraft(title: 'Brot kaufen'));
+      await sync.syncNow();
+      expect(server.liveVersions['tasks'], 1);
+      final tasksRead = reads('/tasks');
+      await look();
+      expect(reads('/tasks'), tasksRead);
+    });
+
+    test('the points are read again once they moved', () async {
+      await begin();
+      final points = reads('/rewards/overview');
+      sync.request();
+      await look();
+      expect(reads('/rewards/overview'), points);
+      server.liveVersions['rewards'] = 1;
+      await look();
+      expect(reads('/rewards/overview'), points + 1);
+    });
+
+    test('is asked for by itself while the app is open', () async {
+      await begin();
+      final asked = reads('/dashboard/versions');
+      await Future<void>.delayed(const Duration(seconds: 11));
+      expect(reads('/dashboard/versions'), greaterThan(asked));
+      expect(reads('/tasks'), 0);
+    });
+
+    test('finds out that the sign-in ended', () async {
+      await begin();
+      server.failures.add((
+        method: 'GET',
+        path: RegExp(r'^/dashboard/versions$'),
+        status: 401,
+      ));
+      final tasks = reads('/tasks');
+      await look();
+      expect(reads('/tasks'), greaterThan(tasks));
+    });
+
+    test('a run that failed leaves the change for the next one', () async {
+      await begin();
+      server.liveVersions['calendar'] = 1;
+      server.failures.add((
+        method: 'GET',
+        path: RegExp(r'^/calendar$'),
+        status: 500,
+      ));
+      await look();
+      sync.request();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(app.read(syncProvider).phase, SyncPhase.idle);
+      expect(reads('/calendar'), 2);
+    });
+
+    test('a server before 2.104 is not asked every time', () async {
+      server.version = '2.95.0';
+      await sync.syncNow();
+      await look();
+      await sync.syncNow();
+      expect(reads('/dashboard/versions'), 1);
+      expect(app.read(syncProvider).phase, SyncPhase.idle);
+    });
+  });
+
   test(
     'a sync somebody asked for reads what the account may do although '
     'that was read a moment ago: who was just made an admin sees it',

@@ -588,6 +588,10 @@ void main() {
       );
       await tester.tap(find.byTooltip('Zurück'));
       await settle(tester);
+      // What was typed is not saved.
+      expect(find.text('Eingaben verwerfen?'), findsOneWidget);
+      await tester.tap(find.text('Verwerfen'));
+      await settle(tester);
 
       server.quickLinkOrderBroken = true;
       final handle = find.byIcon(Icons.drag_handle).first;

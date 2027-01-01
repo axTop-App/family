@@ -30,6 +30,15 @@ Color parseHexColor(String hex, {Color fallback = const Color(0xFF6C3AED)}) {
   return value == null ? fallback : Color(0xFF000000 | value);
 }
 
+/// The colour letters take on [background]: white, or black where white
+/// stays under the contrast small text needs (WCAG AA) and black reads
+/// better.
+Color inkOn(Color background) {
+  final light = background.computeLuminance() + 0.05;
+  final white = 1.05 / light;
+  return white < 4.5 && light / 0.05 > white ? Colors.black : Colors.white;
+}
+
 /// A message a person can act on for a failed request.
 String describeError(AppLocalizations l, Object error) {
   if (error is! ApiException) return l.errorGeneric;

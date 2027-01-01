@@ -8,6 +8,7 @@ import '../../core/health/activities.dart';
 import '../../core/health/health_failure.dart';
 import '../../core/look/clock.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import 'activity_pane.dart';
 import 'health_providers.dart';
@@ -215,183 +216,199 @@ class _ActivityFormState extends ConsumerState<ActivityFormScreen> {
         (_intensity, _intensity),
     ];
     final number = [FilteringTextInputFormatter.digitsOnly];
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(editing ? l.healthActEdit : l.healthActAdd),
-        actions: [
-          if (editing)
-            IconButton(
-              key: const ValueKey('activity delete'),
-              tooltip: l.delete,
-              onPressed: _busy ? null : _delete,
-              icon: const Icon(Icons.delete_outline),
-            ),
-        ],
-      ),
-      body: AbsorbPointer(
-        absorbing: _busy,
-        child: FailureToTop(
-          failure: failure,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              if (failure != null)
-                Card(
-                  color: scheme.errorContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      healthFailureText(l, failure),
-                      key: const ValueKey('activity failure'),
-                      style: TextStyle(color: scheme.onErrorContainer),
+    return UnsavedGuard(
+      held: () => [
+        _customType.text,
+        _duration.text,
+        _distance.text,
+        _calories.text,
+        _note.text,
+        _type,
+        _at,
+        _intensity,
+        _visibility,
+      ],
+      fields: [_customType, _duration, _distance, _calories, _note],
+      busy: _busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(editing ? l.healthActEdit : l.healthActAdd),
+          actions: [
+            if (editing)
+              IconButton(
+                key: const ValueKey('activity delete'),
+                tooltip: l.delete,
+                onPressed: _busy ? null : _delete,
+                icon: const Icon(Icons.delete_outline),
+              ),
+          ],
+        ),
+        body: AbsorbPointer(
+          absorbing: _busy,
+          child: FailureToTop(
+            failure: failure,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                if (failure != null)
+                  Card(
+                    color: scheme.errorContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        healthFailureText(l, failure),
+                        key: const ValueKey('activity failure'),
+                        style: TextStyle(color: scheme.onErrorContainer),
+                      ),
                     ),
                   ),
-                ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                key: const ValueKey('activity type'),
-                initialValue: _type,
-                isExpanded: true,
-                hint: Text(l.healthActTypePlaceholder),
-                decoration: InputDecoration(
-                  labelText: '${l.healthActFieldType} *',
-                  errorText: _tried ? _typeFault(l) : null,
-                ),
-                items: [
-                  for (final type in activityTypes)
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  key: const ValueKey('activity type'),
+                  initialValue: _type,
+                  isExpanded: true,
+                  hint: Text(l.healthActTypePlaceholder),
+                  decoration: InputDecoration(
+                    labelText: '${l.healthActFieldType} *',
+                    errorText: _tried ? _typeFault(l) : null,
+                  ),
+                  items: [
+                    for (final type in activityTypes)
+                      DropdownMenuItem(
+                        value: type,
+                        child: Text(activityTypeLabel(l, type)),
+                      ),
                     DropdownMenuItem(
-                      value: type,
-                      child: Text(activityTypeLabel(l, type)),
+                      value: _custom,
+                      child: Text(l.healthActTypeCustom),
                     ),
-                  DropdownMenuItem(
-                    value: _custom,
-                    child: Text(l.healthActTypeCustom),
+                  ],
+                  onChanged: (type) => setState(() => _type = type),
+                ),
+                if (_type == _custom) ...[
+                  const SizedBox(height: 16),
+                  TextField(
+                    key: const ValueKey('activity custom type'),
+                    controller: _customType,
+                    autofocus: !editing,
+                    textCapitalization: TextCapitalization.sentences,
+                    inputFormatters: [
+                      LengthLimitingTextInputFormatter(activityTypeMax),
+                    ],
+                    decoration: InputDecoration(
+                      labelText: '${l.healthActFieldCustomType} *',
+                      errorText: _tried ? _customFault(l) : null,
+                    ),
+                    onChanged: (_) => setState(() {}),
                   ),
                 ],
-                onChanged: (type) => setState(() => _type = type),
-              ),
-              if (_type == _custom) ...[
+                const SizedBox(height: 16),
+                InkWell(
+                  key: const ValueKey('activity when'),
+                  onTap: _pickWhen,
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: l.healthActFieldPerformedAt,
+                      suffixIcon: const Icon(Icons.event_outlined),
+                    ),
+                    child: Text(
+                      '${numericDate(_at)} · ${clockText(_at, l.localeName)}',
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 TextField(
-                  key: const ValueKey('activity custom type'),
-                  controller: _customType,
-                  autofocus: !editing,
-                  textCapitalization: TextCapitalization.sentences,
-                  inputFormatters: [
-                    LengthLimitingTextInputFormatter(activityTypeMax),
-                  ],
+                  key: const ValueKey('activity duration'),
+                  controller: _duration,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: number,
                   decoration: InputDecoration(
-                    labelText: '${l.healthActFieldCustomType} *',
-                    errorText: _tried ? _customFault(l) : null,
+                    labelText: l.healthActFieldDuration,
+                    errorText: _tried ? _wholeFault(l, _duration) : null,
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
-              ],
-              const SizedBox(height: 16),
-              InkWell(
-                key: const ValueKey('activity when'),
-                onTap: _pickWhen,
-                child: InputDecorator(
+                const SizedBox(height: 16),
+                TextField(
+                  key: const ValueKey('activity distance'),
+                  controller: _distance,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                  ],
                   decoration: InputDecoration(
-                    labelText: l.healthActFieldPerformedAt,
-                    suffixIcon: const Icon(Icons.event_outlined),
+                    labelText: l.healthActFieldDistance,
+                    errorText: _tried ? _distanceFault(l) : null,
                   ),
-                  child: Text(
-                    '${numericDate(_at)} · ${clockText(_at, l.localeName)}',
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  key: const ValueKey('activity calories'),
+                  controller: _calories,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: number,
+                  decoration: InputDecoration(
+                    labelText: l.healthActFieldCalories,
+                    errorText: _tried ? _wholeFault(l, _calories) : null,
                   ),
+                  onChanged: (_) => setState(() {}),
                 ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const ValueKey('activity duration'),
-                controller: _duration,
-                keyboardType: TextInputType.number,
-                inputFormatters: number,
-                decoration: InputDecoration(
-                  labelText: l.healthActFieldDuration,
-                  errorText: _tried ? _wholeFault(l, _duration) : null,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const ValueKey('activity distance'),
-                controller: _distance,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                decoration: InputDecoration(
-                  labelText: l.healthActFieldDistance,
-                  errorText: _tried ? _distanceFault(l) : null,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const ValueKey('activity calories'),
-                controller: _calories,
-                keyboardType: TextInputType.number,
-                inputFormatters: number,
-                decoration: InputDecoration(
-                  labelText: l.healthActFieldCalories,
-                  errorText: _tried ? _wholeFault(l, _calories) : null,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                key: const ValueKey('activity intensity'),
-                initialValue: _intensity,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: l.healthActFieldIntensity,
-                ),
-                items: [
-                  for (final (value, label) in intensities)
-                    DropdownMenuItem(value: value, child: Text(label)),
-                ],
-                onChanged: (value) => setState(() => _intensity = value ?? ''),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String?>(
-                key: const ValueKey('activity visibility'),
-                initialValue: _visibility,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: l.healthMedVisibility),
-                items: [
-                  if (!editing)
-                    DropdownMenuItem(child: Text(l.healthVisibilityAuto)),
-                  DropdownMenuItem(
-                    value: 'private',
-                    child: Text(l.healthVisibilityPrivate),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  key: const ValueKey('activity intensity'),
+                  initialValue: _intensity,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: l.healthActFieldIntensity,
                   ),
-                  DropdownMenuItem(
-                    value: 'family',
-                    child: Text(l.healthVisibilityFamily),
-                  ),
-                ],
-                onChanged: (value) => setState(() => _visibility = value),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const ValueKey('activity note'),
-                controller: _note,
-                minLines: 2,
-                maxLines: 5,
-                textCapitalization: TextCapitalization.sentences,
-                inputFormatters: [LengthLimitingTextInputFormatter(_noteMax)],
-                decoration: InputDecoration(labelText: l.healthActFieldNote),
-              ),
-              const SizedBox(height: 24),
-              FilledButton(
-                key: const ValueKey('activity save'),
-                onPressed: _busy ? null : _save,
-                child: Text(editing ? l.save : l.add),
-              ),
-            ],
+                  items: [
+                    for (final (value, label) in intensities)
+                      DropdownMenuItem(value: value, child: Text(label)),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _intensity = value ?? ''),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String?>(
+                  key: const ValueKey('activity visibility'),
+                  initialValue: _visibility,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: l.healthMedVisibility),
+                  items: [
+                    if (!editing)
+                      DropdownMenuItem(child: Text(l.healthVisibilityAuto)),
+                    DropdownMenuItem(
+                      value: 'private',
+                      child: Text(l.healthVisibilityPrivate),
+                    ),
+                    DropdownMenuItem(
+                      value: 'family',
+                      child: Text(l.healthVisibilityFamily),
+                    ),
+                  ],
+                  onChanged: (value) => setState(() => _visibility = value),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  key: const ValueKey('activity note'),
+                  controller: _note,
+                  minLines: 2,
+                  maxLines: 5,
+                  textCapitalization: TextCapitalization.sentences,
+                  inputFormatters: [LengthLimitingTextInputFormatter(_noteMax)],
+                  decoration: InputDecoration(labelText: l.healthActFieldNote),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  key: const ValueKey('activity save'),
+                  onPressed: _busy ? null : _save,
+                  child: Text(editing ? l.save : l.add),
+                ),
+              ],
+            ),
           ),
         ),
       ),

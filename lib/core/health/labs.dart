@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:uuid/uuid.dart';
+
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import 'health_failure.dart';
@@ -145,6 +149,9 @@ class LabResultDraft {
   final num? refLow;
   final num? refHigh;
 
+  /// Everything a form can change of it.
+  List<Object?> get held => [id, analyte, value, unit, refLow, refHigh];
+
   /// The same value as the server now holds it under [id].
   LabResultDraft withId(int id) => LabResultDraft(
     id: id,
@@ -250,23 +257,44 @@ class LabClient {
 
   /// Files [draft] with its values for [forUser] (the account when
   /// `null`).
-  Future<void> create(LabReportDraft draft, {int? forUser}) => _call(
-    () => api.post('/health/labs', body: draft.created(forUser: forUser)),
-  );
+  ///
+  /// [key] names the form it comes from: the same report sent again after an
+  /// answer that got lost is filed once.
+  Future<void> create(
+    LabReportDraft draft, {
+    int? forUser,
+    required String key,
+  }) => _call(() {
+    final body = draft.created(forUser: forUser);
+    return api.post(
+      '/health/labs',
+      body: body,
+      idempotencyKey: _once(key, body),
+    );
+  });
+
+  /// The same for the same [body] out of the same form, another for a
+  /// corrected one.
+  static String _once(String key, Map<String, Object?> body) =>
+      const Uuid().v5(Namespace.url.value, '$key\n${jsonEncode(body)}');
 
   /// Changes [before] into [draft]: the report's fields, then each value
   /// that is gone, new or changed. Each step done is reported, so that a
   /// try after a failure sends only what is left: [removed] with the id of
   /// a value deleted, [created] with the index in `draft.results` and the
-  /// new row, [changed] with the row as the server holds it now.
+  /// new row, [changed] with the row as the server holds it now. [filed]
+  /// tells that the report at the server is no longer the one shown.
   Future<void> change(
     LabReport before,
     LabReportDraft draft, {
+    required String key,
+    void Function()? filed,
     void Function(int id)? removed,
     void Function(int index, LabResult row)? created,
     void Function(LabResult row)? changed,
   }) => _call(() async {
     await api.patch('/health/labs/${before.id}', body: draft.changed());
+    filed?.call();
     final kept = {
       for (final result in draft.results)
         if (result.id != null) result.id,
@@ -283,9 +311,11 @@ class LabClient {
     for (final (index, result) in draft.results.indexed) {
       final id = result.id;
       if (id == null) {
+        final body = result.body();
         final answer = await api.post(
           '/health/labs/${before.id}/results',
-          body: result.body(),
+          body: body,
+          idempotencyKey: _once('$key $index', body),
         );
         if (LabResult.of(_row(answer)) case final LabResult row) {
           created?.call(index, row);

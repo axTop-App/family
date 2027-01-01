@@ -72,6 +72,7 @@ import 'sync_lock.dart';
 part 'sync_areas.dart';
 part 'sync_calendar.dart';
 part 'sync_household.dart';
+part 'sync_live.dart';
 part 'sync_send.dart';
 part 'sync_send_shopping.dart';
 part 'sync_send_tasks.dart';
@@ -245,6 +246,15 @@ class SyncEngine {
 
   final _forbidden = <String>{};
 
+  /// The change numbers of the last run that got through; `null` before.
+  Map<String, int>? _liveSeen;
+
+  /// The areas that changed since then, for the run at work.
+  var _moved = const <String>{};
+
+  /// When the server last said it has no change numbers.
+  DateTime? _liveMissingAt;
+
   /// Modules the signed-in account may read.
   Set<String> readableModules = const {'shopping', 'tasks'};
 
@@ -261,6 +271,10 @@ class SyncEngine {
     try {
       final refused = await push();
       final forbidden = _forbidden;
+      // After sending, so that the device's own changes count as known, and
+      // before reading, so that none made meanwhile is missed.
+      final live = await _liveVersions();
+      _moved = _movedSince(live);
       for (final (module, pull) in [
         ('shopping', pullShopping),
         ('tasks', pullTasks),
@@ -278,7 +292,9 @@ class SyncEngine {
       await _keepLock();
       if (readableModules.contains('calendar')) {
         try {
-          if (await _calendarDue(fresh)) await pullCalendar();
+          if (await _calendarDue(fresh || _moved.contains('calendar'))) {
+            await pullCalendar();
+          }
         } on ApiException catch (e) {
           if (e.kind != ApiErrorKind.forbidden) rethrow;
           forbidden.add('calendar');
@@ -312,7 +328,7 @@ class SyncEngine {
         // Rewards read while the account still had them.
         await db.transaction(() => forgetRewards(db));
         await AreaStore(db).forget(moneyArea);
-      } else if (await _rewardsDue(fresh)) {
+      } else if (await _rewardsDue(fresh || _moved.contains('rewards'))) {
         await _readRewards();
       }
 
@@ -350,6 +366,7 @@ class SyncEngine {
       await _readArea(mealsArea, fresh, pullMeals);
       await _keepLock();
       await _readArea(pantryArea, fresh, pullPantry);
+      _liveSeen = live;
       return SyncReport(
         refused: refused,
         forbiddenModules: {...forbidden},

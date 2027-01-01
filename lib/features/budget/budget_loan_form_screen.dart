@@ -10,8 +10,8 @@ import 'package:uuid/uuid.dart';
 import '../../core/account/household_region.dart';
 import '../../core/budget/budget.dart';
 import '../../core/budget/budget_writer.dart';
-import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../l10n/app_localizations.dart';
 import 'budget_providers.dart';
 
@@ -116,12 +116,14 @@ class _BudgetLoanFormScreenState extends ConsumerState<BudgetLoanFormScreen> {
     final id = widget.loanId;
     final loan = id == null ? null : loans?.byId(id);
     _loan = loan;
-    final today = ref.read(clockProvider);
+    final today = ref.read(budgetTodayProvider);
     _initial = _draft = loan == null
         ? BudgetLoanDraft(
             startMonth:
                 '${today.year}-${today.month.toString().padLeft(2, '0')}',
             currency: _base,
+            // What a household enters is mostly what it pays off.
+            borrowed: true,
           )
         : BudgetLoanDraft.of(loan);
     _paid.text = _draft.paid;
@@ -146,7 +148,8 @@ class _BudgetLoanFormScreenState extends ConsumerState<BudgetLoanFormScreen> {
   void _suggestPaid() {
     if (!_filing || _draft.paidTouched) return;
     final term = _preview?.ok == true ? _preview!.months : null;
-    final paid = '${_draft.suggestedPaid(ref.read(clockProvider), term: term)}';
+    final paid =
+        '${_draft.suggestedPaid(ref.read(budgetTodayProvider), term: term)}';
     if (paid == _draft.paid) return;
     _draft = _draft.copyWith(paid: paid);
     _paid.text = paid;
@@ -279,7 +282,7 @@ class _BudgetLoanFormScreenState extends ConsumerState<BudgetLoanFormScreen> {
     // closes: unfocusing the field itself clears what the page remembers.
     FocusManager.instance.primaryFocus?.unfocus();
     final match = RegExp(r'^(\d{4})-(\d{2})$').firstMatch(_draft.startMonth);
-    final today = ref.read(clockProvider);
+    final today = ref.read(budgetTodayProvider);
     final shown = match == null
         ? DateTime(today.year, today.month)
         : DateTime(int.parse(match.group(1)!), int.parse(match.group(2)!));
@@ -316,7 +319,7 @@ class _BudgetLoanFormScreenState extends ConsumerState<BudgetLoanFormScreen> {
     final waiting = !_ready && loans == null && !shown.hasError;
     if (!waiting) _start(loans);
     final missing = widget.loanId != null && _ready && _loan == null;
-    return PopScope(
+    return FormGuard(
       canPop: _closing || !_ready || !_dirty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_leave());

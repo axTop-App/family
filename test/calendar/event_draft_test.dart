@@ -52,13 +52,17 @@ void main() {
     EventScope scope = EventScope.single,
     Device? device,
     String? seriesStart,
+    String? seriesEnd,
+    String? seriesZone,
   }) => eventBody(
     before: before,
     after: after,
     scope: scope,
     zone: berlin,
     device: device ?? atHome,
-    seriesStart: seriesStart,
+    series: seriesStart == null
+        ? null
+        : (start: seriesStart, end: seriesEnd, zone: seriesZone),
   );
 
   group('Termin anlegen', () {

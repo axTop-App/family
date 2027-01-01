@@ -13,6 +13,7 @@ import '../../core/recipes/plain_number.dart';
 import '../../core/recipes/recipes.dart';
 import '../../core/recipes/recipes_held.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/form_guard.dart';
 import '../../core/widgets/square_photo_flow.dart';
 import '../../l10n/app_localizations.dart';
 import '../health/nutrition_pane.dart' show nutrientLabel, nutrientUnit;
@@ -487,7 +488,7 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
         ? _image != null
         : initial?.ownImage ?? false;
 
-    return PopScope(
+    return FormGuard(
       // While saving the form stays: what the server answers belongs to it.
       canPop: !_saving && (_closing || !_dirty),
       onPopInvokedWithResult: (didPop, _) {
