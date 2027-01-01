@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/server_since.dart';
 import '../../core/auth/auth_controller.dart';
+import '../../core/icons/category_icon.dart';
+import '../../core/icons/lucide.dart';
 import '../../core/pantry/pantry.dart';
 import '../../core/pantry/pantry_writer.dart';
 import '../../core/widgets/common.dart';
@@ -22,6 +25,9 @@ class _PantryLocationsScreenState extends ConsumerState<PantryLocationsScreen> {
   /// The order while the server has not answered yet.
   List<PantryLocation>? _moved;
   var _busy = false;
+
+  /// The icon for the place about to be added.
+  String? _icon;
   PantryFailure? _failure;
 
   @override
@@ -52,8 +58,36 @@ class _PantryLocationsScreenState extends ConsumerState<PantryLocationsScreen> {
   Future<void> _add() async {
     final name = _name.text.trim();
     if (name.isEmpty) return;
-    final failure = await _run((w) => w.addLocation(name));
-    if (failure == null) _name.clear();
+    final failure = await _run((w) => w.addLocation(name, icon: _icon));
+    if (failure != null) return;
+    _name.clear();
+    if (mounted) setState(() => _icon = null);
+  }
+
+  Future<void> _chooseNewIcon() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final icon = await pickCategoryIcon(
+      context,
+      name: _icon,
+      fallback: packageIcon,
+    );
+    if (icon != null && mounted) setState(() => _icon = icon);
+  }
+
+  Future<void> _chooseIcon(PantryLocation location) async {
+    final l = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    FocusManager.instance.primaryFocus?.unfocus();
+    final icon = await pickCategoryIcon(
+      context,
+      name: location.icon,
+      fallback: packageIcon,
+    );
+    if (icon == null || !mounted) return;
+    final failure = await _run((w) => w.chooseLocationIcon(location, icon));
+    if (failure == null) {
+      messenger.showSnackBar(SnackBar(content: Text(l.categoryIconSaved)));
+    }
   }
 
   Future<void> _rename(PantryLocation location) async {
@@ -96,6 +130,8 @@ class _PantryLocationsScreenState extends ConsumerState<PantryLocationsScreen> {
     final theme = Theme.of(context);
     final locations = _moved ?? ref.watch(pantryStockProvider).locations;
     final failure = _failure;
+    // Older servers take the icon of a place only with its name.
+    final chooseIcon = ref.watch(serverSinceProvider((2, 104))).value ?? false;
     return Scaffold(
       appBar: AppBar(
         title: Text(l.pantryManageLocations),
@@ -131,6 +167,13 @@ class _PantryLocationsScreenState extends ConsumerState<PantryLocationsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
             child: Row(
               children: [
+                if (chooseIcon)
+                  IconButton(
+                    key: const ValueKey('pantry location new icon'),
+                    tooltip: l.categoryIconNew,
+                    onPressed: _busy ? null : _chooseNewIcon,
+                    icon: LucideIcon(iconOr(_icon, packageIcon)),
+                  ),
                 Expanded(
                   child: TextField(
                     key: const ValueKey('pantry location new'),
@@ -158,7 +201,16 @@ class _PantryLocationsScreenState extends ConsumerState<PantryLocationsScreen> {
               for (final (index, location) in locations.indexed)
                 ListTile(
                   key: ValueKey('pantry location ${location.id}'),
-                  leading: Icon(pantryLocationIcon(location.icon)),
+                  leading: chooseIcon
+                      ? IconButton(
+                          key: ValueKey('pantry location icon ${location.id}'),
+                          tooltip: l.categoryIconNamed(
+                            pantryLocationName(l, location.name),
+                          ),
+                          onPressed: _busy ? null : () => _chooseIcon(location),
+                          icon: LucideIcon(iconOr(location.icon, packageIcon)),
+                        )
+                      : LucideIcon(iconOr(location.icon, packageIcon)),
                   title: Text(pantryLocationName(l, location.name)),
                   onTap: _busy ? null : () => _rename(location),
                   trailing: Row(

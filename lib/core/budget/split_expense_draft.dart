@@ -571,6 +571,21 @@ class SplitExpenseDraft {
     };
   }
 
+  /// How a new entry of the budget is split in [group]: the rest of the
+  /// expense the server takes from the entry (since v2.104.0). Only when
+  /// [fault] is `null`.
+  Map<String, Object?> entrySplit(int group) => {
+    'group_id': group,
+    for (final MapEntry(:key, :value) in body().entries)
+      if (const {
+        'payer_id',
+        'split_method',
+        'participants',
+        'splits',
+      }.contains(key))
+        key: value,
+  };
+
   /// What the server takes for a new recurring expense; only when [fault]
   /// is `null`.
   Map<String, Object?> recurringBody() => {

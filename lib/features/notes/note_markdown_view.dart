@@ -5,7 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/notes/note_markdown.dart';
 import '../../core/notes/notes.dart';
 import '../../core/widgets/common.dart';
-import '../calendar/calendar_links.dart';
+import '../../core/places/place.dart';
 
 /// Opens the address a link of a note names outside the app.
 Future<bool> openNoteLink(Uri link) =>
@@ -20,6 +20,7 @@ class NoteMarkdown extends StatefulWidget {
     super.key,
     required this.content,
     required this.canCheck,
+    this.canCheckDeep = true,
     required this.onCheck,
     this.open = openNoteLink,
     this.inset = 16,
@@ -27,6 +28,10 @@ class NoteMarkdown extends StatefulWidget {
 
   final String content;
   final bool canCheck;
+
+  /// The server also ticks the entries further in ([deepChecklistLine]).
+  /// Where it does not, their box is shown but cannot be ticked.
+  final bool canCheckDeep;
   final void Function(NoteLine line, bool checked) onCheck;
 
   /// Hands an address to another app; `false` where none takes it.
@@ -41,6 +46,10 @@ class NoteMarkdown extends StatefulWidget {
 }
 
 class _NoteMarkdownState extends State<NoteMarkdown> {
+  /// How much further in a list stands inside another: as far as its sign
+  /// takes, so that it begins where the words above it do.
+  static const _step = 24.0;
+
   /// What listens for a tap on each link shown now.
   final _taps = <TapGestureRecognizer>[];
 
@@ -106,7 +115,12 @@ class _NoteMarkdownState extends State<NoteMarkdown> {
 
   /// An entry of a list: its sign in front, the text beside it.
   Widget _entry(String sign, NoteBlock block, ThemeData theme) => Padding(
-    padding: EdgeInsets.fromLTRB(widget.inset, 2, widget.inset, 2),
+    padding: EdgeInsetsDirectional.fromSTEB(
+      widget.inset + block.depth * _step,
+      2,
+      widget.inset,
+      2,
+    ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -169,12 +183,33 @@ class _NoteMarkdownState extends State<NoteMarkdown> {
           padding: EdgeInsets.symmetric(horizontal: widget.inset, vertical: 8),
           child: const Divider(height: 1),
         );
+      case NoteBlockKind.code:
+        // The lines wrap, so that a phone shows them whole.
+        return Padding(
+          padding: EdgeInsets.symmetric(horizontal: widget.inset, vertical: 4),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(
+                block.text,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ),
+          ),
+        );
       case NoteBlockKind.bullet:
         return _entry('•', block, theme);
       case NoteBlockKind.numbered:
         return _entry('${block.number}.', block, theme);
       case NoteBlockKind.check:
         final checked = block.checked ?? false;
+        final side = widget.inset > 8 ? widget.inset - 8 : 0.0;
         final line = NoteLine(
           index: block.line,
           raw: block.raw,
@@ -185,11 +220,14 @@ class _NoteMarkdownState extends State<NoteMarkdown> {
           dense: true,
           controlAffinity: ListTileControlAffinity.leading,
           // The box brings room of its own around it.
-          contentPadding: EdgeInsets.symmetric(
-            horizontal: widget.inset > 8 ? widget.inset - 8 : 0,
+          contentPadding: EdgeInsetsDirectional.only(
+            start: side + block.depth * _step,
+            end: side,
           ),
           value: checked,
-          onChanged: widget.canCheck
+          onChanged:
+              widget.canCheck &&
+                  (widget.canCheckDeep || !deepChecklistLine(block.raw))
               ? (value) => widget.onCheck(line, value ?? !checked)
               : null,
           title: _text(

@@ -273,7 +273,9 @@ class LocalReminderNotifier implements ReminderNotifier {
       iOS: DarwinNotificationDetails(
         categoryIdentifier: notification.completable
             ? _completableCategory
-            : _otherCategory,
+            : notification.postponable
+            ? _otherCategory
+            : null,
         threadIdentifier: _channelId(channel),
         // Shown as well while the app is open, as on Android.
         presentBanner: true,
@@ -303,10 +305,11 @@ class LocalReminderNotifier implements ReminderNotifier {
               ReminderAction.done,
               l.reminderActionDone,
             ),
-          AndroidNotificationAction(
-            ReminderAction.later,
-            l.reminderActionLater,
-          ),
+          if (notification.postponable)
+            AndroidNotificationAction(
+              ReminderAction.later,
+              l.reminderActionLater,
+            ),
         ],
       ),
     );

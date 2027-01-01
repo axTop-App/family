@@ -9,6 +9,7 @@ import '../../core/text/nfc.dart';
 import '../../core/account/own_account.dart';
 import '../../core/account/passkeys.dart';
 import '../../core/admin/admin_unlock.dart';
+import '../../core/api/server_since.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/look/clock.dart';
 import '../../core/members/member_admin.dart';
@@ -445,6 +446,16 @@ class _MemberFormScreenState extends ConsumerState<MemberFormScreen> {
     }
   }
 
+  Future<void> _resetLayout(MemberAccount account) async {
+    setState(() => _saving = true);
+    try {
+      final said = await resetMemberLayout(context, ref, account);
+      if (mounted && said != null) _say(said);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _signOut(MemberAccount account) async {
     final l = context.l10n;
     final sure = await confirmAction(
@@ -808,6 +819,16 @@ class _MemberFormScreenState extends ConsumerState<MemberFormScreen> {
       if (_caregiving) ...[
         const SizedBox(height: 24),
         _caregiversField(context),
+      ],
+      if (account != null &&
+          (ref.watch(serverSinceProvider((2, 102))).value ?? false)) ...[
+        const SizedBox(height: 24),
+        OutlinedButton.icon(
+          key: const ValueKey('member layout reset'),
+          onPressed: () => _resetLayout(account),
+          icon: const Icon(Icons.restart_alt),
+          label: Text(l.membersLayoutReset),
+        ),
       ],
       if (account != null && !ownAccount) ...[
         const SizedBox(height: 24),

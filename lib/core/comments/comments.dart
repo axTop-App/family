@@ -6,9 +6,9 @@ import '../auth/auth_controller.dart';
 import '../db/database.dart';
 import '../providers.dart';
 
-/// A comment on a task, as the server keeps it.
-class TaskComment {
-  const TaskComment({
+/// A comment, as the server keeps it.
+class Comment {
+  const Comment({
     required this.id,
     required this.userId,
     required this.text,
@@ -17,7 +17,7 @@ class TaskComment {
     this.authorName,
   });
 
-  factory TaskComment.fromJson(Map<String, dynamic> json) => TaskComment(
+  factory Comment.fromJson(Map<String, dynamic> json) => Comment(
     id: json['id'] as int,
     userId: json['user_id'] as int?,
     text: json['comment'] as String? ?? '',
@@ -41,12 +41,12 @@ class TaskComment {
 DateTime? _moment(Object? value) =>
     value is String ? DateTime.tryParse(value)?.toLocal() : null;
 
-enum TaskCommentFailure {
+enum CommentFailure {
   /// No answer from the server.
   offline,
 
-  /// The task is gone or no longer visible to the person.
-  taskGone,
+  /// What was commented on is gone or no longer visible to the person.
+  recordGone,
 
   /// The comment is gone.
   commentGone,
@@ -61,93 +61,119 @@ enum TaskCommentFailure {
   refused,
 }
 
-class TaskCommentException implements Exception {
-  const TaskCommentException(this.failure, [this.detail]);
+class CommentException implements Exception {
+  const CommentException(this.failure, [this.detail]);
 
-  final TaskCommentFailure failure;
+  final CommentFailure failure;
   final String? detail;
 
   @override
-  String toString() => 'TaskCommentException(${failure.name}, $detail)';
+  String toString() => 'CommentException(${failure.name}, $detail)';
 }
 
-/// The comments of a task on the server. Only with a connection: they are
+/// What can be commented on, with the words of the server for it.
+enum CommentPlace {
+  task('/tasks', 'tasks_task_not_found', 'tasks_comment_not_found'),
+
+  /// An appointment; those of a series share one thread. Since v2.104.0.
+  event('/calendar', 'calendar_event_not_found', 'calendar_comment_not_found');
+
+  const CommentPlace(this.path, this.recordGone, this.commentGone);
+
+  final String path;
+
+  /// The reasons with which the server says that the record or the comment
+  /// is gone.
+  final String recordGone;
+  final String commentGone;
+}
+
+/// The comments of a record on the server. Only with a connection: they are
 /// neither kept on the device nor queued.
-class TaskComments {
-  TaskComments(this._ref);
+class Comments {
+  Comments(this._ref, this._place);
 
   final Ref _ref;
+  final CommentPlace _place;
 
-  /// The comments of the task with [taskId] on the server, oldest first.
-  Future<List<TaskComment>> list(int taskId) async {
-    final answer = await _call((api) => api.get('/tasks/$taskId/comments'));
+  /// The comments of the record with the id [record], oldest first.
+  Future<List<Comment>> list(int record) async {
+    final answer = await _call(
+      (api) => api.get('${_place.path}/$record/comments'),
+    );
     final data = answer is Map<String, dynamic> ? answer['data'] : null;
     return [
       if (data is List)
         for (final item in data.whereType<Map<String, dynamic>>())
-          TaskComment.fromJson(item),
+          Comment.fromJson(item),
     ];
   }
 
   /// Writes [text]; the same [key] with the same text is carried out once.
-  Future<void> add(int taskId, String text, {String? key}) => _call(
+  Future<void> add(int record, String text, {String? key}) => _call(
     (api) => api.post(
-      '/tasks/$taskId/comments',
+      '${_place.path}/$record/comments',
       body: {'comment': text.trim()},
       idempotencyKey: key,
     ),
   );
 
-  Future<void> edit(int taskId, int commentId, String text) => _call(
+  Future<void> edit(int record, int commentId, String text) => _call(
     (api) => api.patch(
-      '/tasks/$taskId/comments/$commentId',
+      '${_place.path}/$record/comments/$commentId',
       body: {'comment': text.trim()},
     ),
   );
 
   /// A comment that is already gone counts as removed.
-  Future<void> remove(int taskId, int commentId) async {
+  Future<void> remove(int record, int commentId) async {
     try {
-      await _call((api) => api.delete('/tasks/$taskId/comments/$commentId'));
-    } on TaskCommentException catch (e) {
-      if (e.failure != TaskCommentFailure.commentGone) rethrow;
+      await _call(
+        (api) => api.delete('${_place.path}/$record/comments/$commentId'),
+      );
+    } on CommentException catch (e) {
+      if (e.failure != CommentFailure.commentGone) rethrow;
     }
   }
 
   Future<dynamic> _call(Future<dynamic> Function(ApiClient api) send) async {
     final api = _ref.read(apiClientProvider);
-    if (api == null) throw const TaskCommentException(TaskCommentFailure.ended);
+    if (api == null) throw const CommentException(CommentFailure.ended);
     try {
       return await send(api);
     } on ApiException catch (e) {
       if (e.kind == ApiErrorKind.unauthorized) {
         // The server no longer knows this device: back to the sign-in.
         await _ref.read(authProvider.notifier).sessionEnded();
-        throw const TaskCommentException(TaskCommentFailure.ended);
+        throw const CommentException(CommentFailure.ended);
       }
       if (e.isTransient) {
-        throw const TaskCommentException(TaskCommentFailure.offline);
+        throw const CommentException(CommentFailure.offline);
       }
       throw switch (e.reason) {
-        'tasks_task_not_found' => const TaskCommentException(
-          TaskCommentFailure.taskGone,
+        final reason? when reason == _place.recordGone =>
+          const CommentException(CommentFailure.recordGone),
+        final reason? when reason == _place.commentGone =>
+          const CommentException(CommentFailure.commentGone),
+        _ when e.kind == ApiErrorKind.forbidden => const CommentException(
+          CommentFailure.notAllowed,
         ),
-        'tasks_comment_not_found' => const TaskCommentException(
-          TaskCommentFailure.commentGone,
+        _ when e.kind == ApiErrorKind.notFound => const CommentException(
+          CommentFailure.recordGone,
         ),
-        _ when e.kind == ApiErrorKind.forbidden => const TaskCommentException(
-          TaskCommentFailure.notAllowed,
-        ),
-        _ when e.kind == ApiErrorKind.notFound => const TaskCommentException(
-          TaskCommentFailure.taskGone,
-        ),
-        _ => TaskCommentException(TaskCommentFailure.refused, e.message),
+        _ => CommentException(CommentFailure.refused, e.message),
       };
     }
   }
 }
 
-final taskCommentsProvider = Provider<TaskComments>(TaskComments.new);
+final taskCommentsProvider = Provider<Comments>(
+  (ref) => Comments(ref, CommentPlace.task),
+);
+
+final eventCommentsProvider = Provider<Comments>(
+  (ref) => Comments(ref, CommentPlace.event),
+);
 
 /// A piece of a comment: plain text, or the mention of [member].
 typedef MentionPart = ({String text, MemberRow? member});

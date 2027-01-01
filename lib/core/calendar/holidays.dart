@@ -38,6 +38,7 @@ class Holiday {
     required this.last,
     this.school = false,
     this.color,
+    this.regions = const [],
   });
 
   final String name;
@@ -49,8 +50,21 @@ class Holiday {
   /// School holidays; a public holiday where `false`.
   final bool school;
 
-  /// `#RRGGBB`, what the household chose for holidays of this kind.
+  /// `#RRGGBB`, what the household chose for holidays of this kind, or for
+  /// the further region it belongs to.
   final String? color;
+
+  /// The short names of the regions that have it (`DE-BY`, `AT`); empty
+  /// where the household shows one region only.
+  final List<String> regions;
+
+  /// What stands at a day: a single region before the name, where a narrow
+  /// field does not cut it off, several behind it.
+  String get title =>
+      regions.length == 1 ? '${regions.single} · $name' : spoken;
+
+  /// The name with its regions behind it, for a screen reader.
+  String get spoken => regions.isEmpty ? name : '$name (${regions.join(', ')})';
 
   /// A row of `/calendar/holidays`, or `null` for one the app cannot read.
   static Holiday? fromRow(Map<String, dynamic> row) {
@@ -61,12 +75,16 @@ class Holiday {
     if (first == null || last == null || last.isBefore(first)) return null;
     if (name is! String || name.trim().isEmpty) return null;
     final color = row['color'];
+    final regions = row['regions'];
     return Holiday(
       name: name.trim(),
       first: first,
       last: last,
       school: row['type'] == 'school',
       color: color is String ? color : null,
+      regions: regions is List
+          ? regions.whereType<String>().toList()
+          : const [],
     );
   }
 
@@ -90,6 +108,21 @@ List<Holiday> holidaysOn(List<Holiday> all, DateTime day) {
       if (holiday.school && holiday.covers(key)) holiday,
   ];
 }
+
+/// The strokes a field of the month draws for [holidays], those of a day:
+/// one per kind and colour, public holidays first, at most [most]. `at`
+/// counts within a kind.
+List<({bool school, String? color, int at})> holidayStrokes(
+  List<Holiday> holidays, {
+  int most = 4,
+}) => [
+  for (final school in const [false, true])
+    for (final (at, color) in <String?>{
+      for (final h in holidays)
+        if (h.school == school) h.color,
+    }.indexed)
+      (school: school, color: color, at: at),
+].take(most).toList();
 
 /// Reads the holidays that reach into the days from [from] to [to]
 /// (`YYYY-MM-DD`), each without the number of the server. They belong to

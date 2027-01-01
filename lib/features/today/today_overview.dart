@@ -12,6 +12,7 @@ import '../../core/schedule/schedule_days.dart';
 import '../../core/schedule/schedule_held.dart';
 import '../../core/time/household_time.dart';
 import '../../core/widgets/common.dart';
+import '../budget/budget_conversion_note.dart';
 import '../budget/budget_providers.dart';
 import '../calendar/calendar_views.dart' show filterEvents;
 import '../calendar/event_look.dart' show isCancelled;
@@ -125,11 +126,19 @@ int? savingsRate(BudgetSummary summary) => summary.income <= 0
     : (summary.balance * 100 / summary.income).round();
 
 /// The largest expense among [entries]; `null` where nothing was spent.
-BudgetEntry? largestExpense(Iterable<BudgetEntry> entries) {
+/// [cents] says what an entry counts, its own amount where left out; one
+/// without a rate counts nothing and is none.
+BudgetEntry? largestExpense(
+  Iterable<BudgetEntry> entries, {
+  int? Function(BudgetEntry entry)? cents,
+}) {
   BudgetEntry? top;
+  var least = 0;
   for (final entry in entries) {
-    if (entry.cents >= 0) continue;
-    if (top == null || entry.cents < top.cents) top = entry;
+    final counted = cents == null ? entry.cents : cents(entry);
+    if (counted == null || counted >= least) continue;
+    least = counted;
+    top = entry;
   }
   return top;
 }
@@ -164,13 +173,17 @@ List<Widget> todayOverviewTiles(
       ? ref.watch(rewardsStateProvider).value?.householdPending ?? 0
       : 0;
 
-  final month = !onlyMine && session.canRead(budgetArea)
-      ? ref.watch(budgetHeldProvider).month
+  final budget = !onlyMine && session.canRead(budgetArea)
+      ? ref.watch(budgetHeldProvider)
       : null;
+  final month = budget?.month;
   final currency = ref.watch(householdCurrencyProvider).value ?? 'EUR';
   String money(int cents) => budgetAmountText(cents, currency, l.localeName);
   final rate = month == null ? null : savingsRate(month.summary);
-  final top = month == null ? null : largestExpense(month.entries);
+  final top = month == null
+      ? null
+      : largestExpense(month.entries, cents: budget!.householdCents);
+  final lacking = budgetConversionText(l, month?.summary.conversion);
 
   final zone = ref.watch(householdZoneProvider).value;
   final schedule = !onlyMine && session.canRead(scheduleArea)
@@ -196,7 +209,9 @@ List<Widget> todayOverviewTiles(
         onTap: () => context.push('/more/rewards?tab=requests'),
       ),
     if (month != null &&
-        (month.summary.income != 0 || month.summary.expenses != 0))
+        (month.summary.income != 0 ||
+            month.summary.expenses != 0 ||
+            lacking.isNotEmpty))
       TodayHintTile(
         key: const ValueKey('today budget'),
         icon: Icons.account_balance_wallet_outlined,
@@ -205,7 +220,12 @@ List<Widget> todayOverviewTiles(
         detail: [
           l.todayBudgetLine(money(month.summary.balance)),
           if (rate != null) l.todayBudgetRate(rate),
-          if (top != null) l.todayBudgetTop(top.title, money(top.cents.abs())),
+          if (top != null)
+            l.todayBudgetTop(
+              top.title,
+              money(budget!.householdCents(top)!.abs()),
+            ),
+          if (lacking.isNotEmpty) lacking,
         ].join(' · '),
         trailing: arrow,
         onTap: () => context.push('/more/budget'),

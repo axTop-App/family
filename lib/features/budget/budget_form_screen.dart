@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/budget/budget.dart';
 import '../../core/budget/budget_draft.dart';
 import '../../core/budget/budget_writer.dart';
+import '../../core/api/server_since.dart';
 import '../../core/db/database.dart';
 import '../../core/providers.dart';
 import '../../core/look/clock.dart';
@@ -18,6 +19,9 @@ import '../../core/widgets/common.dart';
 import '../tasks/tasks_screen.dart' show MemberAvatar, membersProvider;
 import 'budget_actions.dart';
 import 'budget_providers.dart';
+import 'budget_series_end_sheet.dart';
+import 'budget_split_fields.dart';
+import 'split_expenses_screen.dart';
 
 /// A new entry or transfer, or [entry] changed. Only with a connection;
 /// where the entry belongs to a series, saving asks whether for it alone
@@ -62,6 +66,71 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
   bool _showFault = false;
   BudgetWriteFailure? _failure;
 
+  /// Whether the new entry is split in a group as well: in the group
+  /// chosen, how, and what is wrong with it.
+  bool _splits = false;
+  int? _splitGroup;
+  int? _lastGroup;
+  SplitExpenseDraft? _split;
+  SplitFault? _splitFault;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.entry == null) unawaited(_readLastGroup());
+  }
+
+  Future<void> _readLastGroup() async {
+    final held = await ref.read(databaseProvider).readMeta(budgetSplitGroupKey);
+    if (mounted) setState(() => _lastGroup = int.tryParse(held ?? ''));
+  }
+
+  /// Whether the entry as it stands can be split: a single booked expense.
+  static bool _splittable(BudgetDraft draft) =>
+      !draft.income && !draft.transfer && !draft.repeat && !draft.pending;
+
+  /// The group a new entry is shared in: the one chosen, else the one of
+  /// the last time, else the first.
+  SplitGroup? _groupOf(List<SplitGroup> groups) =>
+      groups.where((g) => g.id == _splitGroup).firstOrNull ??
+      groups.where((g) => g.id == _lastGroup).firstOrNull ??
+      groups.firstOrNull;
+
+  /// The currency an entry on the account of [draft] is booked in.
+  String _currencyOf(BudgetDraft draft) =>
+      ref.read(budgetHeldProvider).currencyOf(draft.accountId) ??
+      ref.read(householdCurrencyProvider).value ??
+      'EUR';
+
+  /// How the group shares the entry, with what the entry costs now.
+  SplitExpenseDraft? _splitOf(BudgetDraft draft) {
+    final cents = draft.cents;
+    return _split?.copyWith(
+      // The entry names it; the split only has to hold something.
+      title: '-',
+      amount: cents == null ? '' : budgetCentsText(cents),
+      currency: _currencyOf(draft),
+    );
+  }
+
+  /// Fills the split once the members of [group] are read: paid by the
+  /// person, shared by those responsible who are in the group, else as the
+  /// group does.
+  void _startSplit(SplitGroup group, List<SplitMember> members) {
+    _split ??= SplitExpenseDraft.prefilled(
+      group: group,
+      members: members,
+      me: ref.read(budgetMeProvider),
+      prefill: SplitPrefill(
+        title: '',
+        cents: 0,
+        currency: group.currency,
+        date: _draft.date,
+        people: _draft.responsible,
+      ),
+    );
+  }
+
   BudgetDraft get _current => _draft.copyWith(
     amount: _amount.text,
     title: _title.text,
@@ -83,6 +152,8 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
         now.rhythmDiffers(_initial) ||
         now.pending != _initial.pending ||
         now.count != _initial.count ||
+        now.endDiffers(_initial) ||
+        _splits ||
         !_sameSet(now.responsible, _initial.responsible);
   }
 
@@ -149,6 +220,18 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
     if (!draft.transfer && draft.title.trim().isEmpty) {
       draft = draft.copyWith(title: _entryTitle(draft));
     }
+    SplitGroup? group;
+    SplitExpenseDraft? split;
+    if (_splits && _splittable(draft)) {
+      group = _groupOf(ref.read(splitGroupsProvider(false)).value ?? const []);
+      split = _splitOf(draft);
+      // Members still on their way: nobody to share with yet.
+      final fault = split == null ? SplitFault.participants : split.fault;
+      if (group == null || fault != null) {
+        setState(() => _splitFault = fault);
+        return;
+      }
+    }
     final writer = ref.read(budgetWriterProvider);
     if (writer == null) {
       setState(() => _failure = BudgetWriteFailure.signedOut);
@@ -166,6 +249,16 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
           ? entry.series
           : entry.seriesStart && draft.repeat;
       if (ofSeries && draft.rhythmDiffers(_initial)) {
+        series = true;
+      } else if (ofSeries &&
+          budgetSeriesBody(
+                entry,
+                _initial,
+                draft,
+                personal: personal,
+              ).keys.join() ==
+              'end_date') {
+        // Nothing but the end, which only the series has.
         series = true;
       } else if (entry.occurrence || (entry.seriesStart && draft.repeat)) {
         final l = context.l10n;
@@ -240,7 +333,10 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
       );
     } else if (entry == null) {
       failure = await writer.create(
-        wish(budgetCreateBody(draft, personal: personal)),
+        wish({
+          ...budgetCreateBody(draft, personal: personal),
+          'split': ?split?.entrySplit(group!.id),
+        }),
         key: _key,
         answered: read,
       );
@@ -269,12 +365,23 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
       _failure = failure;
       _closing = failure == null;
     });
+    if (failure == null && split != null) {
+      unawaited(
+        ref
+            .read(databaseProvider)
+            .writeMeta(budgetSplitGroupKey, '${group!.id}'),
+      );
+    }
     if (failure != null || !context.canPop()) return;
     final messenger = ScaffoldMessenger.of(context);
+    final added = context.l10n.budgetSplitAdded;
     final booked = context.l10n.budgetWaitsUnknown;
     context.pop(true);
     if (asked && kept == false) {
       messenger.showSnackBar(SnackBar(content: Text(booked)));
+    }
+    if (split != null) {
+      messenger.showSnackBar(SnackBar(content: Text(added)));
     }
   }
 
@@ -301,6 +408,20 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
     );
     if (picked == null || !mounted) return;
     _change((draft) => draft.copyWith(date: dayKey(picked)));
+  }
+
+  Future<void> _pickEnd() async {
+    final from = DateTime.parse(_draft.beginsOn);
+    final held = _draft.end;
+    final day = held == null ? from : DateTime.parse(held);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: day.isBefore(from) ? from : day,
+      firstDate: from,
+      lastDate: DateTime(from.year + 60),
+    );
+    if (picked == null || !mounted) return;
+    _change((draft) => draft.copyWith(end: () => dayKey(picked)));
   }
 
   @override
@@ -344,7 +465,7 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
     final failure = _failure;
     final held = ref.watch(budgetHeldProvider);
     final personal = ref.watch(budgetModeProvider).value == 'personal';
-    final currency = ref.watch(householdCurrencyProvider).value ?? 'EUR';
+    final currency = budgetCurrencyOf(ref, draft.accountId);
     final symbol = NumberFormat.simpleCurrency(
       locale: l.localeName,
       name: currency,
@@ -405,6 +526,12 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
           account.id: account.name,
     };
 
+    // The end of a series and the split of a new entry.
+    final since = ref.watch(serverSinceProvider((2, 104))).value ?? false;
+    final groups = since && entry == null
+        ? ref.watch(splitGroupsProvider(false)).value ?? const <SplitGroup>[]
+        : const <SplitGroup>[];
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
@@ -444,7 +571,10 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
           ofLoan: ofLoan,
           draft: draft,
           fault: fault,
+          ends: since,
         ),
+        if (groups.isNotEmpty && _splittable(draft))
+          ..._splitFields(draft, groups),
         if (failure != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -829,6 +959,7 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
     required bool ofLoan,
     required BudgetDraft draft,
     required BudgetDraftFault? fault,
+    required bool ends,
   }) {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
@@ -927,10 +1058,69 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
                   _change((draft) => draft.copyWith(smoothed: on)),
             ),
           if (!waitsAbove) _waitsTile(),
+          if (ends && !draft.transfer) ...[
+            BudgetSeriesEndTile(
+              end: draft.end,
+              onPick: _pickEnd,
+              onClear: () =>
+                  _change((draft) => draft.copyWith(end: () => null)),
+            ),
+            if (fault == BudgetDraftFault.end)
+              _hint(
+                draft.seriesFrom == null
+                    ? l.budgetSeriesEndEarly
+                    : l.budgetSeriesEndEarlyDay(
+                        numericDate(DateTime.parse(draft.beginsOn)),
+                      ),
+                color: scheme.error,
+              )
+            else if (draft.end != null)
+              _hint(l.budgetSeriesEndOnHint),
+          ],
         ],
         if (entry != null && (entry.seriesStart || wasTransfer))
           _hint(draft.repeat ? l.budgetRhythmHint : l.budgetSeriesEndHint),
       ],
+    ];
+  }
+
+  /// Whether and how the new entry is shared in one of [groups].
+  List<Widget> _splitFields(BudgetDraft draft, List<SplitGroup> groups) {
+    final group = _groupOf(groups)!;
+    if (_splits) {
+      final members = ref.watch(splitMembersProvider(group.id)).value;
+      if (members != null) _startSplit(group, members);
+    }
+    final split = _splitOf(_current);
+    return [
+      BudgetSplitFields(
+        on: _splits,
+        groups: groups,
+        group: group,
+        draft: split,
+        fault: _splitFault,
+        onSwitch: (on) => setState(() {
+          _splits = on;
+          // Those responsible at the moment of switching on share it.
+          _split = null;
+          _splitFault = null;
+        }),
+        onGroup: (chosen) => setState(() {
+          _splitGroup = chosen.id;
+          _split = null;
+          _splitFault = null;
+        }),
+        onChange: (change) => setState(() {
+          final held = _split;
+          if (held != null) _split = change(held);
+          _splitFault = null;
+        }),
+      ),
+      if (_splitFault == SplitFault.amount && split != null)
+        _hint(
+          context.l10n.splitFaultAmount(split.digits),
+          color: Theme.of(context).colorScheme.error,
+        ),
     ];
   }
 

@@ -43,6 +43,11 @@ wall GET /screensaver/photos > photo=data.photos.0.id
 wall GET /screensaver/photos/{photo}
 admin PATCH /displays/{hall} {"device_settings":{"night_from":22,"night_until":6,"idle_seconds":120,"show_clock":true,"cover_photo":false}}
 admin GET /displays
+admin PATCH /displays/{hall} {"device_settings":{"night_from":21,"night_until":7,"idle_seconds":0,"show_clock":true,"cover_photo":false,"night_only":true}}
+wall GET /preferences
+admin PATCH /displays/{hall} {"device_settings":{"night_from":21,"night_until":7,"idle_seconds":30,"show_clock":true,"cover_photo":false}} !400
+admin PATCH /displays/{hall} {"device_settings":{"night_from":21,"night_until":7,"idle_seconds":60,"show_clock":true,"cover_photo":false,"night_only":"ja"}} !400
+admin GET /displays
 admin POST /displays/{hall}/devices/{device}/revoke
 admin GET /displays
 admin POST /displays/{hall}/devices/{device}/remove

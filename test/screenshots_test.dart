@@ -2,6 +2,10 @@
 // and for the website. Runs only when FAMILY_SHOTS names a folder:
 //   FAMILY_SHOTS=build/shots flutter test test/screenshots_test.dart
 // FAMILY_SHOTS_DARK=1 takes them in the dark design. `make bilder` does both.
+//
+// With FAMILY_SHOTS_DEVICE set to phone, iphone, ipad, tablet7 or tablet10
+// only the pictures of the store entries are taken, on that device and in
+// German and English: `<device's folder>/<language>/<name>.png`.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -36,14 +40,134 @@ import 'support/memory_session_store.dart';
 final _out = Platform.environment['FAMILY_SHOTS'];
 final _dark = Platform.environment['FAMILY_SHOTS_DARK'] == '1';
 
-/// A usual Android phone: 1080 × 2400 pixels.
-const _physical = Size(1080, 2400);
-const _ratio = 2.625;
+/// The device whose screen the pictures show.
+enum _Device {
+  /// A usual Android phone: 1080 × 2400 pixels.
+  phone(Size(1080, 2400), 2.625, top: 48, bottom: 24),
 
-/// The height the system keeps for its bar at the top, in logical pixels,
-/// and the one of its bar for gestures at the bottom.
-const _statusBar = 48.0;
-const _gestureBar = 24.0;
+  /// An iPhone of 6.9 inches, the size the App Store asks for.
+  iphone(Size(1320, 2868), 3, top: 62, bottom: 34),
+
+  /// An iPad of 13 inches, the size the App Store asks for.
+  ipad(Size(2064, 2752), 2, top: 24, bottom: 20),
+
+  /// Android tablets of 7 and 10 inches.
+  tablet7(Size(1200, 1920), 2, top: 24, bottom: 24),
+  tablet10(Size(1600, 2560), 2, top: 24, bottom: 24);
+
+  const _Device(
+    this.physical,
+    this.ratio, {
+    required this.top,
+    required this.bottom,
+  });
+
+  final Size physical;
+  final double ratio;
+
+  /// The height the system keeps for its bar at the top, in logical pixels,
+  /// and the one of its strip at the bottom.
+  final double top;
+  final double bottom;
+
+  bool get apple => this == iphone || this == ipad;
+}
+
+final _storeDevice = Platform.environment['FAMILY_SHOTS_DEVICE'];
+final _device = _storeDevice == null
+    ? _Device.phone
+    : _Device.values.byName(_storeDevice!);
+
+/// The language of the pictures.
+var _locale = const Locale('de');
+
+/// The sample data in English; what is missing here is the same in both.
+const _english = {
+  'Zahnarzt Mia': 'Dentist Mia',
+  'Praxis Dr. Berger': 'Dr Berger’s surgery',
+  'Elternabend 4b': 'Parents’ evening 4b',
+  'Grundschule, Raum 12': 'Primary school, room 12',
+  'Schwimmkurs': 'Swimming lesson',
+  'Hallenbad': 'Indoor pool',
+  'Klavierstunde': 'Piano lesson',
+  'Musikschule': 'Music school',
+  'Fußballtraining': 'Football practice',
+  'Sportplatz': 'Sports ground',
+  'Chorprobe': 'Choir practice',
+  'Gemeindehaus': 'Community hall',
+  'Filmabend': 'Film night',
+  'Familienbrunch': 'Family brunch',
+  'Kaffee bei Oma': 'Coffee at Grandma’s',
+  'Bei Oma Helga': 'Grandma Helga’s',
+  'Auto in die Werkstatt': 'Car to the garage',
+  'Schulfest': 'School fair',
+  'Grundschule': 'Primary school',
+  'Konzert Musikschule': 'Music school concert',
+  'Aula': 'School hall',
+  'Kinderarzt Paul': 'Doctor’s visit Paul',
+  'Skiwochenende': 'Ski weekend',
+  'Sportsachen packen': 'Pack sports kit',
+  'Geschirrspüler ausräumen': 'Empty the dishwasher',
+  'Biotonne rausstellen': 'Put out the organic bin',
+  'Geschenk für Opa besorgen': 'Buy a present for Grandpa',
+  'Zimmer aufräumen': 'Tidy the bedrooms',
+  'Referat über Igel üben': 'Practise hedgehog talk',
+  'Karten schreiben': 'Write cue cards',
+  'Plakat fertig malen': 'Finish the poster',
+  'Wasserhahn im Bad reparieren': 'Repair the bathroom tap',
+  'Skier leihen': 'Hire skis',
+  'Stromzähler ablesen': 'Read the electricity meter',
+  'Bücher zurückbringen': 'Return library books',
+  'Wocheneinkauf': 'Weekly shopping',
+  'Äpfel': 'Apples',
+  'Möhren': 'Carrots',
+  'Bananen': 'Bananas',
+  'Zucchini': 'Courgettes',
+  'Vollkornbrot': 'Wholemeal bread',
+  'Brötchen': 'Rolls',
+  'Milch': 'Milk',
+  'Joghurt': 'Yoghurt',
+  'Reibekäse': 'Grated cheese',
+  'Hackfleisch': 'Minced beef',
+  'Erbsen': 'Peas',
+  '1 Beutel': '1 bag',
+  'Apfelsaft': 'Apple juice',
+  'Spülmittel': 'Washing-up liquid',
+  'Baumarkt': 'DIY store',
+  'Dichtung für Wasserhahn': 'Tap washer',
+  'Glühbirnen E14': 'Light bulbs E14',
+  'Obst & Gemüse': 'Fruit & vegetables',
+  'Backwaren': 'Bakery',
+  'Milchprodukte': 'Dairy',
+  'Fleisch & Fisch': 'Meat & fish',
+  'Tiefkühl': 'Frozen',
+  'Getränke': 'Drinks',
+  'Haushalt': 'Household',
+  'Sonstiges': 'Other',
+  'Linsensuppe': 'Lentil soup',
+  'Pfannkuchen': 'Pancakes',
+  'Ofengemüse mit Feta': 'Roast vegetables with feta',
+  'Spaghetti Bolognese': 'Spaghetti bolognese',
+  'Pizza vom Blech': 'Home-made pizza',
+  'Kartoffelgratin': 'Potato gratin',
+  'Reste vom Gratin': 'Leftover gratin',
+  'Brunch mit Waffeln': 'Brunch with waffles',
+  'Rührei und Brötchen': 'Scrambled eggs and rolls',
+  'Käsebrote': 'Cheese sandwiches',
+  'Nudelsalat': 'Pasta salad',
+  'Gemüsereis': 'Vegetable rice',
+  'Biotonne': 'Organic waste',
+  'Restmüll': 'General waste',
+  'Altpapier': 'Paper',
+  'Opa Werner': 'Grandpa Werner',
+  'Tante Karin': 'Aunt Karin',
+  'WLAN für Gäste': 'Wi-Fi for guests',
+  'Urlaub im Sommer': 'Summer holiday',
+};
+
+/// [value] in the language of the pictures.
+String _t(String value) =>
+    _locale.languageCode == 'en' ? _english[value] ?? value : value;
 
 /// Thursday, 14 January 2027, half past nine: the day of the pictures.
 final _now = DateTime(2027, 1, 14, 9, 30);
@@ -85,14 +209,35 @@ Future<void> _loadFonts() async {
     roboto.addFont(read('Roboto-$weight.ttf'));
   }
   await roboto.load();
+  if (!_device.apple) return;
+  // The font of iOS, which every Mac has, under the names Flutter asks for.
+  for (final name in const [
+    'CupertinoSystemText',
+    'CupertinoSystemDisplay',
+    '.SF Pro Text',
+    '.SF Pro Display',
+  ]) {
+    await (FontLoader(name)..addFont(
+          Future.value(
+            ByteData.sublistView(
+              File('/System/Library/Fonts/SFNS.ttf').readAsBytesSync(),
+            ),
+          ),
+        ))
+        .load();
+  }
 }
 
 /// The sample family Lena, Jonas, Mia and Paul, written through the routes
 /// the app itself uses.
 Future<void> _fill(FakeServer server, ApiClient api) async {
   Future<dynamic> post(String path, Map<String, Object?> body) async {
+    final said = {
+      for (final MapEntry(:key, :value) in body.entries)
+        key: value is String ? _t(value) : value,
+    };
     try {
-      return await api.post(path, body: body);
+      return await api.post(path, body: said);
     } on Object catch (e) {
       // A picture of what is there is worth more than none.
       // ignore: avoid_print
@@ -406,6 +551,7 @@ class _Phone extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (_device.apple) return _ApplePhone(child: child);
     final color = Theme.of(context).colorScheme.onSurface;
     final media = MediaQuery.of(context);
     return Column(
@@ -415,7 +561,10 @@ class _Phone extends StatelessWidget {
             children: [
               MediaQuery(
                 data: media.copyWith(
-                  size: Size(media.size.width, media.size.height - _gestureBar),
+                  size: Size(
+                    media.size.width,
+                    media.size.height - _device.bottom,
+                  ),
                 ),
                 child: child,
               ),
@@ -423,7 +572,7 @@ class _Phone extends StatelessWidget {
                 top: 0,
                 left: 20,
                 right: 24,
-                height: _statusBar,
+                height: _device.top,
                 child: IgnorePointer(
                   child: ListenableBuilder(
                     listenable: Listenable.merge([_phoneTime, _phoneOnline]),
@@ -460,7 +609,7 @@ class _Phone extends StatelessWidget {
           ),
         ),
         Container(
-          height: _gestureBar,
+          height: _device.bottom,
           color: Colors.black,
           alignment: Alignment.center,
           child: Container(
@@ -469,6 +618,105 @@ class _Phone extends StatelessWidget {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The same on an iPhone or iPad: the app reaches below the bar at the
+/// bottom, and an iPhone has the cut-out for its camera.
+class _ApplePhone extends StatelessWidget {
+  const _ApplePhone({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurface;
+    final phone = _device == _Device.iphone;
+    final middle = phone ? 33.0 : 13.0;
+    return Stack(
+      children: [
+        child,
+        if (phone)
+          Positioned(
+            top: middle - 18.5,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Container(
+                width: 126,
+                height: 37,
+                decoration: BoxDecoration(
+                  color: Colors.black,
+                  borderRadius: BorderRadius.circular(18.5),
+                ),
+              ),
+            ),
+          ),
+        Positioned(
+          top: 0,
+          left: phone ? 52 : 24,
+          right: phone ? 34 : 20,
+          height: middle * 2,
+          child: IgnorePointer(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([_phoneTime, _phoneOnline]),
+              builder: (context, _) => Row(
+                children: [
+                  Text(
+                    _phoneTime.value,
+                    style: TextStyle(
+                      fontFamily: 'CupertinoSystemText',
+                      fontSize: phone ? 17 : 13,
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (_phoneOnline.value) ...[
+                    if (phone)
+                      Icon(Icons.signal_cellular_alt, size: 18, color: color),
+                    const SizedBox(width: 5),
+                    Icon(Icons.wifi, size: phone ? 18 : 15, color: color),
+                  ] else
+                    Icon(
+                      Icons.airplanemode_active,
+                      size: phone ? 18 : 15,
+                      color: color,
+                    ),
+                  const SizedBox(width: 5),
+                  RotatedBox(
+                    quarterTurns: 1,
+                    child: Icon(
+                      Icons.battery_full,
+                      size: phone ? 22 : 19,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          bottom: 8,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: Center(
+              child: Container(
+                width: phone ? 144 : 320,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(2.5),
+                ),
+              ),
             ),
           ),
         ),
@@ -507,7 +755,12 @@ void main() {
     final bytes = (await tester.runAsync(
       () => image.toByteData(format: ui.ImageByteFormat.png),
     ))!;
-    File('$out/${_dark ? 'dunkel' : 'hell'}/$name.png')
+    final folder = _storeDevice != null
+        ? _locale.languageCode
+        : _dark
+        ? 'dunkel'
+        : 'hell';
+    File('$out/$folder/$name.png')
       ..createSync(recursive: true)
       ..writeAsBytesSync(bytes.buffer.asUint8List());
     image.dispose();
@@ -524,14 +777,19 @@ void main() {
     // Tests paint a shadow as a black frame; a picture wants the shadow.
     debugDisableShadows = false;
     addTearDown(() => debugDisableShadows = true);
-    await initializeDateFormatting('de');
+    await initializeDateFormatting(_locale.languageCode);
     _phoneTime.value = '9:30';
     _phoneOnline.value = true;
+    // The strip at the bottom belongs to the app only on Apple's devices.
+    final bars = FakeViewPadding(
+      top: _device.top * _device.ratio,
+      bottom: _device.apple ? _device.bottom * _device.ratio : 0,
+    );
     tester.view
-      ..physicalSize = _physical
-      ..devicePixelRatio = _ratio
-      ..padding = const FakeViewPadding(top: _statusBar * _ratio)
-      ..viewPadding = const FakeViewPadding(top: _statusBar * _ratio);
+      ..physicalSize = _device.physical
+      ..devicePixelRatio = _device.ratio
+      ..padding = bars
+      ..viewPadding = bars;
     addTearDown(tester.view.reset);
 
     final server = FakeServer()
@@ -557,16 +815,18 @@ void main() {
       ]);
     server.categories
       ..clear()
-      ..addAll(const [
-        'Obst & Gemüse',
-        'Backwaren',
-        'Milchprodukte',
-        'Fleisch & Fisch',
-        'Tiefkühl',
-        'Getränke',
-        'Haushalt',
-        'Sonstiges',
-      ]);
+      ..addAll(
+        const [
+          'Obst & Gemüse',
+          'Backwaren',
+          'Milchprodukte',
+          'Fleisch & Fisch',
+          'Tiefkühl',
+          'Getränke',
+          'Haushalt',
+          'Sonstiges',
+        ].map(_t),
+      );
     server.categoryIds
       ..clear()
       ..addAll([for (var id = 1; id <= server.categories.length; id++) id]);
@@ -660,7 +920,7 @@ void main() {
           theme: appTheme(Brightness.light),
           darkTheme: appTheme(Brightness.dark),
           themeMode: _dark ? ThemeMode.dark : ThemeMode.light,
-          locale: const Locale('de'),
+          locale: _locale,
           localizationsDelegates: const [
             AppLocalizations.delegate,
             ...GlobalMaterialLocalizations.delegates,
@@ -764,7 +1024,7 @@ void main() {
         }
       }
     });
-  }, skip: out == null);
+  }, skip: out == null || _storeDevice != null);
 
   // The pictures the film of the website is cut from, one day of the family
   // in the order of the film, and where a finger taps in it.
@@ -866,7 +1126,7 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsStringSync('${jsonEncode(taps)}\n');
     });
-  }, skip: out == null);
+  }, skip: out == null || _storeDevice != null);
 
   testWidgets('the page that connects, for the film', (tester) async {
     await boot(tester, signedIn: false);
@@ -887,5 +1147,59 @@ void main() {
     file
       ..createSync(recursive: true)
       ..writeAsStringSync('${jsonEncode(taps)}\n');
-  }, skip: out == null);
+  }, skip: out == null || _storeDevice != null);
+
+  // Seven screens for the store entries, in the languages of the app.
+  for (final language in const ['de', 'en']) {
+    testWidgets(
+      'the pictures of the stores, $language',
+      (tester) async {
+        _locale = Locale(language);
+        await withClock(Clock.fixed(_now), () async {
+          final (:server, container: _, :router) = await boot(tester);
+          for (final (name, path) in const [
+            ('11-heute', '/today'),
+            ('13-kalender-monat', '/calendar'),
+            ('18-aufgaben-neu', '/tasks'),
+            ('26-essensplan', '/kitchen/meals'),
+            ('27-mehr', '/more'),
+          ]) {
+            router.go(path);
+            await shoot(tester, name);
+          }
+          router.go('/shopping');
+          await settle(tester);
+          await tester.tap(find.text(_t('Wocheneinkauf')));
+          await settle(tester);
+          await wait(tester);
+          await settle(tester);
+          server.offline = true;
+          _phoneOnline.value = false;
+          for (final item in const ['Äpfel', 'Möhren']) {
+            await tester.tap(box(_t(item)));
+            await settle(tester);
+          }
+          await wait(tester);
+          await shoot(tester, '24-ohne-netz-2');
+        });
+      },
+      variant: _storeVariant,
+      skip: out == null || _storeDevice == null,
+    );
+    testWidgets(
+      'the page that connects, for the stores, $language',
+      (tester) async {
+        _locale = Locale(language);
+        await boot(tester, signedIn: false);
+        await shoot(tester, '10-verbinden');
+      },
+      variant: _storeVariant,
+      skip: out == null || _storeDevice == null,
+    );
+  }
 }
+
+/// How the app behaves on the device: as on iOS or as on Android.
+final _storeVariant = TargetPlatformVariant.only(
+  _device.apple ? TargetPlatform.iOS : TargetPlatform.android,
+);

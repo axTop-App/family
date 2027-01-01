@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import '../api/server_version.dart';
 import '../areas/area_store.dart';
 import '../contacts/contact_failure.dart' show keyReusedReason;
 import '../contacts/contacts.dart' show contactsArea;
@@ -34,6 +35,9 @@ enum BirthdayFailure {
 
   /// The contact is gone, or belongs to a housekeeper.
   contactMissing,
+
+  /// Somebody chosen is no longer a member of the household.
+  personMissing,
 }
 
 BirthdayFailure birthdayFailureOf(ApiException error) => switch (error.kind) {
@@ -53,6 +57,8 @@ BirthdayFailure birthdayFailureOf(ApiException error) => switch (error.kind) {
     'birthdays_contact_linked' => BirthdayFailure.contactTaken,
     'birthdays_member_not_linkable' => BirthdayFailure.memberNotLinkable,
     'birthdays_selected_contact_not_found' => BirthdayFailure.contactMissing,
+    'birthday_person_not_found' ||
+    'birthday_person_not_member' => BirthdayFailure.personMissing,
     _ =>
       error.statusCode == 400
           ? BirthdayFailure.invalid
@@ -80,6 +86,11 @@ class BirthdayWriter {
   final Future<void> Function() refreshRights;
   final Future<void> Function() sessionEnded;
   final String Function() newKey;
+
+  /// Whether the server keeps anniversaries and memorial days, and whom a
+  /// day concerns (since v2.104.0). An older one files a birthday whatever
+  /// it is told.
+  Future<bool> offersKinds() => serverAtLeast(api, 2, 104);
 
   /// Files a new birthday; answers its number in [filed]. [key] names the
   /// try: sent again with the same draft, the server files it once.
@@ -236,7 +247,9 @@ class BirthdayWriter {
           BirthdayFailure.noAccess ||
           BirthdayFailure.contactsDenied:
         await refreshRights();
-      case BirthdayFailure.contactTaken || BirthdayFailure.contactMissing:
+      case BirthdayFailure.contactTaken ||
+          BirthdayFailure.contactMissing ||
+          BirthdayFailure.personMissing:
         unawaited(refresh());
       case BirthdayFailure.gone:
         if (birthday != null) await store.remove(birthdaysArea, '$birthday');

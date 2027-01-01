@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import '../api/server_version.dart';
 import '../db/database.dart';
 import '../reminders/server_reminder.dart';
 import 'calendar_reader.dart';
@@ -24,12 +25,49 @@ class LocalCalendar {
     required this.name,
     this.color,
     this.isDefault = false,
+    this.people = const [],
+    this.visibility = 'all',
   });
 
   final int id;
   final String name;
   final String? color;
   final bool isDefault;
+
+  /// What a new appointment in it starts with: its people and who sees it.
+  final List<int> people;
+  final String visibility;
+
+  /// Whether it says anything about new appointments.
+  bool get presets => people.isNotEmpty || visibility != 'all';
+}
+
+/// What the form takes over from the appointment it copies.
+class EventCopy {
+  const EventCopy({
+    required this.row,
+    this.primaryAssignee,
+    this.calendarId,
+    this.private = false,
+    this.target,
+    this.leads = const [],
+  });
+
+  /// The original: as the server has it now, otherwise as the device does.
+  final CalendarEventRow row;
+
+  final int? primaryAssignee;
+  final int? calendarId;
+
+  /// Whether only the person themself sees the original for a reason the
+  /// copy does not have.
+  final bool private;
+
+  /// Where it is written to; `null` follows the rule for new ones.
+  final SyncTarget? target;
+
+  /// The lead times of the reminders, in minutes before the start.
+  final List<int> leads;
 }
 
 /// What the device knows of the person's reminders of the appointment.
@@ -90,6 +128,9 @@ class EventFormData {
     this.ownCalendar = true,
     this.currentTarget = const LocalTarget(),
     this.retargetable = false,
+    this.copy,
+    this.offersMarker = false,
+    this.offersMonthWeekday = false,
     this.rightsStale = false,
     this.signedOut = false,
   });
@@ -143,6 +184,14 @@ class EventFormData {
   /// for it.
   final bool ownCalendar;
 
+  /// The appointment a new one is a copy of.
+  final EventCopy? copy;
+
+  /// Whether the server draws thin bands and repeats on a weekday of the
+  /// month (both since v2.104.0).
+  final bool offersMarker;
+  final bool offersMonthWeekday;
+
   /// A read was refused: what the account may do has to be read again.
   final bool rightsStale;
 
@@ -173,10 +222,12 @@ class EventFormLoader {
   }
 
   /// Everything the form needs. [held] is the appointment as the device
-  /// knows it, `null` for a new one; [scope] says how far the change is to
+  /// knows it, `null` for a new one, which may be a copy of [copyOf];
+  /// [scope] says how far the change is to
   /// reach, because the reminders are kept in different places for each.
   Future<EventFormData> load({
     CalendarEventRow? held,
+    CalendarEventRow? copyOf,
     required EventScope scope,
     String? zone,
   }) async {
@@ -185,11 +236,16 @@ class EventFormLoader {
     final members = _members(held);
     final calendars = _ask(_calendars, const <LocalCalendar>[]);
     final targets = _targets();
+    final since104 = serverAtLeast(api, 2, 104);
     if (held == null) {
+      final choices = await targets;
       return EventFormData(
         members: await members,
         calendars: await calendars,
-        targets: await targets,
+        targets: choices,
+        copy: copyOf == null ? null : await _copy(copyOf, choices, zone),
+        offersMarker: await since104,
+        offersMonthWeekday: await since104,
         rightsStale: _rightsStale,
         signedOut: _signedOut,
       );
@@ -239,8 +295,63 @@ class EventFormLoader {
       members: await members,
       calendars: await calendars,
       reminders: loadedReminders,
+      offersMarker: await since104,
+      offersMonthWeekday: await since104,
       rightsStale: _rightsStale,
       signedOut: _signedOut,
+    );
+  }
+
+  /// What a copy of [original] starts with. Where the server cannot be
+  /// asked, what the device holds has to do; it cannot tell a shared
+  /// subscription from one only its owner sees.
+  Future<EventCopy> _copy(
+    CalendarEventRow original,
+    List<SyncTargetChoice> choices,
+    String? zone,
+  ) async {
+    Map<String, dynamic>? json;
+    try {
+      json = await _ask<Map<String, dynamic>?>(() => _current(original), null);
+    } on ApiException {
+      json = null;
+    }
+    final row = json == null ? null : eventFromJson(json);
+    if (json == null || row == null) {
+      return EventCopy(
+        row: original,
+        private: original.externalSource == 'ics',
+        target: const LocalTarget(),
+      );
+    }
+    final reminders = await _notFoundIsUnreadable(
+      _ask(
+        () => _reminders(row, json!, EventScope.thisOnly, zone),
+        const LoadedReminders.unreadable(),
+      ),
+    );
+    final anchor = reminders.anchor;
+    return EventCopy(
+      row: row,
+      primaryAssignee: _int(json['assigned_to']),
+      calendarId: (json['external_source'] ?? 'local') == 'local'
+          ? _int(json['local_calendar_id'])
+          : null,
+      private: ofUnsharedSubscription(json),
+      target: copiedTarget(choices, json),
+      leads: [
+        for (final minutes
+            in reminders.inherited
+                ? reminders.seriesLeads
+                : anchor == null
+                ? const <int>[]
+                : reminderLeadMinutes(
+                    reminderChoices(reminders.stored ?? const [], anchor),
+                    anchor,
+                  ))
+          // What lies after the start has no lead time.
+          if (minutes >= 0) minutes,
+      ],
     );
   }
 
@@ -425,6 +536,14 @@ class EventFormLoader {
               name: json['name'] as String,
               color: json['color'] is String ? json['color'] as String : null,
               isDefault: json['is_default'] == true,
+              people: switch (json['default_assignee_user_ids']) {
+                final List<dynamic> ids => ids.whereType<int>().toList(),
+                _ => const [],
+              },
+              visibility: switch (json['default_visibility']) {
+                final String visibility => visibility,
+                _ => 'all',
+              },
             ),
     ];
   }

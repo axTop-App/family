@@ -38,9 +38,22 @@ GET /dashboard memberTodayTasks* * # Wie budget: die App liest diesen Teil der �
 GET /dashboard wallTasks* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
 GET /dashboard todayMeals* * # Wie budget: die App liest diesen Teil der Übersicht nicht.
 
+# --- Nummern in Adressen ---
+GET /reminders/upcoming data[].target_url value # Die Adresse trägt die Nummer der Mahlzeit, und die zählt der Nachbau anders. Die App liest das Feld nicht.
+
+GET /tasks/* data.external_uid value # Der Server hängt an die Nummer einen zufälligen Teil. Die App liest das Feld nicht.
+
 # --- Auskünfte fremder Dienste: verglichen wird nur die Form ---
 GET /preferences/holidays/countries data* * # Die Liste der Länder kommt von OpenHolidays; der Nachbau hält drei davon, darunter eines ohne Schulferien.
 GET /preferences/holidays/subdivisions/* data* length # Die Länder und Regionen kommen von OpenHolidays; der Nachbau hält zwei davon.
 GET /preferences/holidays/subdivisions/* data[].* value # Die Länder und Regionen kommen von OpenHolidays; der Nachbau hält zwei davon.
 GET /weather/geocode data length # Die Orte kommen von Open-Meteo; der Nachbau hält drei davon.
 GET /weather data.* value # Das Wetter von heute.
+
+# --- Inhalte einer fremden Webseite; verglichen wird nur die Form ---
+POST /recipes/from-url data.title value? # Kommt von der Rezeptseite im Netz; der Nachbau kennt nur ihre Form.
+POST /recipes/from-url data.preparation value? # Kommt von der Rezeptseite im Netz; der Nachbau kennt nur ihre Form.
+POST /recipes/from-url data.ingredients length? # Kommt von der Rezeptseite im Netz; der Nachbau kennt nur ihre Form.
+POST /recipes/from-url data.ingredients[].name value? # Kommt von der Rezeptseite im Netz; der Nachbau kennt nur ihre Form.
+POST /recipes/from-url data.ingredients[].category value? # Kommt von der Rezeptseite im Netz; der Nachbau kennt nur ihre Form.
+POST /recipes/from-url data.image_data value? # Kommt von der Rezeptseite im Netz; der Nachbau kennt nur ihre Form.

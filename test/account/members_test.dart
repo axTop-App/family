@@ -477,6 +477,124 @@ void main() {
     await done(tester);
   });
 
+  group('a former account', () {
+    setUp(() {
+      app.server.accounts.last['deactivated_at'] = '2026-12-11T19:38:53Z';
+      app.server.members.removeWhere((m) => m['id'] == 2);
+    });
+
+    testWidgets('comes back with the administration', (tester) async {
+      await show(tester);
+      await tapText(tester, 'Ben');
+      await tapText(tester, 'Reaktivieren');
+      expect(find.text('Ben reaktivieren?'), findsOneWidget);
+      expect(
+        find.textContaining('kann sich wieder als normales Mitglied'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Reaktivieren'));
+      await app.settle(tester);
+
+      expect(app.server.accountChanges, ['POST 2 reactivate']);
+      expect(find.text('Ben reaktiviert.'), findsOneWidget);
+      expect(find.text('ben · Familienmitglied'), findsOneWidget);
+      expect(app.server.members.map((m) => m['id']), contains(2));
+      expect(app.server.requests, contains('GET /family/members'));
+      await done(tester);
+    });
+
+    testWidgets('of the household help is not told of a sign-in', (
+      tester,
+    ) async {
+      app.server.accounts.last['is_worker'] = true;
+      await show(tester);
+      await tapText(tester, 'Ben');
+      await tapText(tester, 'Reaktivieren');
+      expect(find.text('Ben reaktivieren?'), findsOneWidget);
+      expect(find.textContaining('anmelden'), findsNothing);
+      await done(tester);
+    });
+
+    testWidgets('somebody else brought back is said, and the list follows', (
+      tester,
+    ) async {
+      await show(tester);
+      app.server.accounts.last['deactivated_at'] = null;
+      await tapText(tester, 'Ben');
+      await tapText(tester, 'Reaktivieren');
+      await tester.tap(find.widgetWithText(FilledButton, 'Reaktivieren'));
+      await app.settle(tester);
+
+      expect(find.text('Dieses Konto ist bereits aktiv.'), findsOneWidget);
+      expect(find.text('ben · Familienmitglied'), findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('still goes for good', (tester) async {
+      await show(tester);
+      await tapText(tester, 'Ben');
+      await tapText(tester, 'Entfernen');
+      await tester.tap(find.widgetWithText(FilledButton, 'Entfernen'));
+      await app.settle(tester);
+      expect(app.server.accountChanges, ['DELETE 2']);
+      await done(tester);
+    });
+
+    testWidgets('at an older server can only go', (tester) async {
+      app.server.version = '2.95.0';
+      await show(tester);
+      await tapText(tester, 'Ben');
+      expect(find.text('Reaktivieren'), findsNothing);
+      expect(find.text('Ben entfernen?'), findsOneWidget);
+      await done(tester);
+    });
+  });
+
+  group('the arrangement of a member', () {
+    Future<void> reset(WidgetTester tester) async {
+      await tapText(tester, 'Layout zurücksetzen');
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Layout zurücksetzen'),
+      );
+      await app.settle(tester);
+    }
+
+    testWidgets('goes back to the household\'s', (tester) async {
+      await show(tester);
+      await tapText(tester, 'Ben');
+      await reset(tester);
+
+      expect(app.server.accountChanges, ['POST 2 reset-layout']);
+      expect(
+        find.text('Das Layout von Ben wurde zurückgesetzt.'),
+        findsOneWidget,
+      );
+      await done(tester);
+    });
+
+    testWidgets('also the own one', (tester) async {
+      app.server.hiddenModules = ['notes'];
+      await show(tester);
+      await tapText(tester, 'Ada · Ich');
+      app.server.requests.clear();
+      await reset(tester);
+      expect(app.server.accountChanges, ['POST 1 reset-layout']);
+      expect(app.server.hiddenModules, isEmpty);
+      // The device reads what it has now.
+      expect(app.server.requests, contains('GET /preferences'));
+      await done(tester);
+    });
+
+    testWidgets('is not offered by an older server, nor for a new '
+        'account', (tester) async {
+      app.server.version = '2.95.0';
+      await show(tester);
+      await tapText(tester, 'Ben');
+      expect(find.text('Layout zurücksetzen'), findsNothing);
+      await done(tester);
+    });
+  });
+
   testWidgets('without a connection the form says so and keeps what was '
       'entered', (tester) async {
     await show(tester);

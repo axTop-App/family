@@ -195,6 +195,7 @@ void main() {
           visibility: 'all',
           locked: false,
           countdown: countdown,
+          isRoutine: false,
           tags: '[]',
           externalSource: 'local',
           pendingDelete: false,

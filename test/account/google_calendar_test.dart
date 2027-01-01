@@ -231,7 +231,9 @@ void main() {
       find.text('Anmeldung abgelaufen - bitte neu verbinden'),
       findsNWidgets(2),
     );
-    expect(find.text('Neu verbinden'), findsOneWidget);
+    // The card and the notice at the top of the page.
+    expect(find.text('Neu verbinden'), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('reauth Google Calendar')), findsOne);
   });
 
   testWidgets('disconnecting keeps the events; removing them asks', (

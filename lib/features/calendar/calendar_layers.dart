@@ -218,7 +218,7 @@ class LayerDay {
 }
 
 /// The tasks the calendar shows, as the web app's `filterTasksForCalendar`:
-/// open or in progress, with a due date, and no subtasks (the server's list
+/// open or in progress, with a due date, no routines, and no subtasks (the server's list
 /// does not carry those as tasks of their own). By time of day, those
 /// without one first, then by title.
 List<TaskRow> calendarTasks(Iterable<TaskRow> tasks) =>
@@ -226,6 +226,7 @@ List<TaskRow> calendarTasks(Iterable<TaskRow> tasks) =>
       for (final task in tasks)
         if (task.parentId == null &&
             task.dueDate != null &&
+            !task.isRoutine &&
             task.status != TaskStatus.done)
           task,
     ]..sort((a, b) {

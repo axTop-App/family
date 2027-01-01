@@ -309,6 +309,8 @@ void _connectable(FakeServer fake) {
         ('Linsen', '250 g', 'Sonstiges'),
         ('Zwiebel', '1', 'Obst & Gemüse'),
       ],
+      groups: const {0: 'Suppe'},
+      nutrition: const {'energy_kcal': 320, 'salt_g': 1.25},
     ),
     (
       id: 'b2',
@@ -319,6 +321,8 @@ void _connectable(FakeServer fake) {
       servings: 2,
       updated: '2026-12-05T10:00:00Z#f9#c3a29d95c0fe8',
       ingredients: [('Mehl', '200 g', 'Backwaren')],
+      groups: const {},
+      nutrition: const {},
     ),
   ]);
 }
@@ -327,6 +331,7 @@ typedef _Own = ({
   List<String> order,
   List<String> bar,
   List<String>? hidden,
+  bool large,
   List<int> bells,
   bool me,
   String target,
@@ -357,6 +362,7 @@ void become(FakeServer fake, String actor) {
       order: fake.moduleOrder,
       bar: fake.mobileNavOrder,
       hidden: fake.hiddenModules,
+      large: fake.largeText,
       bells: fake.defaultReminders,
       me: fake.defaultAssignMe,
       target: fake.defaultTarget,
@@ -381,6 +387,7 @@ void become(FakeServer fake, String actor) {
       ..moduleOrder = own?.order ?? []
       ..mobileNavOrder = own?.bar ?? []
       ..hiddenModules = own?.hidden ?? []
+      ..largeText = own?.large ?? false
       ..defaultReminders = own?.bells ?? []
       ..defaultAssignMe = own?.me ?? false
       ..defaultTarget = own?.target ?? ''
@@ -397,6 +404,12 @@ void become(FakeServer fake, String actor) {
       ..ownBirthDate = own?.born
       ..ownBirthYearUnknown = own?.yearless ?? false
       ..ownAvatarData = own?.picture;
+    if (fake.layoutsReset.remove(person)) {
+      fake
+        ..moduleOrder = []
+        ..mobileNavOrder = []
+        ..hiddenModules = [];
+    }
   }
   fake.userId = person;
   fake.role = admin ? 'admin' : 'member';
@@ -417,6 +430,36 @@ final settings = <String, void Function(FakeServer fake)>{
     'name': "New Year's Day",
     'color': '#FF3B30',
   }),
+  'recipes': (fake) => fake.recipePages.addAll({
+    'https://www.chefkoch.de/rezepte/745721177147257/Lasagne.html': {
+      'title': 'Lasagne',
+      'preparation': 'Schichten.',
+      'ingredients': ['Nudeln'],
+      'image_data': 'data:image/jpeg;base64,AA==',
+    },
+    'https://example.org/': (
+      422,
+      'recipes_import_no_recipe',
+      'No recipe found on this page.',
+    ),
+    'https://example.org/gibtesnicht': (404, null),
+  }),
+  'holidays2': (fake) => fake.holidays
+    ..clear()
+    ..addAll([
+      for (final (name, regions) in [
+        ("New Year's Day", ['DE-NW', 'DE-BY', 'AT']),
+      ])
+        {
+          'id': 1,
+          'type': 'public',
+          'start_date': '2027-01-01',
+          'end_date': '2027-01-01',
+          'name': name,
+          'color': '#FF3B30',
+          'regions': regions,
+        },
+    ]),
   'weather': (fake) {
     String day(int ahead) => DateTime.now()
         .add(Duration(days: ahead))

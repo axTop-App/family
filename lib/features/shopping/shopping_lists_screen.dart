@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../kitchen/kitchen_parts.dart' show kitchenPartsBar;
+import '../../core/api/server_since.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/db/database.dart';
 import '../../core/meals/meals.dart' show mealsModule;
@@ -202,6 +203,7 @@ class ListMenuButton extends ConsumerWidget {
     final l = context.l10n;
     final mealsWritable =
         ref.watch(authProvider).value?.canWrite(mealsModule) ?? false;
+    final since104 = ref.watch(serverSinceProvider((2, 104))).value ?? false;
     return PopupMenuButton<String>(
       tooltip: l.more,
       onSelected: (action) async {
@@ -247,6 +249,8 @@ class ListMenuButton extends ConsumerWidget {
           await context.push('/shopping/stores');
         } else if (action == 'categories') {
           await context.push('/shopping/categories');
+        } else if (action == 'usual') {
+          await context.push('/shopping/usual');
         } else if (action == 'delete') {
           final agreed = await confirmAction(
             context,
@@ -276,6 +280,8 @@ class ListMenuButton extends ConsumerWidget {
         ],
         PopupMenuItem(value: 'stores', child: Text(l.shoppingStoresTitle)),
         PopupMenuItem(value: 'categories', child: Text(l.categoryManagerTitle)),
+        if (since104)
+          PopupMenuItem(value: 'usual', child: Text(l.shoppingUsualTitle)),
         PopupMenuItem(value: 'delete', child: Text(l.delete)),
       ],
     );

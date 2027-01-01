@@ -3,12 +3,13 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/server_since.dart';
 import '../../core/widgets/pull_to_sync.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/notes/note_failure.dart';
 import '../../core/notes/notes.dart';
 import '../../core/widgets/common.dart';
-import '../calendar/calendar_links.dart';
+import '../../core/places/place.dart';
 import 'note_category_picker.dart';
 import 'note_markdown_view.dart';
 import 'notes_providers.dart';
@@ -128,6 +129,9 @@ class _NoteScreenState extends ConsumerState<NoteScreen> {
           note: shown,
           foreign: shown.createdBy != session.account.user.id,
           canCheck: rights.canCheck && writer != null && !_busy,
+          canCheckDeep:
+              hasDeepChecklistLine(shown.content) &&
+              (ref.watch(serverSinceProvider((2, 104))).value ?? false),
           onCheck: (line, checked) =>
               _run(() => writer!.check(shown, line, checked)),
         ),
@@ -144,6 +148,7 @@ class NoteView extends StatelessWidget {
     required this.note,
     required this.foreign,
     required this.canCheck,
+    this.canCheckDeep = true,
     required this.onCheck,
     this.open = openNoteLink,
   });
@@ -153,6 +158,9 @@ class NoteView extends StatelessWidget {
   /// Somebody else wrote it.
   final bool foreign;
   final bool canCheck;
+
+  /// Also the entries further in, which only a newer server ticks.
+  final bool canCheckDeep;
   final void Function(NoteLine line, bool checked) onCheck;
 
   /// Hands the address of a link to another app; `false` where none takes
@@ -220,6 +228,7 @@ class NoteView extends StatelessWidget {
                 NoteMarkdown(
                   content: note.content,
                   canCheck: canCheck,
+                  canCheckDeep: canCheckDeep,
                   onCheck: onCheck,
                   open: open,
                 ),

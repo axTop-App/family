@@ -169,6 +169,7 @@ class ShoppingRepository {
     String? category,
     String? notes,
     String? url,
+    int? plannedStoreId,
     bool checked = false,
   }) async {
     final cleanName = name.trim();
@@ -191,6 +192,7 @@ class ShoppingRepository {
               category: localCategory,
               notes: Value(_blankToNull(notes)),
               url: Value(_blankToNull(url)),
+              plannedStoreId: Value(plannedStoreId),
               isChecked: Value(checked),
               sortOrder: Value((row.read(maxOrder) ?? 0) + 1),
             ),
@@ -202,6 +204,7 @@ class ShoppingRepository {
         'category': ?category,
         'notes': ?_blankToNull(notes),
         'url': ?_blankToNull(url),
+        'planned_store_id': ?plannedStoreId,
       });
       if (checked) {
         await queue.add(OutboxEntity.shoppingItem, id, OutboxOp.update, {
@@ -254,8 +257,8 @@ class ShoppingRepository {
     onChanged();
   }
 
-  /// Changes an item; [priceCents] and [storeId] stay as they are unless
-  /// given, and `null` in them clears. A [listId] other than the item's
+  /// Changes an item; [priceCents], [storeId] and [plannedStoreId] stay as
+  /// they are unless given, and `null` in them clears. A [listId] other than the item's
   /// moves it there, with everything it carries, to the end of its
   /// category, as the server does.
   Future<void> updateItem(
@@ -267,6 +270,7 @@ class ShoppingRepository {
     String? url,
     Value<int?> priceCents = const Value.absent(),
     Value<int?> storeId = const Value.absent(),
+    Value<int?> plannedStoreId = const Value.absent(),
     int? listId,
   }) async {
     final moveTo = listId != null && listId != item.listId ? listId : null;
@@ -286,6 +290,8 @@ class ShoppingRepository {
         'price_cents': priceCents.value,
       if (storeId.present && storeId.value != item.storeId)
         'store_id': storeId.value,
+      if (plannedStoreId.present && plannedStoreId.value != item.plannedStoreId)
+        'planned_store_id': plannedStoreId.value,
       shoppingMoveKey: ?moveTo,
     };
     if (patch.isEmpty) return;
@@ -304,6 +310,7 @@ class ShoppingRepository {
           url: Value(next.url),
           priceCents: priceCents,
           storeId: storeId,
+          plannedStoreId: plannedStoreId,
           listId: moveTo == null ? const Value.absent() : Value(moveTo),
           sortOrder: position,
         ),

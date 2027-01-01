@@ -34,6 +34,11 @@ class GridDay {
   final List<LayerShift> shiftsBefore;
 }
 
+/// Whether [event] stands over the hours: what takes whole days, and a thin
+/// band whatever its times, as in the web app.
+bool standsOnTop(PlacedEvent event) =>
+    event.event.isMarker || wholeDayLike(event.span);
+
 /// The week or the day as a time grid, as in the web app: the days' heads,
 /// a row of what takes whole days, and the 24 hours with the appointments
 /// by start and end, those at the same time side by side.
@@ -90,7 +95,7 @@ class _CalendarTimeGridState extends State<CalendarTimeGrid> {
         for (final e in day.events)
           // Where it begins: a night going on from the day before does
           // not pull the grid to midnight.
-          if (!wholeDayLike(e.span) && e.span.firstDay == day.day)
+          if (!standsOnTop(e) && e.span.firstDay == day.day)
             gridSlot(e.span, day.day).start,
     ];
     final todayShown = widget.days.any((d) => d.day == widget.today);
@@ -128,7 +133,7 @@ class _CalendarTimeGridState extends State<CalendarTimeGrid> {
           d.layers.pickups.isNotEmpty ||
           d.layers.tasks.isNotEmpty ||
           _chipShifts(d).isNotEmpty ||
-          d.events.any((e) => wholeDayLike(e.span)),
+          d.events.any(standsOnTop),
     );
 
     return Column(
@@ -231,7 +236,7 @@ class _CalendarTimeGridState extends State<CalendarTimeGrid> {
     final clock = ClockFormat(context.l10n.localeName);
     final timed = [
       for (final e in day.events)
-        if (!wholeDayLike(e.span)) e,
+        if (!standsOnTop(e)) e,
     ];
     final slots = [for (final e in timed) gridSlot(e.span, day.day)];
     final lanes = gridLanes(slots);
@@ -311,7 +316,7 @@ class _CalendarTimeGridState extends State<CalendarTimeGrid> {
                 ),
                 title: eventTitle(l, timed[i].event, day.day),
                 time: timeOnDayLabel(l, timeOnDay(timed[i].span, day.day)),
-                shortTime: _shortTime(clock, timeOnDay(timed[i].span, day.day)),
+                shortTime: shortTime(clock, timeOnDay(timed[i].span, day.day)),
                 color: eventTone(context, timed[i].event),
                 past: isOver(timed[i].span, widget.now),
                 reminder: timed[i].event.hasReminder == true,
@@ -345,11 +350,11 @@ class _CalendarTimeGridState extends State<CalendarTimeGrid> {
     final chips = <Widget>[
       for (final h in day.holidays)
         _chip(
-          h.name,
+          h.title,
           parseHexColor(h.color ?? '', fallback: muted),
           semantics: h.school
-              ? l.scheduleHolidaySchool(h.name)
-              : l.scheduleHolidayPublic(h.name),
+              ? l.scheduleHolidaySchool(h.spoken)
+              : l.scheduleHolidayPublic(h.spoken),
         ),
       for (final p in day.layers.pickups)
         _chip(p.name, parseHexColor(p.color ?? '', fallback: muted)),
@@ -380,10 +385,15 @@ class _CalendarTimeGridState extends State<CalendarTimeGrid> {
           ].join(', '),
         ),
       for (final e in day.events)
-        if (wholeDayLike(e.span))
+        if (standsOnTop(e))
           _chip(
-            eventTitle(l, e.event, day.day),
+            [
+              eventTitle(l, e.event, day.day),
+              if (!wholeDayLike(e.span))
+                timeOnDayLabel(l, timeOnDay(e.span, day.day)),
+            ].join(' · '),
             eventTone(context, e.event),
+            band: e.event.isMarker,
             key: ValueKey(
               'grid event ${e.event.eventId} ${e.event.occurrence} '
               '${day.day}',
@@ -455,6 +465,7 @@ class _CalendarTimeGridState extends State<CalendarTimeGrid> {
     VoidCallback? onTap,
     String? semantics,
     IconData? icon,
+    bool band = false,
   }) {
     final theme = Theme.of(context);
     final label = Text(
@@ -466,11 +477,15 @@ class _CalendarTimeGridState extends State<CalendarTimeGrid> {
     final body = Container(
       margin: const EdgeInsets.only(bottom: 2),
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.18),
-        border: Border(left: BorderSide(color: color, width: 3)),
-        borderRadius: BorderRadius.circular(4),
-      ),
+      decoration: band
+          ? BoxDecoration(
+              border: Border(bottom: BorderSide(color: color, width: 3)),
+            )
+          : BoxDecoration(
+              color: color.withValues(alpha: 0.18),
+              border: Border(left: BorderSide(color: color, width: 3)),
+              borderRadius: BorderRadius.circular(4),
+            ),
       child: icon == null
           ? label
           : Row(
@@ -675,46 +690,54 @@ class _Block extends StatelessWidget {
               builder: (context, constraints) {
                 // Narrow, a word would break in the middle.
                 final narrow = constraints.maxWidth < 100;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          // Before the title: a long one is cut at its end.
-                          if (reminder && !narrow)
-                            WidgetSpan(
-                              alignment: PlaceholderAlignment.middle,
-                              child: Padding(
-                                padding: const EdgeInsetsDirectional.only(
-                                  end: 3,
-                                ),
-                                child: Icon(
-                                  Icons.notifications_outlined,
-                                  key: const ValueKey('grid event bell'),
-                                  size: 13,
-                                  color: theme.colorScheme.onSurfaceVariant,
+                // How many lines fit follows the size of the text; a
+                // block too low for one cuts it off.
+                final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+                return SingleChildScrollView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            // Before the title: a long one is cut at its end.
+                            if (reminder && !narrow)
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    end: 3,
+                                  ),
+                                  child: Icon(
+                                    Icons.notifications_outlined,
+                                    key: const ValueKey('grid event bell'),
+                                    size: 13,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
-                            ),
-                          TextSpan(text: title),
-                        ],
+                            TextSpan(text: title),
+                          ],
+                        ),
+                        maxLines: !narrow && constraints.maxHeight > 44 * scale
+                            ? 2
+                            : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      maxLines: !narrow && constraints.maxHeight > 44 ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (constraints.maxHeight > 30)
-                      Text(
-                        narrow ? shortTime : time,
-                        maxLines: 1,
-                        overflow: TextOverflow.clip,
-                        softWrap: false,
-                        style: theme.textTheme.labelSmall,
-                      ),
-                  ],
+                      if (constraints.maxHeight > 30 * scale)
+                        Text(
+                          narrow ? shortTime : time,
+                          maxLines: 1,
+                          overflow: TextOverflow.clip,
+                          softWrap: false,
+                          style: theme.textTheme.labelSmall,
+                        ),
+                    ],
+                  ),
                 );
               },
             ),
@@ -725,7 +748,9 @@ class _Block extends StatelessWidget {
   }
 }
 
-String _shortTime(ClockFormat clock, TimeOnDay time) => switch (time) {
+/// A time where there is little room: when it begins, or "– 02:00" where
+/// only its end lies on the day.
+String shortTime(ClockFormat clock, TimeOnDay time) => switch (time) {
   WholeDay() => '',
   AtTime(:final start) ||
   FromTo(:final start) ||

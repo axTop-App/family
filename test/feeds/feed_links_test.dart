@@ -37,6 +37,7 @@ Session _session(
 
 const _all = {
   'calendar': 'write',
+  'meals': 'write',
   'inventory': 'write',
   'schedule': 'write',
   'waste': 'write',
@@ -320,6 +321,33 @@ void main() {
       expect(inFeed('calendar', find.text('Adresse kopieren')), findsNothing);
     });
 
+    testWidgets('the meal plan has a feed of its own', (tester) async {
+      await show(tester);
+      expect(
+        inFeed('meals', find.text('Feed für den Essensplan')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('feed switch meals')));
+      await settle(tester);
+      expect(server.feeds['meals'], isNotNull);
+      await tester.tap(
+        inFeed('meals', find.text('In Kalender-App abonnieren')),
+      );
+      await settle(tester);
+      expect(subscribed.single.toString(), contains('/feed/meals/'));
+      expect(subscribed.single.scheme, 'webcal');
+    });
+
+    testWidgets('an older server is not asked for the feed of the meal plan', (
+      tester,
+    ) async {
+      server.version = '2.95.0';
+      await show(tester);
+      expect(find.byKey(const ValueKey('feed calendar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('feed meals')), findsNothing);
+      expect(server.requests, isNot(contains('GET /meals/feed')));
+    });
+
     testWidgets('the waste feed takes kinds; the last one stays', (
       tester,
     ) async {
@@ -341,10 +369,43 @@ void main() {
       expect(server.feeds['waste']!['type_ids'], isNull);
     });
 
-    testWidgets('with reading only the feed shows without a switch', (
+    testWidgets('with reading only the own feed can be ended, for good', (
       tester,
     ) async {
       server
+        ..areaAccess['waste'] = 'read'
+        ..feeds['waste'] = {'token': 'wastetoken1', 'type_ids': null};
+      await show(tester, modules: const {'waste': 'read'});
+      final toggle = find.byKey(const ValueKey('feed switch waste'));
+      expect(find.text('Neuen Link erzeugen'), findsNothing);
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('feed waste 2')),
+            )
+            .onChanged,
+        isNull,
+      );
+
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(
+        find.textContaining('kannst ihn nicht selbst wieder einschalten'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Feed deaktivieren').last);
+      await settle(tester);
+
+      expect(server.feeds, isNot(contains('waste')));
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      expect(tester.widget<SwitchListTile>(toggle).onChanged, isNull);
+    });
+
+    testWidgets('with reading only an older server lets nobody end it', (
+      tester,
+    ) async {
+      server
+        ..version = '2.95.0'
         ..areaAccess['waste'] = 'read'
         ..feeds['waste'] = {'token': 'wastetoken1', 'type_ids': null};
       await show(tester, modules: const {'waste': 'read', 'schedule': 'none'});

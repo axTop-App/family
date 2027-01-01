@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 
 import '../db/database.dart';
+import '../quick_add/quick_add.dart' show QuickDateTime;
 import '../time/household_time.dart';
 import 'event_icons.dart';
 import 'event_people.dart';
@@ -71,6 +72,7 @@ class EventDraft {
     this.color,
     this.icon = defaultEventIcon,
     this.countdown = false,
+    this.marker = false,
   });
 
   final String title;
@@ -112,6 +114,9 @@ class EventDraft {
   /// Whether the overview counts down to it.
   final bool countdown;
 
+  /// Whether the calendar draws it as a thin band instead of an entry.
+  final bool marker;
+
   static const _same = Object();
 
   EventDraft _with({
@@ -129,6 +134,7 @@ class EventDraft {
     Object? color = _same,
     String? icon,
     bool? countdown,
+    bool? marker,
   }) => EventDraft(
     title: title ?? this.title,
     allDay: allDay ?? this.allDay,
@@ -146,6 +152,7 @@ class EventDraft {
     color: identical(color, _same) ? this.color : color as String?,
     icon: icon ?? this.icon,
     countdown: countdown ?? this.countdown,
+    marker: marker ?? this.marker,
   );
 
   EventDraft copyWith({
@@ -159,6 +166,7 @@ class EventDraft {
     String? visibility,
     String? icon,
     bool? countdown,
+    bool? marker,
   }) => _with(
     title: title,
     allDay: allDay,
@@ -170,6 +178,7 @@ class EventDraft {
     visibility: visibility,
     icon: icon,
     countdown: countdown,
+    marker: marker,
   );
 
   EventDraft withEnd(DateTime? end) => _with(end: end);
@@ -199,7 +208,8 @@ class EventDraft {
       other.target == target &&
       other.color == color &&
       other.icon == icon &&
-      other.countdown == countdown;
+      other.countdown == countdown &&
+      other.marker == marker;
 
   @override
   int get hashCode => Object.hash(
@@ -217,6 +227,7 @@ class EventDraft {
     color,
     icon,
     countdown,
+    marker,
   );
 }
 
@@ -262,6 +273,42 @@ EventDraft withAllDay(EventDraft draft, bool allDay) {
       .withEnd(
         (last.isAfter(first) ? last : first).add(const Duration(hours: 10)),
       );
+}
+
+/// [draft] with what [found] in its title says. A time makes an appointment
+/// of whole days one with times; the end moves along.
+EventDraft withQuickTitle(EventDraft draft, QuickDateTime found) {
+  var next = draft.copyWith(title: found.title);
+  if (found.date case final date?) {
+    final day = DateTime.parse(date);
+    next = withStart(
+      next,
+      DateTime.utc(
+        day.year,
+        day.month,
+        day.day,
+        next.start.hour,
+        next.start.minute,
+      ),
+    );
+  }
+  if (found.time case final time?) {
+    next = withAllDay(next, false);
+    final [hour, minute] = [
+      for (final part in time.split(':')) int.parse(part),
+    ];
+    next = withStart(
+      next,
+      DateTime.utc(
+        next.start.year,
+        next.start.month,
+        next.start.day,
+        hour,
+        minute,
+      ),
+    );
+  }
+  return next;
 }
 
 /// What keeps a draft from being saved.
@@ -333,6 +380,7 @@ EventDraft? draftOf(
     color: _orNull(row.color ?? ''),
     icon: _orNull(row.icon ?? '') ?? defaultEventIcon,
     countdown: row.countdown,
+    marker: row.isMarker,
   );
 }
 
@@ -398,9 +446,10 @@ DateTime householdWall(
   final was = inHousehold(before, before.start);
   final now = inHousehold(after, after.start);
   final days = _dayOnly(now).difference(_dayOnly(was)).inDays;
-  final firstDay = (wallDay(seriesStart.substring(0, 10)) ?? _dayOnly(was)).add(
-    Duration(days: days),
-  );
+  final began = wallDay(seriesStart.substring(0, 10)) ?? _dayOnly(was);
+  final firstDay =
+      _monthlyStart(began, _dayOnly(was), _dayOnly(now), before, after) ??
+      began.add(Duration(days: days));
   final end = after.end;
 
   if (after.allDay) {
@@ -422,6 +471,51 @@ DateTime householdWall(
           ),
   );
 }
+
+/// Where a series starts that falls on a weekday of the month: there the
+/// month counts and not the days between, which would move every month of a
+/// series that skips some. The series stays in the month of its first
+/// occurrence, plus the months the occurrence itself moved, and takes the
+/// day of its rule there. `null` for every other series.
+DateTime? _monthlyStart(
+  DateTime began,
+  DateTime was,
+  DateTime now,
+  EventDraft before,
+  EventDraft after,
+) {
+  final rule = after.repeat;
+  final old = before.repeat;
+  if (rule is! RuleRepeat || rule.nth == null) return null;
+  // Only a monthly rule has a month to keep.
+  if (old is! RuleRepeat || old.freq != RepeatFreq.monthly) return null;
+  final chosen = rule.nth!;
+  final held = old.nth;
+  final first = held == null
+      ? began
+      : wallDay(firstMonthWeekday(dayOfClock(began), held, old.interval)) ??
+            began;
+  if (was == now) {
+    final same =
+        held == null || (held == chosen && old.interval == rule.interval);
+    return same ? began : first;
+  }
+  final months = (now.year - was.year) * 12 + now.month - was.month;
+  return wallDay(monthWeekdayIn(first.year, first.month + months, chosen));
+}
+
+/// Whether a change of the repetition alone moves the start of its series:
+/// another weekday of the month goes on from the first occurrence.
+bool movesSeriesStart(EventDraft? before, EventDraft after) =>
+    before != null &&
+    switch ((before.repeat, after.repeat)) {
+      (
+        RuleRepeat(nth: final was?, interval: final every),
+        RuleRepeat(nth: final now?, interval: final next),
+      ) =>
+        was != now || every != next,
+      _ => false,
+    };
 
 String? _orNull(String text) => text.trim().isEmpty ? null : text.trim();
 
@@ -467,6 +561,7 @@ Map<String, dynamic> eventBody({
       'color': ?after.color,
       if (after.icon != defaultEventIcon) 'icon': after.icon,
       if (after.countdown) 'countdown': true,
+      if (after.marker) 'is_marker': true,
       ...after.target.fields,
     };
   }
@@ -475,7 +570,11 @@ Map<String, dynamic> eventBody({
   if (after.title.trim() != before.title.trim()) {
     body['title'] = after.title.trim();
   }
-  if (!after.sameTimeAs(before)) {
+  final moved = !after.sameTimeAs(before);
+  if (moved ||
+      (scope == EventScope.all &&
+          seriesStart != null &&
+          movesSeriesStart(before, after))) {
     final ({String start, String? end}) times;
     if (scope == EventScope.all) {
       if (seriesStart == null) {
@@ -524,5 +623,6 @@ Map<String, dynamic> eventBody({
   if (after.countdown != before.countdown) {
     body['countdown'] = after.countdown;
   }
+  if (after.marker != before.marker) body['is_marker'] = after.marker;
   return body;
 }

@@ -17,6 +17,7 @@ import 'core/icons/lucide_license.dart';
 import 'core/lock/app_lock.dart';
 import 'core/look/app_look.dart';
 import 'core/look/clock.dart';
+import 'core/look/large_text.dart';
 import 'core/today/wall_mode.dart';
 import 'core/displays/keep_screen_on.dart';
 import 'core/providers.dart';
@@ -223,6 +224,7 @@ class _YuvomiAppState extends ConsumerState<YuvomiApp> {
     final look = ref.watch(appLookProvider).value;
     final formats =
         ref.watch(householdFormatsProvider).value ?? householdFormats;
+    final largeText = ref.watch(largeTextProvider).value ?? false;
     return MaterialApp.router(
       // What the system shows for the open app, as under its icon.
       title: launcherName,
@@ -250,11 +252,14 @@ class _YuvomiAppState extends ConsumerState<YuvomiApp> {
       builder: (context, child) => withHouseholdFormats(
         context,
         formats,
-        StatusBarStyle(
-          child: AppLockGate(
-            backButtons: ref.read(routerProvider).backButtonDispatcher,
-            // Photos after a while untouched, over every page.
-            child: ScreensaverHost(child: child ?? const SizedBox.shrink()),
+        LargeTextScope(
+          on: largeText,
+          child: StatusBarStyle(
+            child: AppLockGate(
+              backButtons: ref.read(routerProvider).backButtonDispatcher,
+              // Photos after a while untouched, over every page.
+              child: ScreensaverHost(child: child ?? const SizedBox.shrink()),
+            ),
           ),
         ),
       ),

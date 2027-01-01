@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -18,6 +17,7 @@ import '../../l10n/app_localizations.dart';
 import '../documents/documents_providers.dart';
 import 'budget_providers.dart';
 import 'split_expenses_screen.dart';
+import 'split_participant_fields.dart';
 import 'split_receipts_field.dart';
 import '../../core/look/clock.dart';
 
@@ -50,12 +50,12 @@ String splitDateText(String? key) =>
 
 /// The question of the web app about dates a series missed: from the
 /// next date on, or book the missed ones. Answers `skip`, `book` or
-/// `null` for neither.
+/// `null` for neither. Without [skip] there is no next date to start from.
 Future<String?> askSplitMissed(
   BuildContext context, {
   required String title,
   required String detail,
-  required String skip,
+  required String? skip,
   required String book,
 }) => showDialog<String>(
   context: context,
@@ -66,15 +66,21 @@ Future<String?> askSplitMissed(
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop('skip'),
-            child: Text(skip, textAlign: TextAlign.center),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: () => Navigator.of(context).pop('book'),
-            child: Text(book, textAlign: TextAlign.center),
-          ),
+          if (skip != null) ...[
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop('skip'),
+              child: Text(skip, textAlign: TextAlign.center),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).pop('book'),
+              child: Text(book, textAlign: TextAlign.center),
+            ),
+          ] else
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop('book'),
+              child: Text(book, textAlign: TextAlign.center),
+            ),
           const SizedBox(height: 8),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -92,6 +98,34 @@ String splitMethodHint(AppLocalizations l, String method) => switch (method) {
   'shares' => l.splitHintShares,
   _ => l.splitHintEqual,
 };
+
+/// How the way of splitting of [draft] works, and what the values given so
+/// far add up to.
+String splitShareHint(AppLocalizations l, SplitExpenseDraft draft) {
+  final total = draft.total;
+  // The exact shares of a conversion that stays stand in its currency,
+  // with the places the server keeps for it.
+  final kept = draft.kept;
+  final totalText = total == null
+      ? null
+      : draft.method == 'percentage'
+      ? '${NumberFormat('#,##0.##', numberLocale(l.localeName)).format(total / 100)} %'
+      : formatMoney(
+          total,
+          draft.shareDigits,
+          draft.shareCurrency,
+          l.localeName,
+        );
+  return [
+    splitMethodHint(l, draft.method),
+    if (draft.method == 'exact' && kept != null)
+      l.splitExactSharesConverted(
+        kept.to.currency,
+        splitMoneyText(l, kept.from),
+      ),
+    if (totalText != null) l.splitCurrentTotal(totalText),
+  ].join(' ');
+}
 
 /// Adds an expense to a group or, with [expense], changes it, with the
 /// fields of the web app's dialog. With [recurring] the same for a
@@ -527,29 +561,8 @@ class _SplitExpenseFormScreenState
         if (!category.income) category,
     ];
     final currencies = {...meta.currencies, draft.currency}.toList()..sort();
-    final total = draft.total;
-    // The exact shares of a conversion that stays stand in its currency,
-    // with the places the server keeps for it.
     final kept = draft.kept;
-    final totalText = total == null
-        ? null
-        : draft.method == 'percentage'
-        ? '${NumberFormat('#,##0.##', numberLocale(l.localeName)).format(total / 100)} %'
-        : formatMoney(
-            total,
-            draft.shareDigits,
-            draft.shareCurrency,
-            l.localeName,
-          );
-    final hint = [
-      splitMethodHint(l, draft.method),
-      if (draft.method == 'exact' && kept != null)
-        l.splitExactSharesConverted(
-          kept.to.currency,
-          splitMoneyText(l, kept.from),
-        ),
-      if (totalText != null) l.splitCurrentTotal(totalText),
-    ].join(' ');
+    final hint = splitShareHint(l, draft);
     // What becomes of the conversion the expense came with: it stays, or
     // what was typed ends it.
     final conversionHint = draft.conversion == null
@@ -718,63 +731,12 @@ class _SplitExpenseFormScreenState
           ),
         ),
         gap,
-        Text(l.splitParticipants, style: theme.textTheme.titleSmall),
-        for (final user in draft.members)
-          Row(
-            children: [
-              Checkbox(
-                value: draft.participants.contains(user),
-                onChanged: (on) => _change(
-                  (d) => d.copyWith(
-                    participants: on == true
-                        ? {...d.participants, user}
-                        : ({...d.participants}..remove(user)),
-                  ),
-                ),
-              ),
-              Expanded(child: Text(names[user] ?? '$user')),
-              if (draft.method != 'equal')
-                SizedBox(
-                  width: 128,
-                  child: TextFormField(
-                    key: ValueKey('${draft.method}-$user'),
-                    initialValue: draft.valueOf(user),
-                    enabled: draft.participants.contains(user),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: switch (draft.method) {
-                        'percentage' => '30',
-                        'shares' => '1',
-                        _ => splitShown(0, draft.shareDigits),
-                      },
-                      suffixText: switch (draft.method) {
-                        'percentage' => '%',
-                        'exact' => draft.shareCurrency,
-                        _ => null,
-                      },
-                    ),
-                    keyboardType: draft.method == 'shares'
-                        ? TextInputType.number
-                        : const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: draft.method == 'shares'
-                        ? [FilteringTextInputFormatter.digitsOnly]
-                        : null,
-                    onChanged: (text) =>
-                        _change((d) => d.withValue(user, text)),
-                  ),
-                ),
-            ],
-          ),
-        const SizedBox(height: 4),
-        Text(
-          _fault == SplitFault.participants
-              ? l.splitParticipantsRequired
-              : hint,
-          style: _fault == SplitFault.participants || _fault == SplitFault.split
-              ? error
-              : theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+        SplitParticipantFields(
+          draft: draft,
+          names: names,
+          hint: hint,
+          fault: _fault,
+          onChange: _change,
         ),
         gap,
         TextFormField(
@@ -820,7 +782,8 @@ class _SplitExpenseFormScreenState
 }
 
 /// "Zahlung eintragen": who paid whom how much, prefilled with the
-/// person's first debt, else the first. Pops `true` once it went through.
+/// person's first debt, else the first. Pops the [SplitPayment] once it went
+/// through.
 class SplitPaymentSheet extends ConsumerStatefulWidget {
   const SplitPaymentSheet({
     required this.group,
@@ -969,6 +932,7 @@ class _SplitPaymentSheetState extends ConsumerState<SplitPaymentSheet> {
       proof = outcome.documents.first;
     }
     final notes = _notes.text.trim();
+    var id = 0;
     final failure = await writer.settleSplit(
       group: widget.group.id,
       payer: _payer!,
@@ -978,6 +942,11 @@ class _SplitPaymentSheetState extends ConsumerState<SplitPaymentSheet> {
       notes: notes.isEmpty ? null : notes,
       proof: proof,
       key: _key,
+      answered: (answer) {
+        final data = answer is Map<String, dynamic> ? answer['data'] : null;
+        final made = data is Map<String, dynamic> ? data['id'] : null;
+        if (made is int) id = made;
+      },
     );
     if (!mounted) return;
     if (failure != null) {
@@ -987,7 +956,17 @@ class _SplitPaymentSheetState extends ConsumerState<SplitPaymentSheet> {
       });
       return;
     }
-    Navigator.of(context).pop(true);
+    String name(int? user) =>
+        widget.members.where((m) => m.userId == user).firstOrNull?.name ?? '';
+    Navigator.of(context).pop(
+      SplitPayment(
+        id: id,
+        money: SplitMoney(splitDecimal(minor, digits), _currency),
+        payeeId: _payee,
+        payerName: name(_payer),
+        payeeName: name(_payee),
+      ),
+    );
   }
 
   @override

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/api/server_since.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/birthdays/birthdays.dart' show YearlyDayKind;
 import '../../core/birthdays/birthdays_held.dart';
@@ -15,6 +16,7 @@ import '../../core/calendar/event_time.dart';
 import '../../core/calendar/event_writer.dart';
 import '../../core/calendar/repeat.dart';
 import '../../core/calendar/write_failure.dart';
+import '../../core/comments/comments.dart';
 import '../../core/db/database.dart';
 import '../../core/documents/documents.dart';
 import '../../core/documents/documents_held.dart';
@@ -25,7 +27,10 @@ import '../../core/sync/sync_controller.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/no_access.dart';
 import '../birthdays/birthdays_screen.dart' show yearlyDayIcon;
+import '../comments/comments_section.dart';
 import '../tasks/tasks_screen.dart' show MemberAvatar;
+import '../../core/places/place.dart';
+import '../places/copy_address.dart';
 import 'calendar_links.dart';
 import 'calendar_providers.dart';
 import 'event_look.dart';
@@ -127,6 +132,19 @@ class _EventScreenState extends ConsumerState<EventScreen> {
     } else {
       context.pop();
     }
+  }
+
+  /// Opens the form for a copy. Nothing is filed before it is saved; then
+  /// the page goes on with the copy where the device holds it.
+  Future<void> _duplicate(CalendarEventRow row) async {
+    final saved = await context.push<EventTarget>(
+      copyEventRoute(row),
+      extra: row,
+    );
+    if (saved == null || !mounted) return;
+    final copy = await _held(saved.eventId, saved.occurrence);
+    if (!mounted || copy == null) return;
+    context.pushReplacement(eventRoute(copy), extra: copy);
   }
 
   Future<void> _delete(CalendarEventRow row, String title) async {
@@ -295,6 +313,17 @@ class _EventScreenState extends ConsumerState<EventScreen> {
           server: session?.server,
           lock: lock,
           visit: ref.watch(eventVisitProvider(row.eventId)).value != null,
+          comments:
+              row.eventId > 0 &&
+                  (ref.watch(serverSinceProvider((2, 104))).value ?? false)
+              ? CommentsSection(
+                  key: ValueKey('event comments ${row.eventId}'),
+                  place: CommentPlace.event,
+                  recordId: row.eventId,
+                  canWrite: session?.canWrite('calendar') ?? false,
+                  me: session?.account.user.id,
+                )
+              : null,
         ),
       );
     }
@@ -316,20 +345,29 @@ class _EventScreenState extends ConsumerState<EventScreen> {
                   ? null
                   : () => _delete(row, eventTitle(l, row, span.firstDay)),
             ),
-            // A rare step, as in the web app: in the menu, not beside
-            // editing and deleting.
-            if (canResetEvent(row, session))
-              PopupMenuButton<void>(
-                tooltip: l.eventMoreActions,
-                enabled: !_deleting,
-                itemBuilder: (context) => [
+          ],
+          // Rare steps, as in the web app: in the menu, not beside editing
+          // and deleting. A copy is a new appointment, so it takes the
+          // right to write the calendar and none to the original.
+          if (canRead &&
+              row != null &&
+              span != null &&
+              (session?.canWrite('calendar') ?? false))
+            PopupMenuButton<void>(
+              tooltip: l.eventMoreActions,
+              enabled: !_deleting,
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  onTap: () => _duplicate(row),
+                  child: Text(l.eventDuplicate),
+                ),
+                if (changeable && canResetEvent(row, session))
                   PopupMenuItem(
                     onTap: () => _reset(row),
                     child: Text(l.eventResetAction),
                   ),
-                ],
-              ),
-          ],
+              ],
+            ),
         ],
         bottom: _deleting
             ? const PreferredSize(
@@ -349,7 +387,11 @@ class _EventDetails extends StatelessWidget {
     required this.server,
     required this.lock,
     this.visit = false,
+    this.comments,
   });
+
+  /// The thread of the appointment, where the server keeps one.
+  final Widget? comments;
 
   /// Whether a housekeeping visit stands behind the appointment.
   final bool visit;
@@ -369,7 +411,8 @@ class _EventDetails extends StatelessWidget {
     final row = event.event;
     final cancelled = isCancelled(row);
     final people = assigneesOf(row);
-    final place = row.location?.trim();
+    final place = placeText(row.location);
+    final map = placeUri(row.location);
     final description = row.description?.trim();
     final calendar = row.sourceName ?? row.localCalendarName;
     final attachment = row.attachmentName;
@@ -461,23 +504,33 @@ class _EventDetails extends StatelessWidget {
             icon: Icons.repeat,
             text: describeEventRepeat(l, repeatOf(row.recurrenceRule)),
           ),
-        if (place != null && place.isNotEmpty)
+        if (place.isNotEmpty)
           _Line(
             icon: Icons.place_outlined,
             text: place,
-            trailing: Icon(
-              Icons.open_in_new,
-              size: 18,
-              color: scheme.onSurfaceVariant,
-            ),
+            trailing: map == null
+                ? null
+                : Icon(
+                    Icons.open_in_new,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
             tooltip: l.eventLocationOpen,
-            onTap: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              if (await openPlace(place)) return;
-              messenger
-                ..clearSnackBars()
-                ..showSnackBar(SnackBar(content: Text(l.eventNoMapsApp)));
-            },
+            onTap: map == null
+                ? null
+                : () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    if (await openPlace(map)) return;
+                    messenger
+                      ..clearSnackBars()
+                      ..showSnackBar(SnackBar(content: Text(l.eventNoMapsApp)));
+                  },
+            action: IconButton(
+              key: const ValueKey('copy place'),
+              icon: const Icon(Icons.copy_outlined, size: 20),
+              tooltip: l.copyAddress,
+              onPressed: () => copyAddress(context, placeToCopy(row.location!)),
+            ),
           ),
         if (description != null && description.isNotEmpty)
           _Line(
@@ -518,6 +571,8 @@ class _EventDetails extends StatelessWidget {
           _Line(icon: Icons.visibility_outlined, text: l.eventAssigneesOnly),
         if (row.countdown)
           _Line(icon: Icons.hourglass_empty, text: l.eventCountdownDetail),
+        if (row.isMarker)
+          _Line(icon: Icons.horizontal_rule, text: l.eventMarkerDetail),
         if (attachment != null && attachment.isNotEmpty)
           _AttachmentLine(name: attachment, document: row.attachmentDocumentId),
         const SizedBox(height: 16),
@@ -557,6 +612,7 @@ class _EventDetails extends StatelessWidget {
               label: Text(l.eventEditInWeb),
             ),
           ),
+        ?comments,
       ],
     );
   }
@@ -641,6 +697,7 @@ class _Line extends StatelessWidget {
     this.trailing,
     this.tooltip,
     this.onTap,
+    this.action,
   });
 
   final IconData icon;
@@ -650,8 +707,24 @@ class _Line extends StatelessWidget {
   final String? tooltip;
   final VoidCallback? onTap;
 
+  /// A button of its own beside the line.
+  final Widget? action;
+
   @override
   Widget build(BuildContext context) {
+    final action = this.action;
+    final line = _line(context);
+    return action == null
+        ? line
+        : Row(
+            children: [
+              Expanded(child: line),
+              action,
+            ],
+          );
+  }
+
+  Widget _line(BuildContext context) {
     final theme = Theme.of(context);
     final line = Padding(
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),

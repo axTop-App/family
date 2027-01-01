@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/recipes/recipes_held.dart';
 import '../kitchen/kitchen_parts.dart' show kitchenPartsBar;
 import '../../core/auth/auth_controller.dart';
+import '../../core/pantry/pantry.dart' show pantryModule;
 import '../../core/recipes/recipes.dart';
 import '../../core/widgets/area_scaffold.dart';
 import '../../core/widgets/common.dart';
@@ -12,6 +13,7 @@ import '../meals/meals_providers.dart' show plannedRecipesProvider;
 import 'recipe_image.dart';
 import 'recipes_providers.dart';
 import '../../core/widgets/search_field.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Whether [recipe] is found by [query]: in its title, its notes, its
 /// preparation or the name of one of its ingredients, as in the web app.
@@ -22,6 +24,18 @@ bool recipeMatches(Recipe recipe, String query) {
       (recipe.notes?.toLowerCase().contains(q) ?? false) ||
       (recipe.preparation?.toLowerCase().contains(q) ?? false) ||
       recipe.ingredients.any((i) => i.name.toLowerCase().contains(q));
+}
+
+/// What the pantry says about [recipe] in its row: that it can be cooked,
+/// else what is used up, else how much is unknown. `null` where nothing is
+/// confirmed.
+String? recipeStockText(AppLocalizations l, Recipe recipe) {
+  final cookability = recipe.cookability;
+  if (cookability == null || !cookability.confirmed) return null;
+  if (cookability.ready) return l.recipeCookable;
+  return cookability.outOfStock > 0
+      ? l.recipeStockOut(cookability.outOfStock)
+      : l.recipeStockUnknown(cookability.unknown);
 }
 
 /// The recipes of the household.
@@ -87,6 +101,9 @@ class _RecipesListState extends ConsumerState<RecipesList> {
   /// `null` for all sources.
   String? _source;
 
+  /// Only what the pantry has everything for.
+  bool _cookable = false;
+
   @override
   void dispose() {
     _search.dispose();
@@ -132,17 +149,27 @@ class _RecipesListState extends ConsumerState<RecipesList> {
     final source = sources.contains(_source) || _source == 'native'
         ? _source
         : null;
+    // Offered once the household linked anything, and as long as it filters,
+    // so that an empty result keeps its switch.
+    final pantryShown =
+        ref.watch(authProvider).value?.canRead(pantryModule) ?? false;
+    final cookable = pantryShown && _cookable;
+    final cookableOffered =
+        pantryShown &&
+        (_cookable || all.any((r) => r.cookability?.confirmed ?? false));
     // As in the web app: not where every recipe is planned.
     final markPlanned = !all.every((recipe) => planned.contains(recipe.id));
     final shown = [
       for (final recipe in all)
         if ((source == null || recipe.source == source) &&
+            (!cookable || (recipe.cookability?.ready ?? false)) &&
             recipeMatches(recipe, _search.text))
           recipe,
     ];
     void reset() => setState(() {
       _search.clear();
       _source = null;
+      _cookable = false;
     });
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -170,26 +197,43 @@ class _RecipesListState extends ConsumerState<RecipesList> {
             ),
           ),
         ),
-        if (sources.isNotEmpty)
+        if (sources.isNotEmpty || cookableOffered)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                for (final (value, label) in [
-                  (null, l.recipeSourceAll),
-                  ('native', l.recipeSourceNative),
-                  for (final s in sources) (s, recipeSourceLabel(l, s)),
-                ])
+                if (cookableOffered)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      key: ValueKey('recipes source ${value ?? 'all'}'),
-                      label: Text(label),
-                      selected: source == value,
-                      onSelected: (_) => setState(() => _source = value),
+                    child: FilterChip(
+                      key: const ValueKey('recipes cookable'),
+                      label: Text(
+                        l.recipeCookableCount(
+                          all
+                              .where((r) => r.cookability?.ready ?? false)
+                              .length,
+                        ),
+                      ),
+                      selected: cookable,
+                      onSelected: (on) => setState(() => _cookable = on),
                     ),
                   ),
+                if (sources.isNotEmpty)
+                  for (final (value, label) in [
+                    (null, l.recipeSourceAll),
+                    ('native', l.recipeSourceNative),
+                    for (final s in sources) (s, recipeSourceLabel(l, s)),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        key: ValueKey('recipes source ${value ?? 'all'}'),
+                        label: Text(label),
+                        selected: source == value,
+                        onSelected: (_) => setState(() => _source = value),
+                      ),
+                    ),
               ],
             ),
           ),
@@ -218,6 +262,7 @@ class _RecipesListState extends ConsumerState<RecipesList> {
               [
                 l.recipeIngredientCount(recipe.ingredients.length),
                 if (recipe.mirrored) recipeSourceLabel(l, recipe.source),
+                if (pantryShown) ?recipeStockText(l, recipe),
                 if (markPlanned && planned.contains(recipe.id))
                   l.recipePlannedThisWeek,
               ].join(' · '),

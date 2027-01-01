@@ -92,6 +92,9 @@ extension SyncHousehold on SyncEngine {
       // account reads `null`, and so does a display an admin set none for.
       // And whether the server has screensaver photos for this account.
       await keepScreensaverPreferences(db, data);
+      // Larger text is the account's own; a server that does not name it
+      // has no such choice.
+      await _keepSetting(largeTextKey, largeTextHeld(data));
       // Whether the health page shows the cycle to this account. An answer
       // without it leaves what the device knew.
       if (cycleShown is bool) {
@@ -142,6 +145,9 @@ extension SyncHousehold on SyncEngine {
       if (dateFormat is String) await _keepSetting(dateFormatKey, dateFormat);
       if (timeFormat is String) await _keepSetting(timeFormatKey, timeFormat);
       if (weekStart is String) await _keepSetting(weekStartKey, weekStart);
+      if (data['contact_name_order'] case final String order) {
+        await _keepSetting(contactNameOrderKey, order);
+      }
       // The region the household chose; numbers are written its way. An
       // answer that names none (`null`) takes it away again.
       if (data.containsKey('region')) {

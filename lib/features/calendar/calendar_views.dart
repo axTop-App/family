@@ -31,6 +31,7 @@ class MonthCell {
     this.marks = const [],
     this.more = 0,
     this.shown = const [],
+    this.bands = const [],
   });
 
   /// `YYYY-MM-DD`.
@@ -50,7 +51,12 @@ class MonthCell {
   /// The appointments the marks stand for, for a field that names them.
   final List<PlacedEvent> shown;
 
-  int get count => marks.length + more;
+  /// The thin bands of the day by their lane, as many as its week has; a
+  /// lane the day has no band in is `null`. So one of several days stays
+  /// at the same height.
+  final List<PlacedEvent?> bands;
+
+  int get count => marks.length + more + bands.nonNulls.length;
 }
 
 class MonthGrid {
@@ -70,6 +76,40 @@ class MonthGrid {
   /// Always six weeks of seven days, so that every month is as tall as the
   /// next one.
   final List<List<MonthCell>> weeks;
+}
+
+/// The [bands] of the days [from] to [to] in lanes: each takes the first
+/// lane that is free on its days, the earliest and longest first.
+List<List<PlacedEvent>> bandLanes(
+  Iterable<PlacedEvent> bands, {
+  required String from,
+  required String to,
+}) {
+  final here = [
+    for (final e in bands)
+      if (e.span.firstDay.compareTo(to) <= 0 &&
+          e.span.lastDay.compareTo(from) >= 0)
+        e,
+  ];
+  int order(PlacedEvent a, PlacedEvent b) {
+    final first = a.span.firstDay.compareTo(b.span.firstDay);
+    if (first != 0) return first;
+    final last = b.span.lastDay.compareTo(a.span.lastDay);
+    return last != 0 ? last : a.event.eventId.compareTo(b.event.eventId);
+  }
+
+  final lanes = <List<PlacedEvent>>[];
+  for (final e in here..sort(order)) {
+    final free = lanes
+        .where((lane) => lane.last.span.lastDay.compareTo(e.span.firstDay) < 0)
+        .firstOrNull;
+    if (free == null) {
+      lanes.add([e]);
+    } else {
+      free.add(e);
+    }
+  }
+  return lanes;
 }
 
 /// The grid of [month] in [year]. [firstWeekday] is the day a week starts
@@ -92,16 +132,44 @@ MonthGrid buildMonthGrid({
         e,
   ];
 
+  final entries = [
+    for (final e in touching)
+      if (!e.event.isMarker) e,
+  ];
+  String dayAt(int index) =>
+      dayOfClock(DateTime(year, month, 1 - lead + index));
+  final lanes = [
+    for (var week = 0; week < 6; week++)
+      bandLanes(
+        [
+          for (final e in touching)
+            if (e.event.isMarker) e,
+        ],
+        from: dayAt(week * 7),
+        to: dayAt(week * 7 + 6),
+      ),
+  ];
+
   MonthCell cell(int index) {
-    final day = dayOfClock(DateTime(year, month, 1 - lead + index));
+    final day = dayAt(index);
     if (!inMonth.contains(day)) return MonthCell(day: day, inMonth: false);
-    final onDay = eventsOn(day, touching);
+    final onDay = eventsOn(day, entries);
     return MonthCell(
       day: day,
       inMonth: true,
       marks: [for (final e in onDay.take(maxMarks)) eventColor(e.event)],
       shown: onDay.take(maxMarks).toList(),
       more: onDay.length > maxMarks ? onDay.length - maxMarks : 0,
+      bands: [
+        for (final lane in lanes[index ~/ 7])
+          lane
+              .where(
+                (e) =>
+                    e.span.firstDay.compareTo(day) <= 0 &&
+                    e.span.lastDay.compareTo(day) >= 0,
+              )
+              .firstOrNull,
+      ],
     );
   }
 

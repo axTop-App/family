@@ -38,6 +38,7 @@ void main() {
         visibility: 'all',
         locked: false,
         countdown: false,
+        isRoutine: false,
         sortOrder: rank,
         tags: '[]',
         externalSource: 'local',

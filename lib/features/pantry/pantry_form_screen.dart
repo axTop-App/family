@@ -3,12 +3,17 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/server_since.dart';
 import '../../core/auth/auth_controller.dart';
+import '../../core/categories/category_admin.dart';
 import '../../core/health/medication_draft.dart' show parseAmount;
 import '../../core/look/clock.dart';
 import '../../core/pantry/pantry.dart';
 import '../../core/pantry/pantry_writer.dart';
+import '../../core/shopping/shopping_category_admin.dart';
 import '../../core/widgets/common.dart';
+import '../categories/category_manager_screen.dart'
+    show ManagerTexts, categoryErrorText;
 import 'pantry_providers.dart';
 
 /// What came of the form.
@@ -50,11 +55,15 @@ class _PantryFormScreenState extends ConsumerState<PantryFormScreen> {
   late int? _location = widget.item?.locationId;
   late String _category = widget.item?.category ?? pantryDefaultCategory;
   late String? _expires = widget.item?.expiresOn;
+  late String? _bought = widget.item?.purchasedOn;
   late List<Object?> _start;
   String? _nameError;
   String? _quantityError;
   String? _minError;
   PantryFailure? _failure;
+
+  /// Why a new category was refused, in the words of the shopping.
+  String? _refused;
   var _saving = false;
   var _closing = false;
   var _ready = false;
@@ -88,6 +97,7 @@ class _PantryFormScreenState extends ConsumerState<PantryFormScreen> {
     _expires,
     _min.text.trim(),
     _notes.text.trim(),
+    _bought,
   ];
 
   bool get _dirty => !_listEquals(_state(), _start);
@@ -144,6 +154,124 @@ class _PantryFormScreenState extends ConsumerState<PantryFormScreen> {
     setState(() => _expires = dayKey(picked));
   }
 
+  /// The day it was bought; the server takes none after the household's
+  /// today, but one it holds already stays.
+  Future<void> _pickBought() async {
+    final today = ref.read(pantryTodayProvider);
+    final current = _bought == null ? today : DateTime.parse(_bought!);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: DateTime(2000),
+      lastDate: current.isAfter(today) ? current : today,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _bought = dayKey(picked));
+  }
+
+  /// A new place, asked for over the form, so that what was typed there
+  /// stays. One of that name that is there already is chosen.
+  Future<void> _newLocation() async {
+    final l = context.l10n;
+    final name = await _askName(l.pantryAddLocation);
+    if (name == null || !mounted) return;
+    PantryLocation? held() => ref
+        .read(pantryStockProvider)
+        .locations
+        .where(
+          (p) =>
+              _sameName(p.name, name) ||
+              _sameName(pantryLocationName(l, p.name), name),
+        )
+        .firstOrNull;
+    if (held() == null) {
+      final failure = await _create((writer) => writer.addLocation(name));
+      // Somebody else added it meanwhile: theirs is the one.
+      if (!mounted ||
+          (failure != null && failure != PantryFailure.locationExists)) {
+        return;
+      }
+      await _settled(() => held() != null);
+    }
+    if (mounted) setState(() => _location = held()?.id ?? _location);
+  }
+
+  /// A new category; the list is the one of the shopping.
+  Future<void> _newCategory() async {
+    final l = context.l10n;
+    final name = await _askName(l.pantryNewCategoryPrompt);
+    if (name == null || !mounted) return;
+    String? held() => ref
+        .read(pantryStockProvider)
+        .categories
+        .where((c) => _sameName(c, name))
+        .firstOrNull;
+    if (held() == null) {
+      setState(() => _saving = true);
+      String? refused;
+      try {
+        await ref.read(shoppingCategoryAdminProvider).add(name);
+      } on CategoryException catch (error) {
+        if (error.failure != CategoryFailure.exists) {
+          refused = categoryErrorText(
+            l,
+            error,
+            ManagerTexts.categories(
+              l,
+              deleteDetail: l.shoppingCategoryDeleteDetail,
+              notAllowed: l.shoppingCategoryNotAllowed,
+            ),
+          );
+        }
+      }
+      if (refused == null) await ref.read(pantryWriterProvider)?.reread();
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _refused = refused;
+        _failure = null;
+      });
+      if (refused != null) return;
+      await _settled(() => held() != null);
+    }
+    if (mounted) setState(() => _category = held() ?? _category);
+  }
+
+  /// Names are the same as the server compares them.
+  static bool _sameName(String a, String b) =>
+      a.trim().toLowerCase() == b.trim().toLowerCase();
+
+  Future<PantryFailure?> _create(
+    Future<PantryFailure?> Function(PantryWriter writer) send,
+  ) async {
+    setState(() => _saving = true);
+    final writer = ref.read(pantryWriterProvider);
+    final failure = writer == null ? PantryFailure.offline : await send(writer);
+    if (!mounted) return failure;
+    setState(() {
+      _saving = false;
+      _refused = null;
+      _failure = failure == PantryFailure.locationExists ? null : failure;
+    });
+    return failure;
+  }
+
+  /// What was read again reaches the page with the next turn of the store.
+  Future<void> _settled(bool Function() there) async {
+    for (var i = 0; i < 20 && mounted && !there(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+  }
+
+  Future<String?> _askName(String title) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => _NameDialog(title: title),
+    );
+    final trimmed = name?.trim() ?? '';
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
   Future<void> _save() async {
     final l = context.l10n;
     final name = _name.text.trim();
@@ -166,6 +294,7 @@ class _PantryFormScreenState extends ConsumerState<PantryFormScreen> {
     setState(() {
       _saving = true;
       _failure = null;
+      _refused = null;
     });
     await ref.read(authProvider.future);
     final writer = ref.read(pantryWriterProvider);
@@ -186,11 +315,13 @@ class _PantryFormScreenState extends ConsumerState<PantryFormScreen> {
         locationId: _location,
         category: _category,
         expiresOn: _expires,
+        purchasedOn: _bought,
         minQuantity: min?.toDouble(),
         notes: notes.isEmpty ? null : notes,
       ),
       item: widget.item?.id,
       minChanged: _min.text.trim() != _start[6],
+      boughtChanged: _bought != widget.item?.purchasedOn,
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -209,9 +340,17 @@ class _PantryFormScreenState extends ConsumerState<PantryFormScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final stock = ref.watch(pantryStockProvider);
-    final formats = ref.watch(householdFormatsProvider).value;
     final item = widget.item;
     final failure = _failure;
+    final refused =
+        _refused ?? (failure == null ? null : pantryFailureText(l, failure));
+    final canShop =
+        ref.watch(authProvider).value?.canWrite('shopping') ?? false;
+    // Older servers do not know when a batch was bought.
+    final hasBought =
+        _bought != null ||
+        item?.purchasedOn != null ||
+        (ref.watch(serverSinceProvider((2, 104))).value ?? false);
     final categories = [
       ...stock.categories,
       if (!stock.categories.contains(_category)) _category,
@@ -255,11 +394,11 @@ class _PantryFormScreenState extends ConsumerState<PantryFormScreen> {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            if (failure != null)
+            if (refused != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  pantryFailureText(l, failure),
+                  refused,
                   key: const ValueKey('pantry failure'),
                   style: TextStyle(color: scheme.error),
                 ),
@@ -326,59 +465,83 @@ class _PantryFormScreenState extends ConsumerState<PantryFormScreen> {
                 ),
               ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<int?>(
-              key: const ValueKey('pantry location'),
-              initialValue: location,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: l.pantryLocation),
-              items: [
-                DropdownMenuItem(value: null, child: Text(l.pantryUnlocated)),
-                for (final place in locations)
-                  DropdownMenuItem(
-                    value: place.id,
-                    child: Text(pantryLocationName(l, place.name)),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<int?>(
+                    key: const ValueKey('pantry location'),
+                    initialValue: location,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: l.pantryLocation),
+                    items: [
+                      DropdownMenuItem(
+                        value: null,
+                        child: Text(l.pantryUnlocated),
+                      ),
+                      for (final place in locations)
+                        DropdownMenuItem(
+                          value: place.id,
+                          child: Text(pantryLocationName(l, place.name)),
+                        ),
+                    ],
+                    onChanged: (value) => setState(() => _location = value),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('pantry new location'),
+                  tooltip: l.pantryAddLocation,
+                  onPressed: _saving ? null : _newLocation,
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    key: const ValueKey('pantry category'),
+                    initialValue: _category,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: l.pantryCategory),
+                    items: [
+                      for (final category in categories)
+                        DropdownMenuItem(
+                          value: category,
+                          child: Text(category),
+                        ),
+                    ],
+                    onChanged: (value) => setState(() => _category = value!),
+                  ),
+                ),
+                if (canShop)
+                  IconButton(
+                    key: const ValueKey('pantry new category'),
+                    tooltip: l.pantryNewCategory,
+                    onPressed: _saving ? null : _newCategory,
+                    icon: const Icon(Icons.add),
                   ),
               ],
-              onChanged: (value) => setState(() => _location = value),
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              key: const ValueKey('pantry category'),
-              initialValue: _category,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: l.pantryCategory),
-              items: [
-                for (final category in categories)
-                  DropdownMenuItem(value: category, child: Text(category)),
-              ],
-              onChanged: (value) => setState(() => _category = value!),
+            _dateField(
+              'pantry expires',
+              label: l.pantryExpires,
+              hint: l.pantryExpiresHint,
+              value: _expires,
+              onPick: _pickDate,
+              onClear: () => setState(() => _expires = null),
             ),
-            const SizedBox(height: 12),
-            InputDecorator(
-              decoration: InputDecoration(
-                labelText: l.pantryExpires,
-                helperText: l.pantryExpiresHint,
-                helperMaxLines: 3,
-                suffixIcon: _expires == null
-                    ? null
-                    : IconButton(
-                        key: const ValueKey('pantry expires clear'),
-                        tooltip: MaterialLocalizations.of(context)
-                            .deleteButtonTooltip,
-                        icon: const Icon(Icons.clear),
-                        onPressed: () => setState(() => _expires = null),
-                      ),
+            if (hasBought) ...[
+              const SizedBox(height: 12),
+              _dateField(
+                'pantry purchased',
+                label: l.pantryPurchased,
+                value: _bought,
+                onPick: _pickBought,
+                onClear: () => setState(() => _bought = null),
               ),
-              child: InkWell(
-                key: const ValueKey('pantry expires'),
-                onTap: _pickDate,
-                child: Text(
-                  _expires == null
-                      ? '–'
-                      : numericDate(DateTime.parse(_expires!), formats),
-                ),
-              ),
-            ),
+            ],
             ExpansionTile(
               key: const ValueKey('pantry more'),
               tilePadding: EdgeInsets.zero,
@@ -417,6 +580,88 @@ class _PantryFormScreenState extends ConsumerState<PantryFormScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _dateField(
+    String key, {
+    required String label,
+    required String? value,
+    required VoidCallback onPick,
+    required VoidCallback onClear,
+    String? hint,
+  }) {
+    final formats = ref.watch(householdFormatsProvider).value;
+    return InkWell(
+      key: ValueKey(key),
+      onTap: onPick,
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          helperText: hint,
+          helperMaxLines: 3,
+          suffixIcon: value == null
+              ? null
+              : IconButton(
+                  key: ValueKey('$key clear'),
+                  tooltip: MaterialLocalizations.of(context)
+                      .deleteButtonTooltip,
+                  icon: const Icon(Icons.clear),
+                  onPressed: onClear,
+                ),
+        ),
+        child: Text(
+          value == null ? '–' : numericDate(DateTime.parse(value), formats),
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks for the name of a place or category.
+class _NameDialog extends StatefulWidget {
+  const _NameDialog({required this.title});
+
+  final String title;
+
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  final _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        key: const ValueKey('pantry new name'),
+        controller: _name,
+        autofocus: true,
+        maxLength: 100,
+        textCapitalization: TextCapitalization.sentences,
+        onSubmitted: (name) => Navigator.pop(context, name),
+        decoration: InputDecoration(labelText: l.recipeName),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('pantry new save'),
+          onPressed: () => Navigator.pop(context, _name.text),
+          child: Text(l.add),
+        ),
+      ],
     );
   }
 }

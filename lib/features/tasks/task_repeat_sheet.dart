@@ -57,6 +57,7 @@ class TaskRepeatSheet extends StatefulWidget {
     required this.repeat,
     required this.fromCompletion,
     this.dueDate,
+    this.routine = false,
   });
 
   /// What the task has now; a foreign rule is never handed in.
@@ -65,6 +66,10 @@ class TaskRepeatSheet extends StatefulWidget {
 
   /// The due date of the form, `YYYY-MM-DD`, where the end starts from.
   final String? dueDate;
+
+  /// The interval of a routine decides itself where the next turn counts
+  /// from.
+  final bool routine;
 
   @override
   State<TaskRepeatSheet> createState() => _TaskRepeatSheetState();
@@ -265,14 +270,19 @@ class _TaskRepeatSheetState extends State<TaskRepeatSheet> {
                     subtitle: Text(numericDate(end)),
                     onTap: _pickUntil,
                   ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l.taskRepeatFromCompletion),
-                  subtitle: Text(l.taskRepeatFromCompletionHint, style: muted),
-                  value: _fromCompletion,
-                  onChanged: (on) => setState(() => _fromCompletion = on),
-                ),
+                if (!widget.routine) ...[
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l.taskRepeatFromCompletion),
+                    subtitle: Text(
+                      l.taskRepeatFromCompletionHint,
+                      style: muted,
+                    ),
+                    value: _fromCompletion,
+                    onChanged: (on) => setState(() => _fromCompletion = on),
+                  ),
+                ],
               ],
               const SizedBox(height: 16),
               FilledButton(

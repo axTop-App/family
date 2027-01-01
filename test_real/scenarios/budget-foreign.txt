@@ -1,0 +1,27 @@
+# Accounts in another currency: what the sums convert, and what has no rate.
+ben POST /budget/accounts {"name":"Giro","starting_balance":0} > giro
+ben POST /budget/accounts {"name":"Franken","currency":"CHF","starting_balance":0} > francs
+ben POST /budget/accounts {"name":"Kronen","currency":"SEK","starting_balance":0} > crowns
+ben GET /budget/accounts?include_archived=1
+ben GET /budget/summary?month={month}
+ben GET /budget/plans?month={month}
+ben GET /budget/stats?range=month&anchor={today}
+ben POST /budget {"title":"Gehalt","amount":2500,"date":"{today}","category":"Erwerbseinkommen","account_id":"{giro}"}
+ben GET /budget/summary?month={month}
+ben POST /budget {"title":"Brot","amount":-7.2,"date":"{today}","category":"food","account_id":"{francs}"}
+ben POST /budget {"title":"Honorar","amount":100,"date":"{today}","category":"Erwerbseinkommen","account_id":"{francs}"}
+ben GET /budget/summary?month={month}
+ben GET /budget/plans?month={month}
+ben GET /budget/stats?range=week&anchor={today}
+ben GET /budget/stats?range=month&anchor={today}
+ben GET /budget/stats?range=year&anchor={today}
+# A second currency, and one that is only expected.
+ben POST /budget {"title":"Kaffee","amount":-55,"date":"{today}","category":"food","account_id":"{crowns}"}
+ben POST /budget {"title":"Hotel","amount":-900,"date":"{today}","category":"food","account_id":"{crowns}","is_pending":true}
+ben GET /budget/summary?month={month}
+ben GET /budget/plans?month={month}
+ben GET /budget/stats?range=month&anchor={today}
+# Something before, for the comparison.
+ben POST /budget {"title":"Früher","amount":-20,"date":"{month-1}-15","category":"food","account_id":"{francs}"}
+ben GET /budget/stats?range=month&anchor={today}
+ben GET /budget/stats?range=year&anchor={today}

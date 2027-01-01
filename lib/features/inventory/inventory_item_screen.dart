@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/icons/category_icon.dart';
+import '../../core/icons/lucide.dart';
 import '../../core/documents/documents_held.dart';
 import '../../core/inventory/inventory_held.dart';
 import '../../core/widgets/pull_to_sync.dart';
@@ -687,9 +689,21 @@ class InventoryItemView extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-          child: Text(
-            inventoryCategoryName(l, category),
-            style: TextStyle(color: muted),
+          child: Row(
+            children: [
+              LucideIcon(
+                iconOr(category?.icon, packageIcon),
+                size: 16,
+                color: muted,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  inventoryCategoryName(l, category),
+                  style: TextStyle(color: muted),
+                ),
+              ),
+            ],
           ),
         ),
         if (item.dates.isNotEmpty) ...[

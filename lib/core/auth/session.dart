@@ -235,6 +235,10 @@ abstract class SessionStore implements ReminderSwitch {
   Future<void> setScreensaverClock(bool on);
   Future<bool> screensaverCover();
   Future<void> setScreensaverCover(bool on);
+
+  /// Whether it starts by itself only in the night hours.
+  Future<bool> screensaverNightOnly();
+  Future<void> setScreensaverNightOnly(bool on);
 }
 
 /// The times an unlocking of the administration can hold, in minutes.
@@ -278,6 +282,7 @@ class SecureSessionStore implements SessionStore {
   static const _screensaverIdleKey = 'screensaver_idle';
   static const _screensaverClockKey = 'screensaver_clock';
   static const _screensaverCoverKey = 'screensaver_cover';
+  static const _screensaverNightOnlyKey = 'screensaver_night_only';
 
   @override
   Future<Session?> read() async {
@@ -447,4 +452,13 @@ class SecureSessionStore implements SessionStore {
   Future<void> setScreensaverCover(bool on) => on
       ? _storage.write(key: _screensaverCoverKey, value: '1')
       : _storage.delete(key: _screensaverCoverKey);
+
+  @override
+  Future<bool> screensaverNightOnly() async =>
+      await _storage.read(key: _screensaverNightOnlyKey) == '1';
+
+  @override
+  Future<void> setScreensaverNightOnly(bool on) => on
+      ? _storage.write(key: _screensaverNightOnlyKey, value: '1')
+      : _storage.delete(key: _screensaverNightOnlyKey);
 }

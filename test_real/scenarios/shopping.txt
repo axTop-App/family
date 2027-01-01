@@ -37,8 +37,14 @@ ben GET /shopping/{list}/items
 ben GET /shopping/versions
 ben POST /shopping/categories {"name":"Garten"} > garden
 ben PUT /shopping/categories/{garden} {"name":"Garten und Hof"}
+ben PUT /shopping/categories/{garden} {"icon":"flower-2"}
+ben PUT /shopping/categories/{garden} {"name":"Garten","icon":"leaf"}
+ben POST /shopping/categories {"name":"Tierbedarf","icon":"paw-print"} > pets
+ben PUT /shopping/categories/{pets} {"name":"Tiere"}
+ben PUT /shopping/categories/{pets} {"icon":""}
 ben PATCH /shopping/categories/reorder {"order":[2,1]}
 ben GET /shopping/categories
+ben DELETE /shopping/categories/{pets}
 ben DELETE /shopping/categories/{garden}
 ben GET /shopping/send-recipients
 ben DELETE /shopping/items/{bread}
@@ -55,3 +61,41 @@ ben POST /shopping/{list}/import-meal-plan {"from":"{today}","to":"{today+3}","p
 ben POST /shopping/{list}/import-meal-plan {"from":"{today}","to":"{today+3}"}
 ben GET /shopping/{list}/items
 ben POST /shopping/items/undo-transfer {"ids":[],"ingredient_ids":[]}
+# Where an item is to be bought; it goes along with a copy, unlike where it was.
+ben POST /shopping/stores {"name":"Aldi"} > aldi
+ben POST /shopping/{list}/items {"name":"Kaffee","planned_store_id":"{aldi}"} ^i9 > coffee
+ben PATCH /shopping/items/{coffee} {"planned_store_id":"{store}","store_id":"{aldi}","price_cents":599}
+ben GET /shopping/{list}/items
+ben POST /shopping/{list}/duplicate {"name":"Zweite"} > second
+ben GET /shopping/{second}/items
+ben PATCH /shopping/items/{coffee} {"planned_store_id":"{aldi}"}
+ben DELETE /shopping/stores/{aldi}
+ben GET /shopping/{list}/items
+ben PATCH /shopping/items/{coffee} {"planned_store_id":null}
+# What is usually at home stays off a list unless somebody takes it.
+ben GET /shopping/usual-ingredients
+ben POST /shopping/usual-ingredients {"name":"  Salz "} > salt
+ben POST /shopping/usual-ingredients {"name":"SALZ"}
+ben POST /shopping/usual-ingredients {"name":"Pfeffer"} > pepper
+ben GET /shopping/usual-ingredients
+ben POST /meals {"date":"{today+5}","meal_type":"dinner","title":"Risotto","ingredients":[{"name":"Reis","quantity":"300 g"},{"name":"salz","quantity":"1 TL"},{"name":"Safran"}]} > risotto
+ben POST /shopping/{list}/import-meal-plan {"from":"{today+5}","to":"{today+5}","preview":true}
+ben POST /shopping/{list}/import-meal-plan {"from":"{today+5}","to":"{today+5}","preview":true,"exclude":["safran"],"include":["Salz"]}
+ben POST /shopping/{list}/import-meal-plan {"from":"{today+5}","to":"{today+5}","preview":true,"exclude":["Reis","Safran"]}
+ben POST /shopping/{list}/import-meal-plan {"from":"{today+5}","to":"{today+5}","exclude":["Safran"]}
+ben GET /shopping/{list}/items
+ben POST /shopping/{list}/import-meal-plan {"from":"{today+5}","to":"{today+5}","include":["Salz"],"exclude":["Safran"]}
+ben GET /shopping/{list}/items
+ben POST /meals {"date":"{today+8}","meal_type":"dinner","title":"Ei","ingredients":[{"name":"Salz"},{"name":"Pfeffer"}]} > egg
+ben POST /shopping/{list}/import-meal-plan {"from":"{today+8}","to":"{today+8}","preview":true}
+ben POST /shopping/{list}/import-meal-plan {"from":"{today+8}","to":"{today+8}"}
+ben POST /meals/{egg}/to-shopping-list {"listId":"{list}"}
+ben POST /meals/{risotto}/to-shopping-list {"listId":"{second}"}
+ben POST /meals {"date":"{today+16}","meal_type":"dinner","title":"Suppe","ingredients":[{"name":"Pfeffer"},{"name":"Linsen"}]} > soup
+ben POST /meals/week-to-shopping-list {"listId":"{second}","week":"{today+16}"}
+ben POST /recipes {"title":"Brühe","ingredients":[{"name":"Salz","quantity":"1 TL"},{"name":"Möhren","quantity":"2"}]} > broth
+ben POST /recipes/{broth}/to-shopping-list {"listId":"{second}"}
+ben POST /recipes/{broth}/to-shopping-list {"listId":"{second}"}
+ben GET /shopping/{second}/items
+ben DELETE /shopping/usual-ingredients/{pepper}
+ben GET /shopping/usual-ingredients

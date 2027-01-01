@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/api/server_since.dart';
 import '../../core/budget/budget.dart';
 import '../../core/budget/budget_writer.dart';
 import '../../core/time/clock.dart';
@@ -166,12 +167,19 @@ Future<void> renewBudgetSubscription(
     say(budgetActionFailureText(l, BudgetWriteFailure.signedOut));
     return;
   }
+  // The payment the person sees: booked since, it is not booked again.
+  final since = await ref.read(serverSinceProvider((2, 104)).future);
   final (:failure, :reason, subscription: renewed, :token) = await writer
-      .renewSubscription(subscription.id, key: const Uuid().v4());
+      .renewSubscription(
+        subscription.id,
+        key: const Uuid().v4(),
+        due: since ? subscription.nextPayment : null,
+      );
   if (failure != null) {
     say(switch (reason) {
       'subscriptions_subscription_completed' =>
         l.budgetSubscriptionCompletedError,
+      'subscriptions_no_exchange_rate' => l.budgetSubscriptionNoExchangeRate,
       _ when failure == BudgetWriteFailure.gone => l.budgetSubscriptionGone,
       _ => budgetActionFailureText(l, failure),
     });
@@ -1144,6 +1152,9 @@ class BudgetSubscriptionTile extends StatelessWidget {
       if (s.status == BudgetSubscriptionStatus.paused)
         l.budgetSubscriptionDisabled,
       if (completed) l.budgetSubscriptionCompleted,
+      if (s.autoRenew && !completed) l.budgetSubscriptionAutoRenew,
+      if (!s.bookExpense && s.status == BudgetSubscriptionStatus.active)
+        l.budgetSubscriptionNotBooked,
     ];
     final monthly = budgetSubscriptionMonthly(l, s, base);
     return ListTile(
@@ -1238,6 +1249,20 @@ class BudgetSubscriptionSheet extends ConsumerWidget {
                 '${_day(s.nextPayment)} · '
                 '${budgetSubscriptionDue(l, s, ref.watch(clockProvider))}',
               ),
+            if (s.autoRenew && s.status != BudgetSubscriptionStatus.completed)
+              line(
+                Icons.autorenew,
+                l.budgetSubscriptionAutoRenew,
+                s.bookExpense
+                    ? l.budgetSubscriptionAutoRenewHint
+                    : l.budgetSubscriptionAutoRenewHintUnbooked,
+              ),
+            if (!s.bookExpense)
+              line(
+                Icons.money_off,
+                l.budgetSubscriptionBookExpense,
+                l.budgetSubscriptionNotBooked,
+              ),
             line(Icons.flag_outlined, l.budgetSubscriptionEnd, end),
             line(
               Icons.notifications_outlined,
@@ -1256,7 +1281,7 @@ class BudgetSubscriptionSheet extends ConsumerWidget {
               l.budgetSubscriptionPaymentMethod,
               budgetSubscriptionPaymentLabel(l, s),
             ),
-            if (account != null)
+            if (account != null && s.bookExpense)
               line(
                 Icons.account_balance_outlined,
                 l.budgetDetailAccount,

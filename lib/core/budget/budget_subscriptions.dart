@@ -14,6 +14,9 @@ String? _text(Object? value) =>
 
 int? _int(Object? value) => value is int ? value : null;
 
+List<String> _days(Object? value) =>
+    value is List ? [...value.whereType<String>()] : const [];
+
 /// Where a subscription stands.
 enum BudgetSubscriptionStatus {
   active,
@@ -74,6 +77,11 @@ class BudgetSubscription {
     this.occurrenceCount,
     this.occurrencesDone = 0,
     this.createdBy,
+    this.autoRenew = false,
+    this.bookExpense = true,
+    this.neverStarted = false,
+    this.paidDays = const [],
+    this.countedDays = const [],
   });
 
   final int id;
@@ -149,6 +157,21 @@ class BudgetSubscription {
   /// Who added it; with the owner the one who may change it where the
   /// budget is personal.
   final int? createdBy;
+
+  /// The server books each payment on its due day by itself (from 2.104.0).
+  final bool autoRenew;
+
+  /// Its payments are expenses in the budget; off they are only counted
+  /// (from 2.104.0).
+  final bool bookExpense;
+
+  /// Added switched off, and never on since.
+  final bool neverStarted;
+
+  /// The due days paid already, `YYYY-MM-DD`, and those counted while
+  /// nothing was booked; only for who may change it.
+  final List<String> paidDays;
+  final List<String> countedDays;
 
   /// The colour it is drawn in: its brand's, its category's, else the
   /// web app's teal.
@@ -227,6 +250,11 @@ class BudgetSubscription {
       occurrenceCount: _int(json['occurrence_count']),
       occurrencesDone: _int(json['occurrences_done']) ?? 0,
       createdBy: _int(json['created_by']),
+      autoRenew: json['auto_renew'] == true || json['auto_renew'] == 1,
+      bookExpense: json['book_expense'] != false && json['book_expense'] != 0,
+      neverStarted: json['never_started'] == true || json['never_started'] == 1,
+      paidDays: _days(json['paid_days']),
+      countedDays: _days(json['counted_days']),
     );
   }
 }
@@ -462,7 +490,7 @@ DateTime _addMonths(DateTime date, int count) {
 DateTime _nextDue(DateTime date, String cycle, int interval) => switch (cycle) {
   'daily' => DateTime(date.year, date.month, date.day + interval),
   'weekly' => DateTime(date.year, date.month, date.day + 7 * interval),
-  'yearly' => DateTime(date.year + interval, date.month, date.day),
+  'yearly' => _addMonths(date, 12 * interval),
   _ => _addMonths(date, interval),
 };
 

@@ -14,9 +14,12 @@ import 'package:yuvomi_mobile/core/providers.dart';
 import 'package:yuvomi_mobile/core/sync/outbox.dart';
 import 'package:yuvomi_mobile/core/sync/sync_engine.dart';
 import 'package:yuvomi_mobile/core/tasks/task_archive.dart';
+import 'package:yuvomi_mobile/core/areas/day_keys.dart' show dayKey;
+import 'package:yuvomi_mobile/core/tasks/task_filter.dart';
 import 'package:yuvomi_mobile/core/tasks/task_history.dart';
 import 'package:yuvomi_mobile/features/tasks/task_archive_screen.dart';
 import 'package:yuvomi_mobile/features/tasks/task_history_screen.dart';
+import 'package:yuvomi_mobile/features/tasks/task_stats_section.dart';
 import 'package:yuvomi_mobile/features/tasks/tasks_repository.dart';
 import 'package:yuvomi_mobile/l10n/app_localizations.dart';
 
@@ -347,7 +350,7 @@ void main() {
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await db.batch((b) {
-        b.insertAll(db.members, [
+        b.insertAllOnConflictUpdate(db.members, [
           MembersCompanion.insert(
             id: const Value(1),
             displayName: 'Ada',
@@ -504,6 +507,128 @@ void main() {
         find.text('Von dieser Person nichts aufgezeichnet'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('the days counted: a chart of the range, a touch names the '
+        'day, another range is asked for', (tester) async {
+      final bad = server.addTask('Bad');
+      for (final days in [0, 0, 2, 9]) {
+        server.addCompletion(bad, at: ago(Duration(days: days)));
+      }
+      await show(tester, const TaskHistoryScreen());
+      expect(server.queries['GET /tasks/stats']?['days'], '30');
+      expect(find.text('Erledigt pro Tag'), findsOneWidget);
+      expect(find.text('Höchstwert: 2'), findsOneWidget);
+      double bar(int index) =>
+          tester.getSize(find.byKey(ValueKey('task day $index'))).height;
+      expect(bar(29), TaskDayChart.height - 1);
+      expect(bar(27), bar(29) / 2);
+      expect(bar(28), 0);
+
+      await tester.tapAt(
+        tester.getBottomRight(find.byKey(const ValueKey('task day 27'))) -
+            const Offset(4, 4),
+      );
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('task chart said'))).data,
+        endsWith(': 1'),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('task stats 7')));
+      await settle(tester);
+      expect(server.queries['GET /tasks/stats']?['days'], '7');
+      expect(find.byKey(const ValueKey('task day 6')), findsOneWidget);
+      expect(find.byKey(const ValueKey('task day 7')), findsNothing);
+      expect(find.text('Höchstwert: 2'), findsOneWidget);
+    });
+
+    testWidgets('the three numbers follow the list, not its status', (
+      tester,
+    ) async {
+      server.addTask('Bad', assignee: 1);
+      server.addTask('Fenster', assignee: 2);
+      server.addTask('Flur', assignee: 1, status: 'in_progress');
+      final done = server.addTask('Keller', assignee: 1, status: 'done');
+      server.addTask('Fach', parent: done);
+      // Each turn done would count, so routines stay out.
+      server.addTask('Lüften', rule: 'FREQ=DAILY', routine: true);
+      await tester.runAsync(engine.run);
+
+      int count(String key) => int.parse(
+        tester.widget<Text>(find.byKey(ValueKey('task count $key'))).data!,
+      );
+      const note =
+          'Die drei Zahlen folgen den Filtern deiner Aufgabenliste, das '
+          'Diagramm nicht.';
+      await show(tester, const TaskHistoryScreen());
+      expect((count('open'), count('in_progress'), count('done')), (2, 1, 1));
+      expect(find.text(note), findsNothing);
+      expect(
+        find.text('In diesen Tagen wurde nichts erledigt.'),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await show(
+        tester,
+        const TaskHistoryScreen(
+          selection: TaskSelection(
+            onlyMine: true,
+            filter: TaskFilter(statuses: {'done'}),
+          ),
+        ),
+      );
+      expect((count('open'), count('in_progress'), count('done')), (1, 1, 1));
+      expect(find.text(note), findsOneWidget);
+    });
+
+    testWidgets('what is due by today lists routines too, the numbers do '
+        'not', (tester) async {
+      final today = dayKey(DateTime.now());
+      server
+        ..addTask('Müll', due: today)
+        ..addTask('Blumen', rule: 'FREQ=DAILY', routine: true, due: today);
+      await tester.runAsync(engine.run);
+      await show(
+        tester,
+        const TaskHistoryScreen(
+          selection: TaskSelection(filter: TaskFilter(dueToday: true)),
+        ),
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('task count open'))).data,
+        '1',
+      );
+    });
+
+    testWidgets('numbers that cannot be read leave the history and a way '
+        'back', (tester) async {
+      server.addCompletion(server.addTask('Bad'), at: ago(Duration.zero));
+      server.statsBroken = true;
+      await show(tester, const TaskHistoryScreen());
+      expect(
+        find.text('Statistik konnte nicht geladen werden'),
+        findsOneWidget,
+      );
+      expect(find.text('Bad'), findsOneWidget);
+
+      server.statsBroken = false;
+      await tester.tap(find.byKey(const ValueKey('task stats retry')));
+      await settle(tester);
+      expect(find.text('Höchstwert: 1'), findsOneWidget);
+    });
+
+    testWidgets('an older server does not count: the history alone', (
+      tester,
+    ) async {
+      server.version = '2.95.0';
+      server.addCompletion(server.addTask('Bad'), at: ago(Duration.zero));
+      await show(tester, const TaskHistoryScreen());
+
+      expect(find.text('Bad'), findsOneWidget);
+      expect(find.text('Erledigt pro Tag'), findsNothing);
+      expect(server.requests, isNot(contains('GET /tasks/stats')));
     });
 
     testWidgets('the history without a connection', (tester) async {

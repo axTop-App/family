@@ -158,6 +158,7 @@ class InventoryCategory {
     this.name,
     this.builtIn = false,
     this.tracksOdometer = false,
+    this.icon,
   });
 
   final String key;
@@ -170,6 +171,9 @@ class InventoryCategory {
   /// Whether things of this category have a reading of kilometres or miles.
   final bool tracksOdometer;
 
+  /// A name of the Lucide set.
+  final String? icon;
+
   static InventoryCategory? fromRow(Map<String, dynamic> row) {
     final key = row['key'];
     if (row.containsKey('category') || key is! String || key.isEmpty) {
@@ -180,6 +184,7 @@ class InventoryCategory {
       name: _text(row['name']),
       builtIn: _text(row['label_key']) != null,
       tracksOdometer: _flag(row['tracks_odometer']),
+      icon: _text(row['icon']),
     );
   }
 }

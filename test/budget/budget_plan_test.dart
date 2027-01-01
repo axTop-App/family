@@ -199,6 +199,25 @@ void main() {
       expect(find.text('Sparziel festlegen'), findsOneWidget);
     });
 
+    testWidgets('what is converted and what lacks a rate is said, also where '
+        'nothing is left of it', (tester) async {
+      final dollar = server.addBudgetAccount('Dollar', currency: 'USD');
+      final yen = server.addBudgetAccount('Yen', currency: 'JPY');
+      server
+        ..budgetSubscriptionRates['USD>EUR'] = 0.5
+        ..addBudgetEntry('Imbiss', -10, '2026-12-09', accountId: dollar)
+        ..addBudgetEntry('Ramen', -900, '2026-12-08', accountId: yen);
+      await pump(tester);
+      expect(text('63,57 € / 50,00 €'), findsOneWidget);
+      expect(
+        find.text(
+          'Umgerechnet zu Kursen vom 13.12.2026. Nicht enthalten, weil ein '
+          'Wechselkurs fehlt: −900\u00a0¥',
+        ),
+        findsOne,
+      );
+    });
+
     testWidgets('a month gone by is measured against the plan of today and '
         'not judged', (tester) async {
       await pump(tester);

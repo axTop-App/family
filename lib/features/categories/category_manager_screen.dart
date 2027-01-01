@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/server_since.dart';
 import '../../core/categories/category_admin.dart';
+import '../../core/icons/category_icon.dart';
+import '../../core/icons/lucide.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -82,13 +85,13 @@ String categoryErrorText(
 };
 
 /// A category as the page shows it: its key for the server, its label,
-/// and an icon where the area has one.
+/// and the name of its icon where the area has one.
 class ManagedCategory {
   const ManagedCategory({required this.key, required this.label, this.icon});
 
   final String key;
   final String label;
-  final IconData? icon;
+  final String? icon;
 }
 
 /// The household's categories of one area, or its stores: add, rename,
@@ -101,6 +104,7 @@ class CategoryManagerScreen extends ConsumerStatefulWidget {
     required this.categories,
     required this.texts,
     this.reorderable = true,
+    this.iconFallback,
   });
 
   final CategoryAdmin Function(WidgetRef ref) admin;
@@ -114,6 +118,10 @@ class CategoryManagerScreen extends ConsumerStatefulWidget {
   /// Whether the order can be changed; stores are kept by name.
   final bool reorderable;
 
+  /// The icon of an entry without one. Only an area that names it shows
+  /// icons; its admin is a [CategoryIconAdmin].
+  final String? iconFallback;
+
   @override
   ConsumerState<CategoryManagerScreen> createState() =>
       _CategoryManagerScreenState();
@@ -124,6 +132,9 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
   var _loaded = false;
   CategoryException? _error;
   var _busy = false;
+
+  /// The icon for the category about to be added.
+  String? _icon;
 
   /// The order while it is on its way to the server.
   List<ManagedCategory>? _moving;
@@ -177,11 +188,42 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
   Future<void> _add() async {
     final name = _name.text.trim();
     if (name.isEmpty || _busy) return;
+    final icon = _icon;
     final added = await _run(
-      (admin) => admin.add(name),
+      (admin) => admin is CategoryIconAdmin && icon != null
+          ? admin.addWithIcon(name, icon)
+          : admin.add(name),
       widget.texts(context.l10n).added,
     );
-    if (added) _name.clear();
+    if (!added) return;
+    _name.clear();
+    if (mounted) setState(() => _icon = null);
+  }
+
+  Future<void> _chooseNewIcon(String fallback) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final icon = await pickCategoryIcon(
+      context,
+      name: _icon,
+      fallback: fallback,
+    );
+    if (icon != null && mounted) setState(() => _icon = icon);
+  }
+
+  Future<void> _chooseIcon(ManagedCategory category, String fallback) async {
+    final l = context.l10n;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final icon = await pickCategoryIcon(
+      context,
+      name: category.icon,
+      fallback: fallback,
+    );
+    if (icon == null || !mounted) return;
+    await _run((admin) async {
+      if (admin is CategoryIconAdmin) {
+        await admin.chooseIcon(category.key, icon);
+      }
+    }, l.categoryIconSaved);
   }
 
   Future<void> _rename(ManagedCategory category) async {
@@ -236,6 +278,11 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
     final muted = theme.colorScheme.onSurfaceVariant;
     final stored = widget.categories(ref, l);
     final shown = _moving ?? stored;
+    final fallback = widget.iconFallback;
+    // Older servers take no icon of a category.
+    final chooseIcon =
+        fallback != null &&
+        (ref.watch(serverSinceProvider((2, 104))).value ?? false);
 
     final Widget body;
     if (_error != null && !_loaded) {
@@ -267,6 +314,13 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
             const SizedBox(height: 12),
             Row(
               children: [
+                if (chooseIcon)
+                  IconButton(
+                    key: const ValueKey('category new icon'),
+                    tooltip: l.categoryIconNew,
+                    icon: LucideIcon(iconOr(_icon, fallback)),
+                    onPressed: _busy ? null : () => _chooseNewIcon(fallback),
+                  ),
                 Expanded(
                   child: TextField(
                     controller: _name,
@@ -292,7 +346,7 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
       );
       final tiles = [
         for (final (index, category) in shown.indexed)
-          _categoryTile(category, index, muted, texts),
+          _categoryTile(category, index, muted, texts, chooseIcon),
       ];
       body = widget.reorderable
           ? ReorderableListView(
@@ -322,9 +376,11 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
     int index,
     Color muted,
     ManagerTexts texts,
+    bool chooseIcon,
   ) {
     final l = context.l10n;
     final label = category.label;
+    final fallback = widget.iconFallback;
     return ListTile(
       key: ValueKey(category.key),
       leading: widget.reorderable
@@ -338,12 +394,31 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
               ),
             )
           : null,
-      title: category.icon == null
+      title: fallback == null
           ? Text(label)
           : Row(
               children: [
-                Icon(category.icon, size: 20, color: muted),
-                const SizedBox(width: 12),
+                if (chooseIcon)
+                  IconButton(
+                    key: ValueKey('category icon ${category.key}'),
+                    tooltip: l.categoryIconNamed(label),
+                    icon: LucideIcon(
+                      iconOr(category.icon, fallback),
+                      size: 20,
+                      color: muted,
+                    ),
+                    onPressed: _busy
+                        ? null
+                        : () => _chooseIcon(category, fallback),
+                  )
+                else ...[
+                  LucideIcon(
+                    iconOr(category.icon, fallback),
+                    size: 20,
+                    color: muted,
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(child: Text(label)),
               ],
             ),

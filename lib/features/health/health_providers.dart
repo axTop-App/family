@@ -41,6 +41,9 @@ String healthFailureText(AppLocalizations l, HealthFailure failure) =>
       HealthFailure.outOfRange => l.healthFaultRange,
       HealthFailure.invalidUnit => l.healthFailInvalidUnit,
       HealthFailure.typeGone => l.preventionRecFailTypeGone,
+      HealthFailure.noServings => l.recipeAteNeedsServings,
+      HealthFailure.recipeGone => l.recipeFailGone,
+      HealthFailure.noRecipes => l.recipeFailNoAccess,
       HealthFailure.invalid => l.inventoryFailInvalid,
       HealthFailure.refused => l.noteFailRefused,
     };

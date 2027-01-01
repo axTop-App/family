@@ -91,6 +91,9 @@ class ShoppingStoreAdmin implements CategoryAdmin {
     if (id != null) {
       await (_db.update(_db.shoppingItems)..where((i) => i.storeId.equals(id)))
           .write(const ShoppingItemsCompanion(storeId: Value(null)));
+      await (_db.update(_db.shoppingItems)
+            ..where((i) => i.plannedStoreId.equals(id)))
+          .write(const ShoppingItemsCompanion(plannedStoreId: Value(null)));
     }
     await refresh();
   }

@@ -37,9 +37,10 @@ bool previewLoadsItself(HouseholdDocument document, {required bool held}) {
 }
 
 /// What the thumbnail of [document] is made of: its picture or the first
-/// page of its PDF, or `null` for none. Only for files the server keeps
-/// itself (a third party's storage would be asked for every card) and only
-/// with a known size within [previewMaxBytes].
+/// page of its PDF, made by the app, or `null` for none. Only for files the
+/// server keeps itself (a third party's storage would be asked for the whole
+/// file, for every card) and only with a known size within
+/// [previewMaxBytes].
 PreviewKind? thumbKindOf(HouseholdDocument document) {
   if (document.backend != 'local') return null;
   final kind = previewKindOf(document.mimeType);
@@ -54,9 +55,20 @@ PreviewKind? thumbKindOf(HouseholdDocument document) {
 bool hasDmsThumb(HouseholdDocument document) =>
     document.dms == DmsLink.linked && document.dmsProvider == 'paperless';
 
+/// Whether the server passes a thumbnail of [document] on, which its storage
+/// has: a Paperless, or a Google Drive for pictures and PDFs (since
+/// v2.104.0; an older server answers that there is none).
+bool hasServerThumb(HouseholdDocument document) =>
+    hasDmsThumb(document) ||
+    (document.backend == 'google_drive' &&
+        switch (previewKindOf(document.mimeType)) {
+          PreviewKind.image || PreviewKind.pdf => true,
+          _ => false,
+        });
+
 /// Whether [document] gets a thumbnail at all.
 bool hasThumb(HouseholdDocument document) =>
-    hasDmsThumb(document) || thumbKindOf(document) != null;
+    hasServerThumb(document) || thumbKindOf(document) != null;
 
 /// Tells one state of a file from the next: a replaced file carries a new
 /// `updated_at`, and with it a new thumbnail.

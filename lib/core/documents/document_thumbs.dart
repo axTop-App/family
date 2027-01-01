@@ -175,7 +175,7 @@ class DocumentThumbs implements ThumbSource {
   Future<({Uint8List? bytes, bool keep})> _make(
     HouseholdDocument document,
   ) async {
-    if (hasDmsThumb(document)) {
+    if (hasServerThumb(document)) {
       final got = await opener.thumbnail(document);
       final bytes = got.bytes;
       if (bytes == null) return (bytes: null, keep: !got.offline);

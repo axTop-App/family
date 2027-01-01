@@ -65,6 +65,7 @@ String reminderChannelName(AppLocalizations l, ReminderChannel channel) =>
       ReminderChannel.calendar => l.moduleCalendar,
       ReminderChannel.household => l.reminderChannelHousehold,
       ReminderChannel.health => l.moduleHealth,
+      ReminderChannel.summary => l.dailySummaryTitle,
     };
 
 String reminderChannelDescription(
@@ -75,6 +76,7 @@ String reminderChannelDescription(
   ReminderChannel.calendar => l.reminderChannelCalendarDescription,
   ReminderChannel.household => l.reminderChannelHouseholdDescription,
   ReminderChannel.health => l.reminderChannelHealthDescription,
+  ReminderChannel.summary => l.dailySummaryChannelDescription,
 };
 
 /// Title and body of the notification for [reminder], worded like the web

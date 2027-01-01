@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yuvomi_mobile/core/api/api_client.dart';
@@ -32,6 +35,21 @@ class _Clock extends ClockNotifier {
   DateTime build() => _clock;
 }
 
+/// Holds back the list of the photos while [gate] is set.
+class _SlowList extends http.BaseClient {
+  _SlowList(this.inner);
+
+  final http.Client inner;
+  Completer<void>? gate;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final answer = await inner.send(request);
+    if (request.url.path.endsWith('/screensaver/photos')) await gate?.future;
+    return answer;
+  }
+}
+
 Session _session({bool display = false}) => Session(
   server: Uri.parse('https://yuvomi.test'),
   credential: 'device-credential',
@@ -55,12 +73,14 @@ void main() {
   late FakeServer server;
   late AppDatabase db;
   late MemorySessionStore store;
+  late _SlowList client;
 
   setUp(() {
     _clock = DateTime(2026, 12, 20, 15, 30);
     server = FakeServer()
       ..userId = 2
       ..screensaverOn = true;
+    client = _SlowList(server.client);
     db = AppDatabase(NativeDatabase.memory());
     store = MemorySessionStore(_session())..idle = 60;
   });
@@ -68,7 +88,7 @@ void main() {
   List<Override> overrides() => [
     sessionStoreProvider.overrideWithValue(store),
     databaseProvider.overrideWithValue(db),
-    httpClientFactoryProvider.overrideWithValue(() => server.client),
+    httpClientFactoryProvider.overrideWithValue(() => client),
     reminderNotifierProvider.overrideWithValue(FakeNotifier()),
     backgroundJobsProvider.overrideWithValue(FakeJobs()),
     clockProvider.overrideWith(_Clock.new),
@@ -183,6 +203,7 @@ void main() {
         idleSeconds: 120,
         clock: false,
         cover: true,
+        nightOnly: false,
       ));
       expect(c.read(nightHoursProvider), (from: 21, until: 7));
 
@@ -204,17 +225,62 @@ void main() {
         idleSeconds: 300,
         clock: true,
         cover: false,
+        nightOnly: false,
       ));
       final own = c.read(ownScreensaverProvider.notifier);
       await own.setIdle(60);
       await own.setClock(false);
       await own.setCover(true);
+      await own.setNightOnly(true);
       expect(store.idle, 60);
       expect(store.clock, isFalse);
       expect(store.cover, isTrue);
+      expect(store.nightOnly, isTrue);
       await own.setIdle(300);
       expect(store.idle, isNull);
-      expect(c.read(screensaverLookProvider).idleSeconds, 300);
+      expect(c.read(screensaverLookProvider), (
+        idleSeconds: 300,
+        clock: false,
+        cover: true,
+        nightOnly: true,
+      ));
+      await own.setIdle(0);
+      expect(store.idle, 0);
+      c.invalidate(ownScreensaverProvider);
+      expect((await c.read(ownScreensaverProvider.future)), (
+        idleSeconds: 0,
+        clock: false,
+        cover: true,
+        nightOnly: true,
+      ));
+    });
+
+    test('a display takes "only at night" from its settings', () async {
+      store = MemorySessionStore(_session(display: true));
+      final c = ProviderContainer(overrides: overrides());
+      addTearDown(() async {
+        c.dispose();
+        await db.close();
+      });
+      await c.read(authProvider.future);
+      c.listen(screensaverLookProvider, (_, _) {});
+      await keepScreensaverPreferences(db, {
+        displaySettingsKey: {
+          'night_from': 21,
+          'night_until': 7,
+          'idle_seconds': 0,
+          'show_clock': true,
+          'cover_photo': false,
+          'night_only': true,
+        },
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(c.read(screensaverLookProvider), (
+        idleSeconds: 0,
+        clock: true,
+        cover: false,
+        nightOnly: true,
+      ));
     });
   });
 
@@ -383,6 +449,190 @@ void main() {
         0.5,
       );
       expect(tester.widget<Image>(find.byType(Image)).fit, BoxFit.cover);
+    });
+
+    testWidgets('set to never, only a hand starts them, and they stay until '
+        'a touch', (tester) async {
+      store.idle = 0;
+      final c = await show(tester);
+      await wait(tester, const Duration(minutes: 20));
+      expect(saver, findsNothing);
+
+      unawaited(c.read(screensaverControlProvider).preview());
+      await wait(tester, const Duration(seconds: 41));
+      expect(saver, findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await wait(tester, const Duration(minutes: 20));
+      expect(saver, findsNothing);
+    });
+
+    testWidgets('set to never while they show, they end with the next '
+        'photo', (tester) async {
+      final c = await show(tester);
+      await wait(tester, const Duration(seconds: 61));
+      await c.read(ownScreensaverProvider.notifier).setIdle(0);
+      await tester.pump();
+      expect(saver, findsOneWidget);
+      await wait(tester, const Duration(seconds: 20));
+      expect(saver, findsNothing);
+      await wait(tester, const Duration(minutes: 20));
+      expect(saver, findsNothing);
+    });
+
+    testWidgets('only in the night hours: by day nothing, the night begins '
+        'without a touch and ends with a photo', (tester) async {
+      store.nightOnly = true;
+      _clock = DateTime(2026, 12, 20, 21, 58);
+      final c = await show(tester);
+      await wait(tester, const Duration(seconds: 61));
+      expect(saver, findsNothing);
+      expect(server.requests, isNot(contains('GET /screensaver/photos')));
+
+      void at(DateTime time) {
+        _clock = time;
+        c.invalidate(clockProvider);
+      }
+
+      at(DateTime(2026, 12, 20, 22, 1));
+      await wait(tester, const Duration(seconds: 61));
+      expect(saver, findsOneWidget);
+
+      at(DateTime(2026, 12, 21, 5, 59));
+      await wait(tester, const Duration(seconds: 20));
+      expect(saver, findsOneWidget);
+      at(DateTime(2026, 12, 21, 6));
+      await wait(tester, const Duration(seconds: 20));
+      expect(saver, findsNothing);
+      await wait(tester, const Duration(seconds: 61));
+      expect(saver, findsNothing);
+    });
+
+    testWidgets('started by hand by day they stay; they end with a night '
+        'they have seen', (tester) async {
+      store.nightOnly = true;
+      final c = await show(tester);
+      unawaited(c.read(screensaverControlProvider).preview());
+      await wait(tester, const Duration(seconds: 41));
+      expect(saver, findsOneWidget);
+
+      _clock = DateTime(2026, 12, 20, 23);
+      c.invalidate(clockProvider);
+      await wait(tester, const Duration(seconds: 20));
+      expect(saver, findsOneWidget);
+      _clock = DateTime(2026, 12, 21, 7);
+      c.invalidate(clockProvider);
+      await wait(tester, const Duration(seconds: 20));
+      expect(saver, findsNothing);
+    });
+
+    testWidgets('started by hand without "only at night" the end of the '
+        'night leaves them', (tester) async {
+      _clock = DateTime(2026, 12, 20, 23);
+      final c = await show(tester);
+      unawaited(c.read(screensaverControlProvider).preview());
+      await wait(tester, const Duration(seconds: 21));
+      _clock = DateTime(2026, 12, 21, 7);
+      c.invalidate(clockProvider);
+      await wait(tester, const Duration(seconds: 21));
+      expect(saver, findsOneWidget);
+    });
+
+    int asked() =>
+        server.requests.where((r) => r == 'GET /screensaver/photos').length;
+
+    testWidgets('after thirty photos, in full rounds, others are asked for; '
+        'without an answer these go on', (tester) async {
+      await show(tester);
+      await wait(tester, const Duration(seconds: 61));
+      expect(asked(), 1);
+      // The first showed at once: 28 more make 29.
+      for (var i = 0; i < 28; i++) {
+        await wait(tester, const Duration(seconds: 20));
+      }
+      expect(asked(), 1);
+      server.screensaverPhotos = [
+        {
+          'id': '44444444-4444-4444-8444-444444444444',
+          'takenAt': null,
+          'city': 'Aachen',
+          'country': null,
+        },
+      ];
+      server.brokenScreensaverPhotos.clear();
+      await tester.pump(const Duration(seconds: 20));
+      // Gone for the server by now, so the last photo of the old ones
+      // takes them down; the next start shows the new.
+      await wait(tester, const Duration(seconds: 1));
+      expect(asked(), 2);
+    });
+
+    testWidgets('four photos go round eight times, and an empty answer '
+        'leaves them going on', (tester) async {
+      server.screensaverPhotos = [
+        ...server.screensaverPhotos,
+        {
+          'id': '44444444-4444-4444-8444-444444444444',
+          'takenAt': null,
+          'city': 'Aachen',
+          'country': null,
+        },
+      ];
+      await show(tester);
+      await wait(tester, const Duration(seconds: 61));
+      server.screensaverListed = [];
+      // The first showed at once: 30 more make 31.
+      for (var i = 0; i < 30; i++) {
+        await wait(tester, const Duration(seconds: 20));
+      }
+      expect(asked(), 1);
+      await wait(tester, const Duration(seconds: 20));
+      expect(asked(), 2);
+      for (var i = 0; i < 3; i++) {
+        await wait(tester, const Duration(seconds: 20));
+      }
+      expect(saver, findsOneWidget);
+      expect(asked(), 2);
+    });
+
+    testWidgets('others are asked for once, however slow the answer', (
+      tester,
+    ) async {
+      await show(tester);
+      await wait(tester, const Duration(seconds: 61));
+      final gate = client.gate = Completer<void>();
+      for (var i = 0; i < 29; i++) {
+        await wait(tester, const Duration(seconds: 20));
+      }
+      expect(asked(), 2);
+      await wait(tester, const Duration(seconds: 20));
+      expect(asked(), 2);
+      expect(saver, findsOneWidget);
+      client.gate = null;
+      gate.complete();
+    });
+
+    testWidgets('without an answer they knock again after the next wait', (
+      tester,
+    ) async {
+      server.brokenScreensaverList = true;
+      await show(tester);
+      await wait(tester, const Duration(seconds: 61));
+      expect(asked(), 1);
+      server.brokenScreensaverList = false;
+      await wait(tester, const Duration(seconds: 61));
+      expect(saver, findsOneWidget);
+    });
+
+    testWidgets('an album without a photo is asked again after ten minutes, '
+        'not after every wait', (tester) async {
+      server.screensaverPhotos = [];
+      await show(tester);
+      await wait(tester, const Duration(seconds: 61));
+      expect(asked(), 1);
+      await wait(tester, const Duration(seconds: 500));
+      expect(asked(), 1);
+      await wait(tester, const Duration(seconds: 101));
+      expect(asked(), 2);
     });
 
     testWidgets('a photo that cannot be had takes them down', (tester) async {

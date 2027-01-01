@@ -249,16 +249,18 @@ class _NotesListState extends State<NotesList> {
 
 /// What a card shows of the text: the first lines that say something,
 /// without the marks of headings, bold and the like; an entry of a list
-/// with its dot or number, one of a checklist with its box. A line across
-/// is left out.
+/// with its dot or number, one of a checklist with its box, and what stands
+/// inside another list set in. A line across is left out.
 String notePreview(String content, {int lines = 6}) => noteBlocks(content)
     .expand(
       (block) => switch (block.kind) {
         NoteBlockKind.rule => const <String>[],
-        NoteBlockKind.bullet => ['• ${block.plain.trim()}'],
-        NoteBlockKind.numbered => ['${block.number}. ${block.plain.trim()}'],
+        NoteBlockKind.bullet => ['${_inside(block)}• ${block.plain.trim()}'],
+        NoteBlockKind.numbered => [
+          '${_inside(block)}${block.number}. ${block.plain.trim()}',
+        ],
         NoteBlockKind.check => [
-          '${block.checked == true ? '☑' : '☐'} ${block.plain.trim()}',
+          '${_inside(block)}${block.checked == true ? '☑' : '☐'} ${block.plain.trim()}',
         ],
         _ => block.plain.split('\n').map((line) => line.trim()),
       },
@@ -266,6 +268,9 @@ String notePreview(String content, {int lines = 6}) => noteBlocks(content)
     .where((line) => line.isNotEmpty)
     .take(lines)
     .join('\n');
+
+/// The room in front of an entry inside another list.
+String _inside(NoteBlock entry) => '\u2003' * entry.depth;
 
 class _NoteCard extends StatelessWidget {
   const _NoteCard({

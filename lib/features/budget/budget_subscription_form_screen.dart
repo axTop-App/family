@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/account/household_region.dart';
 import '../../core/account/own_account.dart';
+import '../../core/api/server_since.dart';
 import '../../core/budget/budget.dart';
 import '../../core/budget/budget_writer.dart';
 import '../../core/documents/document_source.dart';
@@ -23,6 +24,7 @@ import '../documents/documents_providers.dart'
 import 'budget_providers.dart';
 import 'budget_subscription_logo_page.dart';
 import 'budget_subscriptions_screen.dart';
+import 'split_expense_form_screen.dart' show askSplitMissed, splitDateText;
 
 /// What the form says to a reason, the server's or its own checks', for
 /// an amount in [currency].
@@ -57,6 +59,7 @@ String budgetSubscriptionRefusalText(
   'subscriptions_selected_payment_method_not_found' =>
     l.budgetSubscriptionPaymentMethodGone,
   'subscriptions_account_not_found' => l.budgetSubscriptionAccountGone,
+  'subscriptions_no_exchange_rate' => l.budgetSubscriptionNoExchangeRate,
   'subscriptions_logo_content_mismatch' => l.budgetSubscriptionLogoMismatch,
   'subscription_logo_too_large' => l.budgetSubscriptionLogoTooLarge,
   'subscription_logo_type' => l.budgetSubscriptionLogoType,
@@ -110,6 +113,13 @@ class _BudgetSubscriptionFormScreenState
   bool _more = false;
   bool _saving = false;
   bool _closing = false;
+
+  /// The server renews by itself and keeps "running" and "booked" apart
+  /// (from 2.104.0).
+  bool _since = false;
+
+  /// Asks for the payments from before once it is saved.
+  bool _addHistory = false;
   final _scroll = ScrollController();
 
   @override
@@ -141,12 +151,17 @@ class _BudgetSubscriptionFormScreenState
   String? _message;
 
   bool get _adding => widget.subscriptionId == null;
-  bool get _dirty => _draft != _initial;
+  bool get _dirty => _draft != _initial || _addHistory;
 
   /// Takes the subscriptions and the choices as read, once.
-  void _start(BudgetSubscriptions all, BudgetSubscriptionMeta meta) {
+  void _start(
+    BudgetSubscriptions all,
+    BudgetSubscriptionMeta meta, {
+    required bool since,
+  }) {
     if (_ready) return;
     _ready = true;
+    _since = since;
     final id = widget.subscriptionId;
     final subscription = id == null
         ? null
@@ -170,7 +185,10 @@ class _BudgetSubscriptionFormScreenState
       draft = draft.copyWith(accountId: () => null);
     }
     _initial = _draft = draft;
-    _more = draft.hasMore(personal: meta.mode == 'personal');
+    _more = draft.hasMore(
+      personal: meta.mode == 'personal',
+      withEnabled: !since,
+    );
   }
 
   void _change(BudgetSubscriptionDraft Function(BudgetSubscriptionDraft) f) {
@@ -256,11 +274,19 @@ class _BudgetSubscriptionFormScreenState
       _fault = null;
       _message = null;
     });
-    final (:failure, :reason) = await writer.saveSubscription(
+    final (:asked, :missed) = _since
+        ? await _askMissed()
+        : (asked: true, missed: null);
+    if (!mounted) return;
+    setState(() => _saving = asked);
+    if (!asked) return;
+    final (:failure, :reason, :subscription) = await writer.saveSubscription(
       _subscription?.id,
       _draft.body(
         withAccount: meta.accounts.isNotEmpty,
         personal: meta.mode == 'personal',
+        withRenewal: _since,
+        missed: missed,
       ),
       key: _key,
     );
@@ -287,18 +313,67 @@ class _BudgetSubscriptionFormScreenState
     }
     _close(
       _adding ? l.budgetSubscriptionAddedToast : l.budgetSubscriptionSavedToast,
+      history: _since && _addHistory && _draft.bookExpense
+          ? subscription?.id
+          : null,
     );
   }
 
-  /// Leaves with [toast], the list read anew.
-  void _close(String toast) {
+  /// Asks what becomes of payments from before today where the server is to
+  /// book by itself from now on; not [asked] where the person went back or
+  /// what is paid by now could not be read.
+  Future<({bool asked, String? missed})> _askMissed() async {
+    final l = context.l10n;
+    final today = DateFormat('yyyy-MM-dd').format(ref.read(clockProvider));
+    var open = _draft.missedPayments(_subscription, today);
+    if (open == null) return (asked: true, missed: null);
+    final subscription = _subscription;
+    if (subscription != null) {
+      // What is paid by now, not when the form was opened: somebody else or
+      // the server may have booked since.
+      try {
+        final all = await ref.read(budgetReaderProvider)?.subscriptions();
+        if (!mounted) return (asked: false, missed: null);
+        final now = all?.subscriptions
+            .where((s) => s.id == subscription.id)
+            .firstOrNull;
+        open = _draft.missedPayments(now ?? subscription, today);
+      } on Object catch (error) {
+        if (mounted) _say(budgetFailureText(l, error));
+        return (asked: false, missed: null);
+      }
+    }
+    if (open == null) return (asked: true, missed: null);
+    final (:count, :next, :over) = open;
+    // All of it is paid: nothing to ask. Keeping the day lets the server
+    // move over it to the end.
+    if (count == 0) return (asked: true, missed: over ? 'book' : null);
+    final from = splitDateText(_draft.nextPayment);
+    setState(() => _saving = false);
+    final answer = await askSplitMissed(
+      context,
+      title: l.splitRecurringPastQuestion,
+      detail: l.splitRecurringPastDetail(count, from),
+      skip: over ? null : l.splitRecurringPastSkip(splitDateText(next)),
+      book: l.splitRecurringMissedBook(from),
+    );
+    return (asked: answer != null, missed: answer);
+  }
+
+  /// Leaves with [toast], the list read anew; on to the earlier payments of
+  /// the subscription numbered [history], if any.
+  void _close(String toast, {int? history}) {
     ProviderScope.containerOf(
       context,
       listen: false,
     ).invalidate(budgetSubscriptionsProvider);
     setState(() => _closing = true);
     final messenger = ScaffoldMessenger.of(context);
-    if (context.canPop()) context.pop(true);
+    if (history != null) {
+      context.pushReplacement('/more/budget/subscriptions/$history/history');
+    } else if (context.canPop()) {
+      context.pop(true);
+    }
     messenger
       ..clearSnackBars()
       ..showSnackBar(SnackBar(content: Text(toast)));
@@ -515,9 +590,12 @@ class _BudgetSubscriptionFormScreenState
     final l = context.l10n;
     final listRead = ref.watch(budgetSubscriptionsProvider);
     final metaRead = ref.watch(budgetSubscriptionMetaProvider);
+    final sinceRead = ref.watch(serverSinceProvider((2, 104)));
     final all = listRead.hasError ? null : listRead.value;
     final meta = metaRead.hasError ? null : metaRead.value;
-    if (all != null && meta != null) _start(all, meta);
+    if (all != null && meta != null && !sinceRead.isLoading) {
+      _start(all, meta, since: sinceRead.value ?? false);
+    }
     final error = _ready ? null : (listRead.error ?? metaRead.error);
     final missing = !_adding && _ready && _subscription == null;
     return PopScope(
@@ -859,7 +937,23 @@ class _BudgetSubscriptionFormScreenState
             ? l.budgetSubscriptionNextPaymentCompletedHint
             : null,
       ),
-      if (meta.accounts.isNotEmpty)
+      if (_since) ...[
+        _switch(
+          l.budgetSubscriptionRunning,
+          l.budgetSubscriptionRunningHint,
+          draft.enabled,
+          (on) => _change((d) => d.copyWith(enabled: on)),
+        ),
+        _switch(
+          l.budgetSubscriptionBookExpense,
+          l.budgetSubscriptionBookExpenseHint,
+          draft.bookExpense,
+          (on) => _change((d) => d.copyWith(bookExpense: on)),
+        ),
+        const SizedBox(height: 16),
+      ],
+      // Account and earlier payments belong to the booking.
+      if (meta.accounts.isNotEmpty && draft.bookExpense)
         _keyed(
           BudgetSubscriptionField.account,
           Padding(
@@ -894,14 +988,43 @@ class _BudgetSubscriptionFormScreenState
             ),
           ),
         ),
+      if (_since && draft.bookExpense)
+        _switch(
+          l.budgetSubscriptionHistorySwitch,
+          l.budgetSubscriptionHistorySwitchHint,
+          _addHistory,
+          (on) => setState(() => _addHistory = on),
+        ),
     ];
   }
+
+  Widget _switch(
+    String title,
+    String hint,
+    bool value,
+    ValueChanged<bool> onChanged,
+  ) => SwitchListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(title),
+    subtitle: Text(hint),
+    value: value,
+    onChanged: onChanged,
+  );
 
   /// Whether and until when the subscription renews.
   List<Widget> _renewalFields({required BudgetSubscriptionDraft draft}) {
     final l = context.l10n;
     return [
       _heading(context, l.budgetSubscriptionRenewalDetails),
+      if (_since)
+        _switch(
+          l.budgetSubscriptionAutoRenew,
+          draft.bookExpense
+              ? l.budgetSubscriptionAutoRenewHint
+              : l.budgetSubscriptionAutoRenewHintUnbooked,
+          draft.autoRenew,
+          (on) => _change((d) => d.copyWith(autoRenew: on)),
+        ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(l.budgetSubscriptionReminder),
@@ -1095,13 +1218,13 @@ class _BudgetSubscriptionFormScreenState
         (d, t) => d.copyWith(notes: t),
         maxLines: 3,
       ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(l.budgetSubscriptionEnabledLabel),
-        subtitle: Text(l.budgetSubscriptionEnabledHint),
-        value: draft.enabled,
-        onChanged: (on) => _change((d) => d.copyWith(enabled: on)),
-      ),
+      if (!_since)
+        _switch(
+          l.budgetSubscriptionEnabledLabel,
+          l.budgetSubscriptionEnabledHint,
+          draft.enabled,
+          (on) => _change((d) => d.copyWith(enabled: on)),
+        ),
     ];
   }
 }

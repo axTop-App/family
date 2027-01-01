@@ -26,8 +26,14 @@ class BirthdaysHeld extends AreaHeld {
   Birthday? ofContact(int contactId) => birthdayOfContact(rows, contactId);
 
   /// The contacts the birthday [birthdayId] may be linked to.
-  List<Contact> freeContacts(int? birthdayId, ContactsHeld contacts) =>
-      freeContactsFor(birthdayId, contacts.rows, rows);
+  List<Contact> freeContacts(
+    int? birthdayId,
+    ContactsHeld contacts, {
+    bool shared = false,
+  }) => freeContactsFor(birthdayId, contacts.rows, rows, shared: shared);
+
+  /// Whether the server names kinds and people; see [yearlyDaysNamed].
+  late final bool namesKinds = yearlyDaysNamed(rows);
 
   /// The photos by birthday, decoded once.
   late final Map<int, Uint8List> photos = {

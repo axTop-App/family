@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 
 import '../../core/db/database.dart';
+import '../../core/tasks/routine.dart';
 
 const _priorityRank = {
   'urgent': 0,
@@ -23,6 +24,15 @@ int compareTasksByDue(TaskRow a, TaskRow b) {
     '${b.dueDate ?? ''} ${b.dueTime ?? '99'} ${_priorityRank[b.priority] ?? 4}',
   );
 }
+
+/// [compareTasksByDue] on [today] (`YYYY-MM-DD`), but what is overdue leads:
+/// a routine whose day has passed waits behind it.
+int Function(TaskRow, TaskRow) tasksByDueOn(String today) => (a, b) {
+  final left = isOverdueTask(a, today: today);
+  final right = isOverdueTask(b, today: today);
+  if (left != right) return left ? -1 : 1;
+  return compareTasksByDue(a, b);
+};
 
 /// The order within a category, as the web app's `sortTasksManual`: the
 /// ones the household put in order first by their rank, then the rest by

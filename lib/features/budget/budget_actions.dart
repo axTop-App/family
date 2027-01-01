@@ -10,24 +10,27 @@ import '../../core/budget/budget.dart';
 import '../../core/budget/budget_draft.dart';
 import '../../core/budget/budget_writer.dart';
 import '../../core/look/clock.dart';
-import '../../core/providers.dart';
 import '../../core/share/file_out.dart';
 import '../../core/share/page_out.dart' show OutOutcome;
 import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
 import 'budget_providers.dart';
+import 'budget_series_end_sheet.dart';
 
-/// For an entry of a series: this one alone, or the series.
-enum BudgetScopeChoice { entry, series }
+/// For an entry of a series: this one alone, or the series, or that the
+/// series ends on a day.
+enum BudgetScopeChoice { entry, series, end }
 
 /// Asks what a change to an entry of a series is for, as the web app does.
-/// [note] stands above the choices; `null` where the person cancels.
+/// [note] stands above the choices, [end] offers to end the series on a day;
+/// `null` where the person cancels.
 Future<BudgetScopeChoice?> askBudgetScope(
   BuildContext context, {
   required String title,
   required String series,
   String? note,
+  String? end,
   bool danger = false,
 }) => showModalBottomSheet<BudgetScopeChoice>(
   context: context,
@@ -61,6 +64,14 @@ Future<BudgetScopeChoice?> askBudgetScope(
               child: Text(l.budgetScopeEntry),
             ),
             const SizedBox(height: 8),
+            if (end != null) ...[
+              FilledButton.tonal(
+                onPressed: () =>
+                    Navigator.of(context).pop(BudgetScopeChoice.end),
+                child: Text(end),
+              ),
+              const SizedBox(height: 8),
+            ],
             FilledButton.tonal(
               style: danger
                   ? FilledButton.styleFrom(
@@ -85,7 +96,8 @@ Future<BudgetScopeChoice?> askBudgetScope(
 );
 
 /// Deletes [entry] after asking; for an entry of a series after asking
-/// whether alone or with its series. Answers whether it is gone.
+/// whether alone or with its series, or whether the series ends on a day.
+/// Answers whether any of it was done.
 Future<bool> deleteBudgetEntry(
   BuildContext context,
   WidgetRef ref,
@@ -101,9 +113,17 @@ Future<bool> deleteBudgetEntry(
       // Deleting the first entry alone ends the series (#1544 of the web
       // app): what it made stays as entries of their own.
       note: entry.seriesStart ? l.budgetDeleteFirstHint : null,
+      // Only a server that names the day a series begins can end it, and
+      // the series of a transfer has no end.
+      end: entry.seriesFrom != null && !entry.transfer
+          ? l.budgetSeriesEndTitle
+          : null,
       danger: true,
     );
     if (scope == null) return false;
+    if (scope == BudgetScopeChoice.end) {
+      return context.mounted && await endBudgetSeries(context, entry);
+    }
     series = scope == BudgetScopeChoice.series;
   } else {
     final sure = await confirmAction(
@@ -253,7 +273,7 @@ class _BudgetBookSheetState extends ConsumerState<BudgetBookSheet> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context);
-    final currency = ref.watch(householdCurrencyProvider).value ?? 'EUR';
+    final currency = budgetCurrencyOf(ref, widget.entry.accountId);
     final failure = _failure;
     return SafeArea(
       child: Padding(
@@ -318,7 +338,7 @@ class _BudgetBookSheetState extends ConsumerState<BudgetBookSheet> {
   }
 }
 
-/// Whether a month is being exported: a second tap waits.
+/// Whether something is being exported: a second tap waits.
 var _exporting = false;
 
 /// The month the budget page shows.
@@ -368,10 +388,36 @@ Future<void> _exportBudget(
   ({String from, String to})? range,
 }) async {
   final reader = ref.read(budgetReaderProvider);
-  if (reader == null || _exporting) return;
+  if (reader == null) return;
+  final scope = ref.read(budgetScopeProvider);
+  await shareBudgetFile(
+    context,
+    ref,
+    read: () => range != null
+        ? reader.exportRange(range.from, range.to, scope)
+        : reader.export(month!, scope),
+    // The names the server gives its files.
+    name: range != null
+        ? 'budget-${range.from}_${range.to}.csv'
+        : 'budget-$month.csv',
+    mime: 'text/csv',
+    failed: context.l10n.budgetExportFailed,
+  );
+}
+
+/// Reads a file of the server with [read] and hands it as [name] to the
+/// share menu of the system; [failed] says that it did not go through.
+Future<void> shareBudgetFile(
+  BuildContext context,
+  WidgetRef ref, {
+  required Future<List<int>> Function() read,
+  required String name,
+  required String mime,
+  required String failed,
+}) async {
+  if (_exporting) return;
   final l = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
-  final scope = ref.read(budgetScopeProvider);
   final out = ref.read(fileOutProvider);
   void say(String text) => messenger
     ..clearSnackBars()
@@ -380,9 +426,7 @@ Future<void> _exportBudget(
   try {
     final List<int> bytes;
     try {
-      bytes = range != null
-          ? await reader.exportRange(range.from, range.to, scope)
-          : await reader.export(month!, scope);
+      bytes = await read();
     } on Object catch (error) {
       say(
         budgetFailureOf(error) == BudgetFailure.offline
@@ -391,15 +435,9 @@ Future<void> _exportBudget(
       );
       return;
     }
-    // The names the server gives its files.
-    final name = range != null
-        ? 'budget-${range.from}_${range.to}.csv'
-        : 'budget-$month.csv';
-    final outcome = await out.shareFile(name, bytes, 'text/csv');
+    final outcome = await out.shareFile(name, bytes, mime);
     if (outcome == OutOutcome.done) return;
-    say(
-      outcome == OutOutcome.noApp ? l.budgetExportNoApp : l.budgetExportFailed,
-    );
+    say(outcome == OutOutcome.noApp ? l.budgetExportNoApp : failed);
   } finally {
     _exporting = false;
   }

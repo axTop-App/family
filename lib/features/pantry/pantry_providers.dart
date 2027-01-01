@@ -36,17 +36,10 @@ final pantryStockProvider = Provider<PantryStock>((ref) {
     products: [
       for (final product in stock.products)
         if (!hidden.contains('product:${product.id}'))
-          PantryProduct(
-            id: product.id,
-            name: product.name,
-            unit: product.unit,
-            category: product.category,
-            minQuantity: product.minQuantity,
-            batches: [
-              for (final item in product.batches)
-                if (!hidden.contains('item:${item.id}')) item,
-            ],
-          ),
+          product.withBatches([
+            for (final item in product.batches)
+              if (!hidden.contains('item:${item.id}')) item,
+          ]),
     ],
   );
 });
@@ -105,6 +98,11 @@ String pantryFailureText(AppLocalizations l, PantryFailure failure) =>
       PantryFailure.locationExists => l.pantryErrorLocationExists,
       PantryFailure.locationLast => l.pantryErrorLocationLast,
       PantryFailure.hasStock => l.pantryErrorHasStock,
+      PantryFailure.batchesChanged => l.pantryErrorBatchesChanged,
+      PantryFailure.productExists => l.pantryErrorProductExists,
+      PantryFailure.productUnits => l.pantryErrorProductUnits,
+      PantryFailure.targetGone => l.pantryImportTargetGone,
+      PantryFailure.targetUnit => l.pantryImportTargetOtherUnit,
       PantryFailure.unitUnknown => l.pantryFailUnitUnknown,
       PantryFailure.invalid => l.recipeFailInvalid,
       PantryFailure.refused => l.noteFailRefused,
@@ -158,14 +156,6 @@ String pantryLocationName(AppLocalizations l, String name) => switch (name) {
   _ => name,
 };
 
-IconData pantryLocationIcon(String icon) => switch (icon) {
-  'archive' => Icons.shelves,
-  'refrigerator' => Icons.kitchen_outlined,
-  'snowflake' => Icons.ac_unit,
-  'warehouse' => Icons.warehouse_outlined,
-  _ => Icons.inventory_2_outlined,
-};
-
 /// What a batch says about its best-before date, with how pressing it is:
 /// `true` for past.
 (String, bool)? pantryExpiryBadge(
@@ -184,6 +174,15 @@ IconData pantryLocationIcon(String icon) => switch (icon) {
   };
 }
 
+/// When a batch was bought; `null` where nobody said.
+String? pantryBoughtText(AppLocalizations l, PantryItem item, DateTime today) =>
+    switch (pantryDaysSinceBought(item, today)) {
+      null => null,
+      <= 0 => l.pantryBoughtToday,
+      1 => l.pantryBoughtYesterday,
+      final days => l.pantryBoughtDays(days),
+    };
+
 /// The batches and products on their way out, as `item:<id>` and
 /// `product:<id>`: hidden for the seconds in which the deletion can still
 /// be taken back.
@@ -200,14 +199,15 @@ final pantryHiddenProvider = NotifierProvider<PantryHidden, Set<String>>(
   PantryHidden.new,
 );
 
-/// Hides a batch ([item]) or an empty product ([product]) and deletes it
-/// after the time to take it back.
+/// Hides a batch ([item]) or a product ([product]) with its [batches], and
+/// deletes it after the time to take it back.
 void deletePantryLater(
   ProviderContainer container,
   ScaffoldMessengerState messenger,
   AppLocalizations l, {
   int? item,
   int? product,
+  int batches = 0,
   String? message,
 }) {
   final key = item != null ? 'item:$item' : 'product:$product';
@@ -221,14 +221,10 @@ void deletePantryLater(
         ? PantryFailure.offline
         : item != null
         ? await writer.delete(item)
-        : await writer.deleteProduct(product!);
+        : await writer.deleteProduct(product!, batches: batches);
     hidden.show(key);
     // The links of the product in the recipes went with it.
-    if (item == null &&
-        failure == null &&
-        (container.read(authProvider).value?.canRead(recipesModule) ?? false)) {
-      await container.read(recipeWriterProvider)?.reread();
-    }
+    if (item == null && failure == null) await rereadPantryLinks(container);
     // Gone already counts as deleted.
     if (failure == null || failure == PantryFailure.gone) return;
     messenger
@@ -252,6 +248,13 @@ void deletePantryLater(
         ),
       ),
     );
+}
+
+/// Reads the recipes again after their links to a product changed.
+Future<void> rereadPantryLinks(ProviderContainer container) async {
+  final session = container.read(authProvider).value;
+  if (!(session?.canRead(recipesModule) ?? false)) return;
+  await container.read(recipeWriterProvider)?.reread();
 }
 
 /// What [products] need on the shopping list: what is missing to their

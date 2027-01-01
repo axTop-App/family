@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_exception.dart';
 import '../auth/auth_controller.dart';
+import '../contacts/contacts.dart' show contactNameOrderKey;
 import '../look/clock.dart';
 import '../providers.dart';
 import 'own_account.dart';
@@ -13,9 +14,15 @@ class FormatSettings {
 
   final Ref _ref;
 
-  /// Sends the [date] or [time] format or the [weekStart] that changes;
+  /// Sends the [date] or [time] format, the [weekStart] or the order of
+  /// [contactNames] that changes;
   /// keeps what the server answers.
-  Future<void> save({String? date, String? time, String? weekStart}) async {
+  Future<void> save({
+    String? date,
+    String? time,
+    String? weekStart,
+    String? contactNames,
+  }) async {
     final api = _ref.read(apiClientProvider);
     if (api == null) throw const AccountException(AccountFailure.ended);
     final Object? answer;
@@ -26,6 +33,7 @@ class FormatSettings {
           'date_format': ?date,
           'time_format': ?time,
           'week_start': ?weekStart,
+          'contact_name_order': ?contactNames,
         },
       );
     } on ApiException catch (e) {
@@ -47,7 +55,19 @@ class FormatSettings {
     if ((kept['week_start'] ?? weekStart) case final String value) {
       await db.writeMeta(weekStartKey, value);
     }
+    if (kept['contact_name_order'] case final String value) {
+      await db.writeMeta(contactNameOrderKey, value);
+    }
   }
 }
 
 final formatSettingsProvider = Provider<FormatSettings>(FormatSettings.new);
+
+/// The order of the contacts' names as last read, watched; `null` where the
+/// server has no choice.
+final contactNameOrderProvider = StreamProvider<String?>((ref) {
+  final db = ref.watch(databaseProvider);
+  return (db.select(db.meta)..where((m) => m.key.equals(contactNameOrderKey)))
+      .watchSingleOrNull()
+      .map((row) => row?.value);
+});

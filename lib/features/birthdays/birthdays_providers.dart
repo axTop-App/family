@@ -11,13 +11,13 @@ import '../../core/providers.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../l10n/app_localizations.dart';
 
-/// Changes birthdays on the server; `null` while nobody is signed in.
 /// The photos of the birthdays the device holds, decoded once for every
 /// state of the rows, so that a list does not decode them on every build.
 final birthdayPhotosProvider = Provider<Map<int, Uint8List>>(
   (ref) => ref.watch(birthdaysHeldProvider)?.photos ?? const {},
 );
 
+/// Changes birthdays on the server; `null` while nobody is signed in.
 final birthdayWriterProvider = Provider<BirthdayWriter?>((ref) {
   final api = ref.watch(apiClientProvider);
   if (api == null) return null;
@@ -28,6 +28,16 @@ final birthdayWriterProvider = Provider<BirthdayWriter?>((ref) {
     refreshRights: () => ref.read(syncProvider.notifier).refreshAccount(),
     sessionEnded: () => ref.read(authProvider.notifier).sessionEnded(),
   );
+});
+
+/// Whether anniversaries, memorial days and whom a day concerns can be
+/// filed: the birthdays the device holds tell it, or the server is asked.
+final yearlyDayKindsProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final named = ref.watch(
+    birthdaysHeldProvider.select((held) => held?.namesKinds ?? false),
+  );
+  if (named) return true;
+  return await ref.watch(birthdayWriterProvider)?.offersKinds() ?? false;
 });
 
 /// What the app says when a change to a birthday did not go through.
@@ -46,6 +56,7 @@ String birthdayFailureText(AppLocalizations l, BirthdayFailure failure) =>
       BirthdayFailure.contactTaken => l.birthdayFailContactTaken,
       BirthdayFailure.memberNotLinkable => l.birthdayFailMemberNotLinkable,
       BirthdayFailure.contactMissing => l.birthdayFailContactMissing,
+      BirthdayFailure.personMissing => l.birthdayFailPersonMissing,
     };
 
 /// [minutes] in the largest unit that goes into them whole.

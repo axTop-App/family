@@ -97,15 +97,21 @@ Future<BirthdayImportCandidates> readImportCandidates(ApiClient api) async {
 
 /// The contacts a birthday may be linked to: none of a member, none that
 /// another birthday carries, by name. The one [birthdayId] carries stays.
+/// Only birthdays take a contact for themselves: an anniversary shares it,
+/// so with [shared] the contacts of birthdays are offered too.
 List<Contact> freeContactsFor(
   int? birthdayId,
   List<Map<String, dynamic>> contactRows,
-  List<Map<String, dynamic>> birthdayRows,
-) {
+  List<Map<String, dynamic>> birthdayRows, {
+  bool shared = false,
+}) {
   final taken = <int>{
     for (final row in birthdayRows)
       if (Birthday.of(row) case final birthday?
-          when birthday.id != birthdayId && birthday.contactId != null)
+          when !shared &&
+              birthday.kind == YearlyDayKind.birthday &&
+              birthday.id != birthdayId &&
+              birthday.contactId != null)
         birthday.contactId!,
   };
   final free = [
@@ -123,7 +129,11 @@ List<Contact> freeContactsFor(
 Birthday? birthdayOfContact(List<Map<String, dynamic>> rows, int contactId) {
   for (final row in rows) {
     final birthday = Birthday.of(row);
-    if (birthday != null && birthday.contactId == contactId) return birthday;
+    if (birthday != null &&
+        birthday.kind == YearlyDayKind.birthday &&
+        birthday.contactId == contactId) {
+      return birthday;
+    }
   }
   return null;
 }

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/icons/category_icon.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/inventory/inventory.dart';
 import '../../core/inventory/inventory_held.dart';
@@ -212,7 +213,10 @@ class _InventoryListState extends State<InventoryList> {
             ),
           ),
         for (final group in inventoryGroups(found, widget.categories)) ...[
-          SectionHeader(inventoryCategoryName(l, group.category)),
+          SectionHeader(
+            inventoryCategoryName(l, group.category),
+            lucide: iconOr(group.category?.icon, packageIcon),
+          ),
           for (final item in group.items)
             _ItemTile(
               item: item,

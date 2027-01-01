@@ -247,9 +247,22 @@ class NoteLine {
   final bool? checked;
 }
 
-// The rule of the web app (`public/utils/markdown-checklist.js`).
-/// An entry of a checklist: the rule the server writes a tick back by.
-final noteChecklistLine = RegExp(r'^ {0,3}[-*+]\s+\[([ xX])\]\s+(.*)$');
+// The rule of the web app (`public/shared/markdown-checklist.ts`).
+/// An entry of a checklist: the rule the server writes a tick back by. The
+/// room in front says how deep it stands.
+final noteChecklistLine = RegExp(r'^[ \t]*[-*+]\s+\[([ xX])\]\s+(.*)$');
+
+/// The entries every server ticks. One set further in is an entry only since
+/// v2.104.0; before, the server answers that the line is none.
+final _shallowEntry = RegExp(r'^ {0,3}[-*+]');
+
+/// Whether ticking the line [raw] of a checklist takes v2.104.0.
+bool deepChecklistLine(String raw) =>
+    noteChecklistLine.hasMatch(raw) && !_shallowEntry.hasMatch(raw);
+
+/// Whether [content] has an entry only a newer server ticks.
+bool hasDeepChecklistLine(String content) =>
+    content.split(noteLineEnd).any(deepChecklistLine);
 
 /// Where a line of a note ends, as the server counts the lines.
 final noteLineEnd = RegExp(r'\r\n|\n|\r');
@@ -272,7 +285,7 @@ List<NoteLine> noteLines(String content) {
 
 // The same rule cut in three, so that the sign in the box can change
 // without the rest of the line being written anew.
-final _checklistParts = RegExp(r'^( {0,3}[-*+]\s+\[)([ xX])(\]\s+.*)$');
+final _checklistParts = RegExp(r'^([ \t]*[-*+]\s+\[)([ xX])(\]\s+.*)$');
 
 /// [content] with the entry of a checklist in line [index] ticked or
 /// cleared, written as the server writes it: nothing but the sign in the

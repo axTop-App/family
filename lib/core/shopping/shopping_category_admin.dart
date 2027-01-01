@@ -51,7 +51,7 @@ Future<void> moveShoppingCategoryOnDevice(
 /// The categories of shopping, as the web app manages them from the menu
 /// of a list. A category is named by its id; renaming one renames its
 /// items on every list, deleting one moves them to the first one left.
-class ShoppingCategoryAdmin implements CategoryAdmin {
+class ShoppingCategoryAdmin implements CategoryIconAdmin {
   ShoppingCategoryAdmin(this._ref);
 
   final Ref _ref;
@@ -66,9 +66,21 @@ class ShoppingCategoryAdmin implements CategoryAdmin {
   }
 
   @override
-  Future<void> add(String name) async {
+  Future<void> add(String name) => _add({'name': name});
+
+  @override
+  Future<void> addWithIcon(String name, String icon) =>
+      _add({'name': name, 'icon': icon});
+
+  Future<void> _add(Map<String, dynamic> body) async {
+    await _call((api) => api.post('/shopping/categories', body: body));
+    await refresh();
+  }
+
+  @override
+  Future<void> chooseIcon(String key, String icon) async {
     await _call(
-      (api) => api.post('/shopping/categories', body: {'name': name}),
+      (api) => api.put('/shopping/categories/$key', body: {'icon': icon}),
     );
     await refresh();
   }

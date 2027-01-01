@@ -157,6 +157,7 @@ class SyncTargetChoice {
     required this.kind,
     this.account,
     this.assignees = const [],
+    this.calendarRef,
   });
 
   final SyncTarget target;
@@ -168,6 +169,11 @@ class SyncTargetChoice {
 
   /// The people its new events get; Outlook names none.
   final List<int> assignees;
+
+  /// The id an appointment that came in from this calendar names as its
+  /// source (`source_calendar_ref_id`); `null` where the server does not
+  /// say or nothing came in yet.
+  final int? calendarRef;
 }
 
 /// What `GET /calendar/sync-targets` offers, Google first as in the web app.
@@ -192,6 +198,11 @@ List<SyncTargetChoice> syncTargetsOf(Object? answer) {
     return one is int && one > 0 ? [one] : const [];
   }
 
+  int? ref(Map row) => switch (row['calendarRefId']) {
+    final int id => id,
+    _ => null,
+  };
+
   return [
     for (final row in rows('google'))
       if (row['id'] case final String id when id.isNotEmpty)
@@ -200,6 +211,7 @@ List<SyncTargetChoice> syncTargetsOf(Object? answer) {
           name: text(row['summary'], id),
           kind: SyncTargetKind.google,
           assignees: people(row),
+          calendarRef: ref(row),
         ),
     for (final row in rows('caldav'))
       if ((row['accountId'], row['calendarUrl'])
@@ -210,6 +222,7 @@ List<SyncTargetChoice> syncTargetsOf(Object? answer) {
           kind: SyncTargetKind.caldav,
           account: text(row['accountName'], account),
           assignees: people(row),
+          calendarRef: ref(row),
         ),
     for (final row in rows('outlook'))
       if ((row['accountId'], row['calendarId'])
@@ -278,4 +291,47 @@ List<SyncTargetChoice> taskSyncTargetsOf(Object? answer) {
         wanted.length > 1 &&
         routed.any((c) => c.assignees.any(wanted.contains)),
   );
+}
+
+/// Whether [event], as the server answers it, comes from a subscription
+/// only its owner sees. Its visibility does not say so; where the server
+/// does not say either, it counts as one, so that a copy never reaches
+/// further than the original.
+bool ofUnsharedSubscription(Map<String, dynamic> event) =>
+    event['external_source'] == 'ics' && event['subscription_shared'] != 1;
+
+/// Where a copy of [event] is written to at first: the calendar of the
+/// original where it may be chosen, otherwise only in Yuvomi, whatever the
+/// own default says. `null` leaves it to the rule for new appointments,
+/// only for one of a shared subscription.
+SyncTarget? copiedTarget(
+  List<SyncTargetChoice> choices,
+  Map<String, dynamic> event,
+) {
+  final source = event['external_source'];
+  if (ofUnsharedSubscription(event) || source == 'apple') {
+    return const LocalTarget();
+  }
+  if (event['source_calendar_ref_id'] case final int ref) {
+    final here = choices.where((c) => c.calendarRef == ref);
+    final google = here.where((c) => c.kind == SyncTargetKind.google);
+    if (google.firstOrNull case final choice?) return choice.target;
+    // Two accounts may share the address of a calendar: the account of the
+    // appointment decides, and without it nothing is guessed.
+    final caldav = here.where((c) => c.kind == SyncTargetKind.caldav).toList();
+    final own =
+        caldav.where((c) {
+          final target = c.target;
+          return target is CaldavTarget &&
+              target.account == event['caldav_account_id'];
+        }).firstOrNull ??
+        (caldav.length == 1 ? caldav.single : null);
+    if (own != null) return own.target;
+    if (source == 'google' || source == 'caldav') return const LocalTarget();
+  }
+  final target = SyncTarget.ofEvent(event);
+  if (target is! LocalTarget && choices.any((c) => c.target == target)) {
+    return target;
+  }
+  return source == 'ics' ? null : const LocalTarget();
 }

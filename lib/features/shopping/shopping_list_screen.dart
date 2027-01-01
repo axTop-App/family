@@ -7,14 +7,19 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:intl/intl.dart';
 
+import '../../core/api/server_since.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/categories/category_admin.dart';
+import '../../core/icons/category_icon.dart';
 import '../../core/db/database.dart';
 import '../../core/look/clock.dart';
 import '../../core/money/money.dart';
 import '../../core/pantry/pantry.dart' show pantryModule;
+import '../../core/pantry/pantry_import.dart' show isUnitWord;
 import '../../core/providers.dart';
+import '../../core/quick_add/quick_add.dart';
 import '../../core/shopping/shopping_prices.dart';
+import '../../core/shopping/shopping_shops.dart';
 import '../../core/shopping/shopping_store_admin.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/widgets/common.dart';
@@ -27,27 +32,6 @@ import 'shopping_lists_screen.dart';
 import 'shopping_order_sheet.dart';
 import 'shopping_repository.dart';
 import 'shopping_stores_screen.dart';
-
-/// Material stand-ins for the icon names the web app stores per category.
-IconData shoppingCategoryIcon(String name) {
-  return switch (name) {
-    'apple' || 'carrot' || 'salad' || 'leaf' => Icons.eco_outlined,
-    'wheat' || 'croissant' || 'sandwich' => Icons.bakery_dining_outlined,
-    'milk' || 'egg' => Icons.egg_outlined,
-    'beef' || 'fish' || 'drumstick' => Icons.set_meal_outlined,
-    'snowflake' => Icons.ac_unit,
-    'cup-soda' || 'wine' || 'beer' || 'coffee' => Icons.local_drink_outlined,
-    'spray-can' || 'home' => Icons.cleaning_services_outlined,
-    'pill' || 'heart' => Icons.medication_outlined,
-    'shopping-basket' ||
-    'shopping-cart' ||
-    'shopping-bag' => Icons.shopping_basket_outlined,
-    'baby' => Icons.child_care_outlined,
-    'paw-print' || 'dog' || 'cat' => Icons.pets_outlined,
-    'candy' || 'cookie' => Icons.cookie_outlined,
-    _ => Icons.label_outline,
-  };
-}
 
 class ShoppingListScreen extends ConsumerStatefulWidget {
   const ShoppingListScreen({super.key, required this.listId});
@@ -67,9 +51,50 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
   Timer? _suggestTimer;
   List<ShoppingSuggestion> _suggestions = const [];
   var _showChecked = true;
+
+  /// By planned store: what shows, and whether the list is grouped by it.
+  /// Kept on the device for each list.
+  ShopFilter _filter = const AllShops();
+  var _byShop = false;
   ({String text, DateTime at})? _lastAdded;
 
+  /// What was typed with its amount set apart; `null` where there is none,
+  /// or for a text that is to stay as typed ("7 Up").
+  QuickShopping? _split;
+  String? _asTyped;
+
   ShoppingRepository get _repository => ref.read(shoppingRepositoryProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readView());
+  }
+
+  Future<void> _readView() async {
+    final db = ref.read(databaseProvider);
+    final filter = await db.readMeta(shopFilterKey(widget.listId));
+    final byShop = await db.readMeta(shopGroupingKey(widget.listId));
+    if (!mounted) return;
+    setState(() {
+      _filter = ShopFilter.of(filter);
+      _byShop = byShop == '1';
+    });
+  }
+
+  void _filterBy(ShopFilter filter) {
+    setState(() => _filter = filter);
+    ref
+        .read(databaseProvider)
+        .writeMeta(shopFilterKey(widget.listId), filter.key);
+  }
+
+  void _groupBy({required bool shop}) {
+    setState(() => _byShop = shop);
+    ref
+        .read(databaseProvider)
+        .writeMeta(shopGroupingKey(widget.listId), shop ? '1' : '0');
+  }
 
   @override
   void dispose() {
@@ -91,18 +116,34 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       _input.clear();
       return;
     }
+    final amount = text == _asTyped
+        ? null
+        : parseQuickShopping(text, isUnit: isUnitWord);
     if (text.trim().isEmpty) {
-      setState(() => _suggestions = const []);
+      setState(() {
+        _suggestions = const [];
+        _split = _asTyped = null;
+      });
       return;
     }
+    if (amount != _split) setState(() => _split = amount);
     _suggestTimer = Timer(const Duration(milliseconds: 250), () async {
-      final found = await _repository.suggest(text);
+      final found = await _repository.suggest(amount?.name ?? text);
       if (mounted && _input.text == text) setState(() => _suggestions = found);
     });
   }
 
+  void _keepAsTyped() {
+    setState(() {
+      _asTyped = _input.text;
+      _split = null;
+    });
+    _inputFocus.requestFocus();
+  }
+
   Future<void> _add({ShoppingSuggestion? suggestion}) async {
-    final name = suggestion?.name ?? _input.text.trim();
+    final amount = _split;
+    final name = suggestion?.name ?? amount?.name ?? _input.text.trim();
     if (name.isEmpty) return;
     // A typed name that matches a known one gets that item's category.
     final known =
@@ -114,15 +155,31 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       _lastAdded = (text: _input.text, at: DateTime.now());
     }
     _input.clear();
-    setState(() => _suggestions = const []);
+    setState(() {
+      _suggestions = const [];
+      _split = _asTyped = null;
+    });
     _inputFocus.requestFocus();
     await _repository.addItem(
       widget.listId,
       name: name,
-      quantity: suggestion?.quantity,
+      // The amount typed now counts more than that of the last time.
+      quantity: amount?.quantity ?? suggestion?.quantity,
       category: known?.category,
+      // Seen for one store, it is meant for that store; otherwise it would
+      // be gone from the page at once.
+      plannedStoreId: switch (_shops(const []).filter) {
+        OneShop(:final id) => id,
+        _ => null,
+      },
     );
   }
+
+  ShoppingShops _shops(List<ShoppingItemRow> items) => ShoppingShops(
+    ref.read(shoppingStoresProvider).value ?? const [],
+    items,
+    filter: _filter,
+  );
 
   Future<void> _delete(ShoppingItemRow item) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -145,6 +202,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
               category: item.category,
               notes: item.notes,
               url: item.url,
+              plannedStoreId: item.plannedStoreId,
               checked: item.isChecked,
             ),
           ),
@@ -182,9 +240,11 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       );
     }
 
+    ref.watch(shoppingStoresProvider);
+    final shops = _shops(items ?? const []);
     final open = <ShoppingItemRow>[];
     final checked = <ShoppingItemRow>[];
-    for (final item in items ?? const <ShoppingItemRow>[]) {
+    for (final item in shops.shown) {
       (item.isChecked ? checked : open).add(item);
     }
     final canAdd = canWrite && list.acceptsNewItems;
@@ -224,9 +284,24 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                       padding: const EdgeInsets.only(bottom: 16),
                       children: [
                         ?_summary(items),
-                        ..._openSections(list, open, categories, canWrite),
+                        ?_shopChoice(shops),
+                        if (shops.shown.isEmpty)
+                          _NoItemsForShop(
+                            onShowAll: () => _filterBy(const AllShops()),
+                          )
+                        else if (_byShop)
+                          ..._shopSections(shops, open, categories, canWrite)
+                        else
+                          ..._openSections(
+                            list,
+                            open,
+                            items,
+                            categories,
+                            shops,
+                            canWrite,
+                          ),
                         if (checked.isNotEmpty)
-                          ..._checkedSection(checked, canWrite),
+                          ..._checkedSection(checked, shops, canWrite),
                       ],
                     ),
             ),
@@ -236,6 +311,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
               controller: _input,
               focusNode: _inputFocus,
               suggestions: _suggestions,
+              amount: _split,
+              onAsTyped: _keepAsTyped,
               onChanged: _onInputChanged,
               onSubmit: () => _add(),
               onSuggestion: (s) => _add(suggestion: s),
@@ -249,14 +326,100 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     );
   }
 
+  /// Which store to show and how to group; only where the list plans, or
+  /// where one of the two was chosen before.
+  Widget? _shopChoice(ShoppingShops shops) {
+    if (!shops.plans && shops.filter is AllShops && !_byShop) return null;
+    final l = context.l10n;
+    Widget chip(String label, ShopFilter filter) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: FilterChip(
+        key: ValueKey('shop filter ${filter.key}'),
+        label: Text(label),
+        selected: shops.filter.key == filter.key,
+        onSelected: (_) => _filterBy(filter),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: l.shoppingShopFilterLabel,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+            child: Row(
+              children: [
+                chip(l.shoppingShopFilterAll, const AllShops()),
+                for (final store in shops.choices)
+                  chip(store.name, OneShop(store.id)),
+                chip(l.shoppingShopFilterNone, const NoShop()),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: l.shoppingGroupByLabel,
+            child: SegmentedButton<bool>(
+              key: const ValueKey('shop grouping'),
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  label: Text(l.shoppingGroupByAisle),
+                ),
+                ButtonSegment(value: true, label: Text(l.shoppingGroupByShop)),
+              ],
+              selected: {_byShop},
+              onSelectionChanged: (chosen) => _groupBy(shop: chosen.single),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _shopSections(
+    ShoppingShops shops,
+    List<ShoppingItemRow> open,
+    List<ShoppingCategoryRow> categories,
+    bool canWrite,
+  ) => [
+    for (final (store, items) in shops.byShop(open, [
+      for (final c in categories) c.name,
+    ])) ...[
+      SectionHeader(
+        store?.name ?? context.l10n.shoppingShopFilterNone,
+        icon: Icons.storefront_outlined,
+      ),
+      ...rowGroupSlices([
+        for (final item in items) _tile(item, null, canWrite),
+      ], indent: _itemIndent),
+    ],
+  ];
+
   List<Widget> _openSections(
     ShoppingListRow list,
     List<ShoppingItemRow> open,
+    List<ShoppingItemRow> all,
     List<ShoppingCategoryRow> categories,
+    ShoppingShops shops,
     bool canWrite,
   ) {
     final l = context.l10n;
     final byCategory = groupBy(open, (ShoppingItemRow i) => i.category);
+    // The order is that of the whole category, also where a store hides a
+    // part of it.
+    final whole = groupBy(
+      all.where((i) => !i.isChecked && i.serverId != null),
+      (ShoppingItemRow i) => i.category,
+    );
     final known = {for (final c in categories) c.name: c};
     final order = [
       for (final c in categories)
@@ -268,12 +431,12 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       for (final name in order) ...[
         SectionHeader(
           name,
-          icon: shoppingCategoryIcon(known[name]?.icon ?? ''),
+          lucide: iconOr(known[name]?.icon, tagIcon),
           // Only what the server knows can be put in order there.
           trailing:
               canWrite &&
                   list.serverId != null &&
-                  byCategory[name]!.where((i) => i.serverId != null).length > 1
+                  (whole[name]?.length ?? 0) > 1
               ? IconButton(
                   tooltip: l.taskOrderChange,
                   icon: const Icon(Icons.swap_vert),
@@ -281,22 +444,24 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                     context,
                     list: list,
                     category: name,
-                    items: [
-                      for (final item in byCategory[name]!)
-                        if (item.serverId != null) item,
-                    ],
+                    items: whole[name]!,
                   ),
                 )
               : null,
         ),
         ...rowGroupSlices([
-          for (final item in byCategory[name]!) _tile(item, canWrite),
+          for (final item in byCategory[name]!)
+            _tile(item, shops.storeOf(item), canWrite),
         ], indent: _itemIndent),
       ],
     ];
   }
 
-  List<Widget> _checkedSection(List<ShoppingItemRow> checked, bool canWrite) {
+  List<Widget> _checkedSection(
+    List<ShoppingItemRow> checked,
+    ShoppingShops shops,
+    bool canWrite,
+  ) {
     final l = context.l10n;
     // As in the web app, for whoever may write the pantry.
     final toPantry =
@@ -335,7 +500,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
         ),
       if (_showChecked)
         ...rowGroupSlices([
-          for (final item in checked) _tile(item, canWrite),
+          for (final item in checked)
+            _tile(item, shops.storeOf(item), canWrite),
         ], indent: _itemIndent),
     ];
   }
@@ -400,7 +566,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     );
   }
 
-  Widget _tile(ShoppingItemRow item, bool canWrite) {
+  /// [store]: where it is to be bought, said under its name.
+  Widget _tile(ShoppingItemRow item, ShoppingStoreRow? store, bool canWrite) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final price = rowPrice(item.priceCents, item.estimatedPriceCents);
@@ -418,7 +585,27 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
             ? TextStyle(color: muted, decoration: TextDecoration.lineThrough)
             : null,
       ),
-      subtitle: item.notes == null ? null : Text(item.notes!),
+      subtitle: item.notes == null && store == null
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (item.notes case final notes?) Text(notes),
+                if (store != null)
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.storefront_outlined,
+                        size: 16,
+                        color: muted,
+                        semanticLabel: context.l10n.shoppingPlannedStoreLabel,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(child: Text(store.name)),
+                    ],
+                  ),
+              ],
+            ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -478,6 +665,27 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
   }
 }
 
+/// A store chosen for which the list has nothing.
+class _NoItemsForShop extends StatelessWidget {
+  const _NoItemsForShop({required this.onShowAll});
+
+  final VoidCallback onShowAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 32, 16, 16),
+      child: Column(
+        children: [
+          Text(l.shoppingNoItemsForShop, textAlign: TextAlign.center),
+          TextButton(onPressed: onShowAll, child: Text(l.shoppingShowAllShops)),
+        ],
+      ),
+    );
+  }
+}
+
 class _FooterNote extends StatelessWidget {
   const _FooterNote({required this.text});
 
@@ -507,6 +715,8 @@ class _AddBar extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.suggestions,
+    required this.amount,
+    required this.onAsTyped,
     required this.onChanged,
     required this.onSubmit,
     required this.onSuggestion,
@@ -515,6 +725,10 @@ class _AddBar extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final List<ShoppingSuggestion> suggestions;
+
+  /// How the text goes on the list where an amount was found in it.
+  final QuickShopping? amount;
+  final VoidCallback onAsTyped;
   final ValueChanged<String> onChanged;
   final VoidCallback onSubmit;
   final ValueChanged<ShoppingSuggestion> onSuggestion;
@@ -530,6 +744,26 @@ class _AddBar extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (amount case final amount?)
+              Padding(
+                // Apart from the line of the field, which stays the same,
+                // and its keyboard open, when this one comes or goes.
+                key: const ValueKey('amount row'),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: InputChip(
+                    key: const ValueKey('shopping amount'),
+                    avatar: const Icon(Icons.auto_awesome_outlined),
+                    label: Text(
+                      context.l10n.quickAddAmount(amount.name, amount.quantity),
+                    ),
+                    onPressed: onSubmit,
+                    onDeleted: onAsTyped,
+                    deleteButtonTooltipMessage: context.l10n.quickAddAsTyped,
+                  ),
+                ),
+              ),
             if (suggestions.isNotEmpty)
               SizedBox(
                 height: 48,
@@ -667,10 +901,12 @@ class _ItemSheetState extends ConsumerState<_ItemSheet> {
   final _price = TextEditingController();
   late var _category = widget.item.category;
   late int? _storeId = widget.item.storeId;
+  late int? _plannedId = widget.item.plannedStoreId;
   late var _listId = widget.item.listId;
   var _priceShown = false;
   String? _priceError;
   String? _storeError;
+  String? _plannedError;
   var _filing = false;
 
   /// Counts the tries to file a store, so that the choice shows the store
@@ -756,6 +992,7 @@ class _ItemSheetState extends ConsumerState<_ItemSheet> {
           // A price not shown yet is left as it is.
           priceCents: _priceShown ? Value(cents) : const Value.absent(),
           storeId: Value(_storeId),
+          plannedStoreId: Value(_plannedId),
           listId: target?.id,
         );
     navigator.pop();
@@ -771,8 +1008,9 @@ class _ItemSheetState extends ConsumerState<_ItemSheet> {
   }
 
   /// Asks for the name of a new store and files it; only with a
-  /// connection, as in the web app.
-  Future<void> _fileStore() async {
+  /// connection, as in the web app. It becomes the store the item was
+  /// bought at, or with [planned] the one it is to be bought at.
+  Future<void> _fileStore({required bool planned}) async {
     final l = context.l10n;
     FocusManager.instance.primaryFocus?.unfocus();
     final name = await showDialog<String>(
@@ -787,20 +1025,22 @@ class _ItemSheetState extends ConsumerState<_ItemSheet> {
     setState(() {
       _filing = true;
       _storeError = null;
+      _plannedError = null;
     });
     try {
       final id = await ref.read(shoppingStoreAdminProvider).file(name.trim());
-      if (mounted) setState(() => _storeId = id);
+      if (mounted) {
+        setState(() => planned ? _plannedId = id : _storeId = id);
+      }
     } on CategoryException catch (e) {
       if (mounted) {
-        setState(
-          () => _storeError = switch (e.failure) {
-            CategoryFailure.offline => l.adminErrorOffline,
-            CategoryFailure.notAllowed => l.shoppingStoreNotAllowed,
-            CategoryFailure.ended => l.taskCommentSignedOut,
-            _ => e.detail ?? l.errorGeneric,
-          },
-        );
+        final why = switch (e.failure) {
+          CategoryFailure.offline => l.adminErrorOffline,
+          CategoryFailure.notAllowed => l.shoppingStoreNotAllowed,
+          CategoryFailure.ended => l.taskCommentSignedOut,
+          _ => e.detail ?? l.errorGeneric,
+        };
+        setState(() => planned ? _plannedError = why : _storeError = why);
       }
     } finally {
       if (mounted) {
@@ -812,6 +1052,53 @@ class _ItemSheetState extends ConsumerState<_ItemSheet> {
     }
   }
 
+  /// The choice of a store: the one the item was bought at, or with
+  /// [planned] the one it is to be bought at.
+  Widget _storeField({required bool planned}) {
+    final l = context.l10n;
+    final stores = ref.watch(shoppingStoresProvider).value ?? const [];
+    final chosen = planned ? _plannedId : _storeId;
+    // A store deleted meanwhile is no longer offered.
+    final shown = stores.any((s) => s.id == chosen) ? chosen : null;
+    return DropdownButtonFormField<int?>(
+      // A new store chosen afterwards rebuilds the choice.
+      key: ValueKey((planned ? 'planned' : 'bought', shown, _storeTries)),
+      initialValue: shown,
+      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+      decoration: InputDecoration(
+        labelText: planned ? l.shoppingPlannedStoreLabel : l.shoppingStoreLabel,
+        errorText: planned ? _plannedError : _storeError,
+        border: const OutlineInputBorder(),
+      ),
+      items: [
+        DropdownMenuItem(value: null, child: Text(l.shoppingStoreNone)),
+        for (final store in stores)
+          DropdownMenuItem(value: store.id, child: Text(store.name)),
+        DropdownMenuItem(
+          value: _newStore,
+          child: Text(l.shoppingStoreAddEntry),
+        ),
+      ],
+      onChanged: _filing
+          ? null
+          : (value) {
+              if (value == _newStore) {
+                unawaited(_fileStore(planned: planned));
+                return;
+              }
+              setState(() {
+                if (planned) {
+                  _plannedId = value;
+                  _plannedError = null;
+                } else {
+                  _storeId = value;
+                  _storeError = null;
+                }
+              });
+            },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -819,9 +1106,10 @@ class _ItemSheetState extends ConsumerState<_ItemSheet> {
     final names = {...categories.map((c) => c.name), _category}.toList();
     final link = Uri.tryParse(_url.text.trim());
     final canOpen = link != null && link.hasScheme && link.host.isNotEmpty;
-    final stores = ref.watch(shoppingStoresProvider).value ?? const [];
-    // A store deleted meanwhile is no longer offered.
-    final storeId = stores.any((s) => s.id == _storeId) ? _storeId : null;
+    // Older servers do not know where an item is to be bought.
+    final plans =
+        widget.item.plannedStoreId != null ||
+        (ref.watch(serverSinceProvider((2, 104))).value ?? false);
     final currency = ref.watch(householdCurrencyProvider).value ?? 'EUR';
     final last = ref
         .watch(
@@ -937,38 +1225,11 @@ class _ItemSheetState extends ConsumerState<_ItemSheet> {
                 ),
               ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<int?>(
-              // A new store chosen afterwards rebuilds the choice.
-              key: ValueKey((storeId, _storeTries)),
-              initialValue: storeId,
-              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-              decoration: InputDecoration(
-                labelText: l.shoppingStoreLabel,
-                errorText: _storeError,
-                border: const OutlineInputBorder(),
-              ),
-              items: [
-                DropdownMenuItem(value: null, child: Text(l.shoppingStoreNone)),
-                for (final store in stores)
-                  DropdownMenuItem(value: store.id, child: Text(store.name)),
-                DropdownMenuItem(
-                  value: _newStore,
-                  child: Text(l.shoppingStoreAddEntry),
-                ),
-              ],
-              onChanged: _filing
-                  ? null
-                  : (value) {
-                      if (value == _newStore) {
-                        unawaited(_fileStore());
-                        return;
-                      }
-                      setState(() {
-                        _storeId = value;
-                        _storeError = null;
-                      });
-                    },
-            ),
+            _storeField(planned: false),
+            if (plans) ...[
+              const SizedBox(height: 12),
+              _storeField(planned: true),
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: _notes,

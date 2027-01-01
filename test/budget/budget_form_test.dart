@@ -14,6 +14,7 @@ import 'package:yuvomi_mobile/core/sync/outbox.dart';
 import 'package:yuvomi_mobile/core/sync/sync_engine.dart';
 import 'package:yuvomi_mobile/core/time/clock.dart';
 import 'package:yuvomi_mobile/features/budget/budget_form_screen.dart';
+import 'package:yuvomi_mobile/features/budget/split_expenses_screen.dart';
 import 'package:yuvomi_mobile/features/budget/budget_providers.dart';
 import 'package:yuvomi_mobile/features/budget/budget_screen.dart';
 import 'package:yuvomi_mobile/l10n/app_localizations.dart';
@@ -121,6 +122,13 @@ void main() {
             body: Text('Darlehen ${state.pathParameters['loanId']}'),
           ),
         ),
+        GoRoute(
+          path: '/more/budget/split/:id/expense',
+          builder: (context, state) {
+            final prefill = state.extra! as SplitPrefill;
+            return Text('Geteilt ${prefill.cents} ${prefill.currency}');
+          },
+        ),
       ],
     );
     addTearDown(router.dispose);
@@ -134,6 +142,11 @@ void main() {
           budgetRefreshProvider.overrideWithValue(sync),
           budgetMayWriteProvider.overrideWithValue(mayWrite),
           budgetMeProvider.overrideWithValue(1),
+          splitGroupsProvider(false).overrideWith(
+            (ref) async => const [
+              SplitGroup(id: 7, name: 'Urlaub', currency: 'EUR'),
+            ],
+          ),
           budgetWriterProvider.overrideWithValue(
             BudgetWriter(
               api: api,
@@ -471,6 +484,54 @@ void main() {
       expect(booked['is_pending'], 0);
       expect(find.text('Buchung bestätigen'), findsNothing);
     });
+  });
+
+  testWidgets('on an account in another currency an entry is changed, booked '
+      'and shared in that', (tester) async {
+    final franc = server.addBudgetAccount('Franken', currency: 'CHF');
+    server
+      ..addBudgetEntry(
+        'Zug',
+        -30,
+        '2026-12-08',
+        accountId: franc,
+        responsible: [
+          {'id': 1, 'display_name': 'Ada', 'color': '#FF3B30'},
+        ],
+      )
+      ..addBudgetEntry(
+        'Maut',
+        -40,
+        '2026-12-09',
+        pending: true,
+        accountId: franc,
+      );
+    await engine.run(fresh: true);
+    String? unit(WidgetTester tester) => tester
+        .widget<TextField>(find.widgetWithText(TextField, 'Betrag'))
+        .decoration!
+        .suffixText;
+
+    await pump(tester);
+    await openEntry(tester, 'Maut');
+    await tester.tap(find.text('Buchen'));
+    await tester.pumpAndSettle();
+    expect(unit(tester), 'CHF');
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    await openEntry(tester, 'Zug');
+    await tester.tap(find.text('Bearbeiten'));
+    await tester.pumpAndSettle();
+    expect(unit(tester), 'CHF');
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    await openEntry(tester, 'Zug');
+    await tester.ensureVisible(find.text('In geteilte Ausgaben übernehmen'));
+    await tester.tap(find.text('In geteilte Ausgaben übernehmen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Geteilt 3000 CHF'), findsOne);
   });
 
   group('Rechte', () {

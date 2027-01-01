@@ -53,6 +53,21 @@ enum PantryFailure {
   /// The product is in stock again and was not deleted.
   hasStock,
 
+  /// Its batches changed since the person was asked; nothing was deleted.
+  batchesChanged,
+
+  /// Another product has this name and unit already.
+  productExists,
+
+  /// The two products are in different units.
+  productUnits,
+
+  /// The row chosen for a shopping item is gone.
+  targetGone,
+
+  /// The row chosen for a shopping item is in another unit.
+  targetUnit,
+
   /// The server does not know the unit: one that came after its version.
   unitUnknown,
 
@@ -93,6 +108,11 @@ PantryFailure pantryFailureOf(ApiException error) {
         'pantry_location_exists' => PantryFailure.locationExists,
         'pantry_location_last' => PantryFailure.locationLast,
         'pantry_product_has_batches' => PantryFailure.hasStock,
+        'pantry_product_batches_changed' => PantryFailure.batchesChanged,
+        'pantry_product_exists' => PantryFailure.productExists,
+        'pantry_product_unit_mismatch' => PantryFailure.productUnits,
+        'pantry_target_not_found' => PantryFailure.targetGone,
+        'pantry_unit_mismatch' => PantryFailure.targetUnit,
         'pantry_item_changed' => PantryFailure.changed,
         // The server says so only in its message.
         _ when (error.message ?? '').startsWith('Location not found') =>
@@ -105,12 +125,18 @@ PantryFailure pantryFailureOf(ApiException error) {
   }
 }
 
-/// One shopping item as it goes into the pantry.
+/// One shopping item as it goes into the pantry, or a part of one. It
+/// joins the row [target], opens a row of its own with [createNew], and
+/// with neither goes where the server finds it fitting. Servers before
+/// v2.104.0 know neither.
 typedef PantryImportRow = ({
   int item,
   double quantity,
   String unit,
   int? locationId,
+  String? expiresOn,
+  int? target,
+  bool createNew,
 });
 
 /// What taking the shopping items into the pantry did: how many rows were
@@ -130,6 +156,7 @@ typedef PantryDraft = ({
   int? locationId,
   String category,
   String? expiresOn,
+  String? purchasedOn,
   double? minQuantity,
   String? notes,
 });
@@ -174,11 +201,13 @@ class PantryWriter {
   final Future<void> Function() refreshRights;
 
   /// Adds a batch, or changes [item] as a whole. The minimum belongs to the
-  /// product and goes along only where [minChanged].
+  /// product and goes along only where [minChanged]; the day it was bought
+  /// only where [boughtChanged], as older servers do not know it.
   Future<PantryFailure?> save(
     PantryDraft draft, {
     int? item,
     bool minChanged = true,
+    bool boughtChanged = false,
   }) {
     final body = {
       'name': draft.name,
@@ -188,6 +217,7 @@ class PantryWriter {
       'category': draft.category,
       'expires_on': draft.expiresOn,
       'notes': draft.notes,
+      if (boughtChanged) 'purchased_on': draft.purchasedOn,
       if (minChanged) 'min_quantity': draft.minQuantity,
     };
     return _write(
@@ -270,19 +300,48 @@ class PantryWriter {
   Future<PantryFailure?> delete(int item) =>
       _write(() => api.delete('/pantry/$item'));
 
-  /// Deletes a product that has no batches left.
-  Future<PantryFailure?> deleteProduct(int product) =>
-      _write(() => api.delete('/pantry/products/$product'));
+  /// Deletes a product that has no batches left, or with [batches] one that
+  /// has exactly so many, together with them. Servers before v2.104.0 know
+  /// only the first.
+  Future<PantryFailure?> deleteProduct(int product, {int batches = 0}) =>
+      _write(
+        () => api.delete(
+          '/pantry/products/$product',
+          query: {if (batches > 0) 'batches': '$batches'},
+        ),
+      );
 
-  Future<PantryFailure?> addLocation(String name) =>
-      _write(() => api.post('/pantry/locations', body: {'name': name}));
+  /// Changes [product] for all its batches at once: only what is in
+  /// [changes] (`name`, `unit`, `category`, `min_quantity`). Amounts stay as
+  /// they are, also under a new unit.
+  Future<PantryFailure?> editProduct(
+    int product,
+    Map<String, dynamic> changes,
+  ) => _write(() => api.patch('/pantry/products/$product', body: changes));
+
+  /// Moves the batches and recipe links of [product] to [into], which keeps
+  /// its name; [product] is gone afterwards.
+  Future<PantryFailure?> mergeProduct(int product, {required int into}) =>
+      _write(
+        () => api.post('/pantry/products/$product/merge', body: {'into': into}),
+      );
+
+  Future<PantryFailure?> addLocation(String name, {String? icon}) => _write(
+    () => api.post('/pantry/locations', body: {'name': name, 'icon': ?icon}),
+  );
+
+  /// Gives a place another icon; the name does not go along, so that it
+  /// cannot undo a rename. Servers before v2.104.0 refuse it.
+  Future<PantryFailure?> chooseLocationIcon(
+    PantryLocation location,
+    String icon,
+  ) => _write(
+    () => api.put('/pantry/locations/${location.id}', body: {'icon': icon}),
+  );
 
   Future<PantryFailure?> renameLocation(PantryLocation location, String name) =>
       _write(
-        () => api.put(
-          '/pantry/locations/${location.id}',
-          body: {'name': name, 'icon': location.icon},
-        ),
+        () => api.put('/pantry/locations/${location.id}', body: {'name': name}),
       );
 
   Future<PantryFailure?> reorderLocations(List<int> order) => _write(
@@ -355,6 +414,9 @@ class PantryWriter {
                 'quantity': row.quantity,
                 'unit': row.unit,
                 'location_id': row.locationId,
+                'expires_on': ?row.expiresOn,
+                'target_item_id': ?row.target,
+                if (row.createNew) 'create_new': true,
               },
           ],
         },

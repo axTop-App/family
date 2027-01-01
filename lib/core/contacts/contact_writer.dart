@@ -419,13 +419,14 @@ class ContactWriter {
   Future<ContactFailure?> createCategory(
     String name, {
     required String? color,
+    String? icon,
     required String key,
   }) async {
     final Object? answer;
     try {
       answer = await api.post(
         '/contacts/categories',
-        body: {'name': name.trim(), 'color': ?color},
+        body: {'name': name.trim(), 'color': ?color, 'icon': ?icon},
         idempotencyKey: key,
       );
     } on ApiException catch (error) {
@@ -439,7 +440,7 @@ class ContactWriter {
     return null;
   }
 
-  /// Gives [category] another name, another tone, or both. The name only
+  /// Gives [category] another name, tone or icon. The name only
   /// goes along when it is given: a built-in category that gets one loses
   /// the name the app translates, for good. Nothing is sent where nothing
   /// changes.
@@ -447,10 +448,12 @@ class ContactWriter {
     ContactCategory category, {
     String? name,
     required String? color,
+    String? icon,
   }) async {
     final body = <String, dynamic>{
       if (name != null && name.trim() != category.name) 'name': name.trim(),
       if (color != category.color) 'color': color,
+      if (icon != null && icon != category.icon) 'icon': icon,
     };
     if (body.isEmpty) return null;
     final Object? answer;

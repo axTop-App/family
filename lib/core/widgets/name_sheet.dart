@@ -29,6 +29,8 @@ class NameSheet extends StatefulWidget {
     this.onColor,
     this.colorLabel = '',
     this.renameTitle,
+    this.extra,
+    this.extraChanged,
   });
 
   final String title;
@@ -74,6 +76,11 @@ class NameSheet extends StatefulWidget {
 
   /// What [askBeforeRename] asks, where it is not a category.
   final String? renameTitle;
+
+  /// More to choose, under the tones; [extraChanged] says whether it is a
+  /// change to save.
+  final Widget? extra;
+  final bool Function()? extraChanged;
 
   @override
   State<NameSheet> createState() => _NameSheetState();
@@ -124,7 +131,10 @@ class _NameSheetState extends State<NameSheet> {
       return;
     }
     final renamed = name != widget.name;
-    if (!_isNew && !renamed && _color == widget.color) {
+    if (!_isNew &&
+        !renamed &&
+        _color == widget.color &&
+        !(widget.extraChanged?.call() ?? false)) {
       Navigator.of(context).pop();
       return;
     }
@@ -228,6 +238,10 @@ class _NameSheetState extends State<NameSheet> {
                   widget.onColor?.call(tone);
                 },
               ),
+            ],
+            if (widget.extra case final extra?) ...[
+              const SizedBox(height: 16),
+              extra,
             ],
             if (refusal != null && !taken) ...[
               const SizedBox(height: 12),

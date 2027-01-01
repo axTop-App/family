@@ -60,6 +60,30 @@ void main() {
     expect(birthdayOfContact(birthdays, 6), isNull);
   });
 
+  test('an anniversary shares a contact and takes it from no birthday', () {
+    final contacts = [
+      {'id': 3, 'name': 'Petra'},
+      {'id': 4, 'name': 'Paul'},
+    ];
+    final days = [
+      {'id': 5, 'name': 'Paul', 'birth_date': '1958-01-03', 'contact_id': 4},
+      {
+        'id': 6,
+        'name': 'Hochzeit',
+        'kind': 'anniversary',
+        'birth_date': '2017-01-12',
+        'contact_id': 3,
+      },
+    ];
+    List<int?> free({bool shared = false}) => [
+      for (final c in freeContactsFor(null, contacts, days, shared: shared))
+        c.id,
+    ];
+    expect(free(), [3]);
+    expect(free(shared: true), [4, 3]);
+    expect(birthdayOfContact(days, 3), isNull);
+  });
+
   group('on the server', () {
     late FakeServer server;
     late AppDatabase db;

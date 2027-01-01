@@ -326,7 +326,7 @@ void main() {
       expect(find.textContaining('zum Beispiel 2,49'), findsOneWidget);
 
       await tester.enterText(price, '2,49');
-      await tester.tap(find.text('Kein Laden'));
+      await tester.tap(find.text('Kein Laden').first);
       await settle(tester);
       await tester.tap(find.text('Rewe').last);
       await settle(tester);
@@ -353,7 +353,7 @@ void main() {
       await tester.tap(find.widgetWithText(TextField, 'Preis'));
       await tester.pump();
       expect(FocusManager.instance.primaryFocus?.context?.widget, isNotNull);
-      await tester.tap(find.text('Kein Laden'));
+      await tester.tap(find.text('Kein Laden').first);
       await settle(tester);
       await tester.tap(find.text('Rewe').last);
       await settle(tester);
@@ -433,7 +433,7 @@ void main() {
 
       await tester.tap(find.text('Brot'));
       await settle(tester);
-      await tester.tap(find.text('Kein Laden'));
+      await tester.tap(find.text('Kein Laden').first);
       await settle(tester);
       await tester.tap(find.text('Neuer Laden …').last);
       await settle(tester);

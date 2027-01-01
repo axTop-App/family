@@ -53,7 +53,7 @@ class BudgetEntryTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final categories = ref.watch(budgetHeldProvider).categories;
-    final currency = ref.watch(householdCurrencyProvider).value ?? 'EUR';
+    final currency = budgetCurrencyOf(ref, entry.accountId);
     final day = _day(entry.date);
     final marks = budgetMarks(l, entry);
     final muted = entry.pending;
@@ -139,7 +139,10 @@ Future<void> handBudgetEntryToSplit(
   final prefill = SplitPrefill(
     title: entry.title,
     cents: entry.cents.abs(),
-    currency: ref.read(householdCurrencyProvider).value ?? 'EUR',
+    currency:
+        ref.read(budgetHeldProvider).currencyOf(entry.accountId) ??
+        ref.read(householdCurrencyProvider).value ??
+        'EUR',
     date: entry.date,
     people: [for (final person in entry.responsible) person.id],
   );
@@ -211,7 +214,7 @@ class BudgetEntrySheet extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final held = ref.watch(budgetHeldProvider);
     final personal = ref.watch(budgetModeProvider).value == 'personal';
-    final currency = ref.watch(householdCurrencyProvider).value ?? 'EUR';
+    final currency = budgetCurrencyOf(ref, entry.accountId);
     final account = entry.accountId == null
         ? null
         : held.accounts[entry.accountId];
@@ -362,6 +365,8 @@ class BudgetEntrySheet extends ConsumerWidget {
           [
             _repeat(l, entry),
             if (entry.seriesStart && entry.smoothed) l.budgetSmoothedShort,
+            if (entry.seriesEnd case final end?)
+              l.budgetSeriesUntil(numericDate(_day(end))),
           ].join(' · '),
         ),
       // What the period costs: the amount above is a month's share.

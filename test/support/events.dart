@@ -30,6 +30,8 @@ CalendarEventRow event(
   String? attachmentName,
   String icon = 'calendar',
   bool countdown = false,
+  bool marker = false,
+  String? birthdayPeople,
   bool? hasReminder,
   List<({int id, String name, String color})> assignees = const [],
 }) {
@@ -50,6 +52,8 @@ CalendarEventRow event(
     localCalendarName: localCalendarName,
     icon: icon,
     countdown: countdown,
+    isMarker: marker,
+    birthdayPeople: birthdayPeople,
     visibility: visibility,
     recurrenceRule: recurrenceRule,
     createdBy: 1,

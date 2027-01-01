@@ -24,6 +24,10 @@ import 'generated_migrations/schema_v15.dart' as v15;
 import 'generated_migrations/schema_v16.dart' as v16;
 import 'generated_migrations/schema_v17.dart' as v17;
 import 'generated_migrations/schema_v18.dart' as v18;
+import 'generated_migrations/schema_v19.dart' as v19;
+import 'generated_migrations/schema_v20.dart' as v20;
+import 'generated_migrations/schema_v21.dart' as v21;
+import 'generated_migrations/schema_v22.dart' as v22;
 
 void main() {
   late SchemaVerifier verifier;
@@ -44,7 +48,7 @@ void main() {
   }
 
   test(
-    'version 1 becomes version 19 and keeps tasks and waiting changes',
+    'version 1 becomes version 23 and keeps tasks and waiting changes',
     () async {
       final schema = await verifier.schemaAt(1);
 
@@ -68,7 +72,7 @@ void main() {
 
       final db = AppDatabase(schema.newConnection());
       // Also compares the migrated schema with a freshly created version 6.
-      await verifier.migrateAndValidate(db, 19);
+      await verifier.migrateAndValidate(db, 23);
 
       final tasks = await (db.select(
         db.tasks,
@@ -111,7 +115,7 @@ void main() {
     },
   );
 
-  test('version 2 becomes version 19 and keeps tasks, plan and waiting '
+  test('version 2 becomes version 23 and keeps tasks, plan and waiting '
       'changes', () async {
     final schema = await verifier.schemaAt(2);
 
@@ -133,7 +137,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final task = await db.select(db.tasks).getSingle();
     expect((task.id, task.serverId, task.title), (1, 77, 'Müll rausbringen'));
@@ -157,7 +161,7 @@ void main() {
     await db.close();
   });
 
-  test('version 3 becomes version 19 and keeps tasks, their reminders, the '
+  test('version 3 becomes version 23 and keeps tasks, their reminders, the '
       'plan and waiting changes', () async {
     final schema = await verifier.schemaAt(3);
 
@@ -186,7 +190,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final task = await db.select(db.tasks).getSingle();
     expect((task.id, task.serverId, task.title), (1, 77, 'Müll rausbringen'));
@@ -215,7 +219,7 @@ void main() {
     await db.close();
   });
 
-  test('version 4 becomes version 19 and keeps appointments, tasks, the plan '
+  test('version 4 becomes version 23 and keeps appointments, tasks, the plan '
       'and waiting changes; what is new about an appointment is not known '
       'yet', () async {
     final schema = await verifier.schemaAt(4);
@@ -256,7 +260,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final events = await (db.select(
       db.calendarEvents,
@@ -289,7 +293,7 @@ void main() {
     await db.close();
   });
 
-  test('version 5 becomes version 19 and keeps appointments with what the '
+  test('version 5 becomes version 23 and keeps appointments with what the '
       'device knew about them, tasks with their points, the plan and waiting '
       'changes; of the rewards nothing is there yet', () async {
     final schema = await verifier.schemaAt(5);
@@ -337,7 +341,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final events = await (db.select(
       db.calendarEvents,
@@ -501,7 +505,7 @@ void main() {
     await db.close();
   });
 
-  test('version 6 becomes version 19 and keeps the rewards', () async {
+  test('version 6 becomes version 23 and keeps the rewards', () async {
     final schema = await verifier.schemaAt(6);
 
     final old = v6.DatabaseAtV6(schema.newConnection());
@@ -516,7 +520,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final standing = await db.select(db.rewardStandings).getSingle();
     expect((standing.userId, standing.balance), (4, 28));
@@ -525,7 +529,7 @@ void main() {
     await db.close();
   });
 
-  test('version 7 becomes version 19 and keeps a series, which counts from '
+  test('version 7 becomes version 23 and keeps a series, which counts from '
       'its due date', () async {
     final schema = await verifier.schemaAt(7);
 
@@ -538,7 +542,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final task = await db.select(db.tasks).getSingle();
     expect(task.recurrenceRule, 'FREQ=WEEKLY;BYDAY=MO,TH');
@@ -547,7 +551,7 @@ void main() {
     await db.close();
   });
 
-  test('version 8 becomes version 19 and keeps a series, which does not go '
+  test('version 8 becomes version 23 and keeps a series, which does not go '
       'round', () async {
     final schema = await verifier.schemaAt(8);
 
@@ -560,7 +564,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final task = await db.select(db.tasks).getSingle();
     expect(task.recurrenceRule, 'FREQ=WEEKLY');
@@ -571,7 +575,7 @@ void main() {
     await db.close();
   });
 
-  test('version 9 becomes version 19 and keeps the tasks, which wait for no '
+  test('version 9 becomes version 23 and keeps the tasks, which wait for no '
       'reminder list', () async {
     final schema = await verifier.schemaAt(9);
 
@@ -583,7 +587,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final task = await db.select(db.tasks).getSingle();
     expect(task.title, 'Bad');
@@ -592,7 +596,7 @@ void main() {
     await db.close();
   });
 
-  test('version 10 becomes version 19 and keeps the items, which are bought '
+  test('version 10 becomes version 23 and keeps the items, which are bought '
       'at no store yet', () async {
     final schema = await verifier.schemaAt(10);
 
@@ -608,7 +612,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final item = await db.select(db.shoppingItems).getSingle();
     expect(item.name, 'Brot');
@@ -618,7 +622,7 @@ void main() {
     await db.close();
   });
 
-  test('version 11 becomes version 19 and keeps the appointments, which '
+  test('version 11 becomes version 23 and keeps the appointments, which '
       'count down to nothing yet', () async {
     final schema = await verifier.schemaAt(11);
 
@@ -631,7 +635,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final event = await db.select(db.calendarEvents).getSingle();
     expect(event.title, 'Zahnarzt');
@@ -641,7 +645,7 @@ void main() {
     await db.close();
   });
 
-  test('version 12 becomes version 19 and keeps the appointments, whose '
+  test('version 12 becomes version 23 and keeps the appointments, whose '
       'attachment names no document yet', () async {
     final schema = await verifier.schemaAt(12);
 
@@ -654,7 +658,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final event = await db.select(db.calendarEvents).getSingle();
     expect(event.title, 'Zahnarzt');
@@ -664,7 +668,7 @@ void main() {
     await db.close();
   });
 
-  test('version 13 becomes version 19 and keeps the appointments, of which '
+  test('version 13 becomes version 23 and keeps the appointments, of which '
       'none is known to be changed here yet', () async {
     final schema = await verifier.schemaAt(13);
 
@@ -677,7 +681,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final event = await db.select(db.calendarEvents).getSingle();
     expect(event.title, 'Sommerfest');
@@ -686,7 +690,7 @@ void main() {
     await db.close();
   });
 
-  test('version 14 becomes version 19 and keeps the tasks, which count '
+  test('version 14 becomes version 23 and keeps the tasks, which count '
       'down to nothing yet', () async {
     final schema = await verifier.schemaAt(14);
 
@@ -698,7 +702,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final task = await db.select(db.tasks).getSingle();
     expect(task.title, 'Steuer abgeben');
@@ -708,7 +712,7 @@ void main() {
     await db.close();
   });
 
-  test('version 15 becomes version 19 and keeps the appointments, of which '
+  test('version 15 becomes version 23 and keeps the appointments, of which '
       'the device does not know the calendar yet', () async {
     final schema = await verifier.schemaAt(15);
 
@@ -726,7 +730,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final event = await db.select(db.calendarEvents).getSingle();
     expect(event.title, 'Chorprobe');
@@ -738,7 +742,7 @@ void main() {
     await db.close();
   });
 
-  test('version 16 becomes version 19 and keeps tasks and appointments, of '
+  test('version 16 becomes version 23 and keeps tasks and appointments, of '
       'which the device does not know the bell yet', () async {
     final schema = await verifier.schemaAt(16);
 
@@ -758,7 +762,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final task = await db.select(db.tasks).getSingle();
     expect(task.title, 'Geschenk kaufen');
@@ -772,7 +776,7 @@ void main() {
     await db.close();
   });
 
-  test('version 17 becomes version 19 and keeps the shopping items, of which '
+  test('version 17 becomes version 23 and keeps the shopping items, of which '
       'the device does not know an estimate yet', () async {
     final schema = await verifier.schemaAt(17);
 
@@ -788,7 +792,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final item = await db.select(db.shoppingItems).getSingle();
     expect((item.name, item.priceCents), ('Milch', 129));
@@ -796,7 +800,7 @@ void main() {
     await db.close();
   });
 
-  test('version 18 becomes version 19 and keeps the bookings of points, of '
+  test('version 18 becomes version 23 and keeps the bookings of points, of '
       'which the device does not know the request text yet', () async {
     final schema = await verifier.schemaAt(18);
 
@@ -809,10 +813,111 @@ void main() {
     await old.close();
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 19);
+    await verifier.migrateAndValidate(db, 23);
 
     final entry = await db.select(db.rewardEntries).getSingle();
     expect((entry.reason, entry.delta, entry.note), ('Kino', -10, null));
+    await db.close();
+  });
+
+  test('version 19 becomes version 23 and keeps the appointments, of which '
+      'the device does not know the thin bands yet', () async {
+    final schema = await verifier.schemaAt(19);
+
+    final old = v19.DatabaseAtV19(schema.newConnection());
+    await old.customStatement(
+      "INSERT INTO calendar_events (event_id, occurrence, title, starts_at) "
+      "VALUES (13, '', 'Ferienwoche', '2026-12-22')",
+    );
+    await old.customStatement(
+      "INSERT INTO meta (key, value) VALUES "
+      "('calendar_read_at', '2026-12-20T12:00:00.000'), "
+      "('calendar_window', '2026-11-01..2027-06-30')",
+    );
+    await old.close();
+
+    final db = AppDatabase(schema.newConnection());
+    await verifier.migrateAndValidate(db, 23);
+
+    final event = await db.select(db.calendarEvents).getSingle();
+    expect(event.title, 'Ferienwoche');
+    expect((event.isMarker, event.birthdayPeople), (false, null));
+    // The next sync reads the appointments again, with the bands.
+    expect(await db.readMeta('calendar_read_at'), null);
+    expect(await db.readMeta('calendar_window'), '2026-11-01..2027-06-30');
+    await db.close();
+  });
+
+  test('version 20 becomes version 23 and keeps the tasks, of which the '
+      'device does not know the reminder list yet', () async {
+    final schema = await verifier.schemaAt(20);
+
+    final old = v20.DatabaseAtV20(schema.newConnection());
+    await old.customStatement(
+      "INSERT INTO tasks (id, server_id, title, external_source) "
+      "VALUES (1, 7, 'Milch', 'caldav')",
+    );
+    await old.close();
+
+    final db = AppDatabase(schema.newConnection());
+    await verifier.migrateAndValidate(db, 23);
+
+    final task = await db.select(db.tasks).getSingle();
+    expect((task.title, task.externalSource), ('Milch', 'caldav'));
+    expect(
+      (task.syncedListId, task.syncedListName, task.syncedListAccount),
+      (null, null, null),
+    );
+    await db.close();
+  });
+
+  test('version 21 becomes version 23 and keeps the tasks, of which none is '
+      'a routine', () async {
+    final schema = await verifier.schemaAt(21);
+
+    final old = v21.DatabaseAtV21(schema.newConnection());
+    await old.customStatement(
+      "INSERT INTO tasks (id, server_id, title, due_date, recurrence_rule) "
+      "VALUES (1, 7, 'Lüften', '2026-12-30', 'FREQ=DAILY')",
+    );
+    await old.close();
+
+    final db = AppDatabase(schema.newConnection());
+    await verifier.migrateAndValidate(db, 23);
+
+    final task = await db.select(db.tasks).getSingle();
+    expect(
+      (task.title, task.dueDate, task.recurrenceRule),
+      ('Lüften', '2026-12-30', 'FREQ=DAILY'),
+    );
+    expect(
+      (task.isRoutine, task.lastDoneAt, task.lastDoneBy),
+      (false, null, null),
+    );
+    await db.close();
+  });
+
+  test('version 22 becomes version 23 and reads the shopping lists again, to '
+      'know where each item is to be bought', () async {
+    final schema = await verifier.schemaAt(22);
+
+    final old = v22.DatabaseAtV22(schema.newConnection());
+    await old.customStatement(
+      "INSERT INTO shopping_lists (id, server_id, name, held_version) "
+      "VALUES (1, 3, 'Wocheneinkauf', 5)",
+    );
+    await old.customStatement(
+      "INSERT INTO shopping_items (server_id, list_id, name, category, "
+      "store_id) VALUES (9, 1, 'Milch', 'Milchprodukte', 4)",
+    );
+    await old.close();
+
+    final db = AppDatabase(schema.newConnection());
+    await verifier.migrateAndValidate(db, 23);
+
+    final item = await db.select(db.shoppingItems).getSingle();
+    expect((item.name, item.storeId, item.plannedStoreId), ('Milch', 4, null));
+    expect((await db.select(db.shoppingLists).getSingle()).heldVersion, null);
     await db.close();
   });
 }

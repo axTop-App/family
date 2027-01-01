@@ -193,11 +193,11 @@ void main() {
     });
   });
 
-  test('an entry of a checklist is a list sign, a box and a text, with up '
-      'to three spaces before it', () {
+  test('an entry of a checklist is a list sign, a box and a text, '
+      'however far in it stands', () {
     final lines = noteLines(
       'Für den Urlaub:\r\n- [ ] Pässe\n   * [x] Sonnencreme\r+ [X]  Kabel\n'
-      '    - [ ] zu weit eingerückt\n- [ ]\n-[ ] ohne Abstand\n',
+      '\t  - [ ] weit eingerückt\n- [ ]\n-[ ] ohne Abstand\n',
     );
     expect(
       [for (final l in lines) (l.index, l.checked, l.text)],
@@ -206,13 +206,34 @@ void main() {
         (1, false, 'Pässe'),
         (2, true, 'Sonnencreme'),
         (3, true, 'Kabel'),
-        (4, null, '    - [ ] zu weit eingerückt'),
+        (4, false, 'weit eingerückt'),
         (5, null, '- [ ]'),
         (6, null, '-[ ] ohne Abstand'),
         (7, null, ''),
       ],
     );
     expect(lines[2].raw, '   * [x] Sonnencreme');
+    expect(
+      [
+        for (final l in lines)
+          if (deepChecklistLine(l.raw)) l.index,
+      ],
+      [4],
+    );
+  });
+
+  test('a note has an entry only a newer server ticks where one stands more '
+      'than three spaces in', () {
+    expect(hasDeepChecklistLine('- [ ] a\n   - [ ] b\n      - c'), isFalse);
+    expect(hasDeepChecklistLine('- [ ] a\r\n    - [ ] b'), isTrue);
+    expect(hasDeepChecklistLine('\t- [x] a'), isTrue);
+  });
+
+  test('ticking an entry further in changes nothing but its box', () {
+    expect(
+      noteWithCheck('- [ ] a\n\t- [ ] b\n', 1, true),
+      '- [ ] a\n\t- [x] b\n',
+    );
   });
 
   group('what the account may do', () {

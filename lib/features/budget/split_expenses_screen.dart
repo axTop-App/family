@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_exception.dart';
-
+import '../../core/api/server_since.dart';
 import '../../core/budget/budget.dart';
 import '../../core/budget/budget_writer.dart';
 import '../../core/look/clock.dart';
@@ -14,8 +14,10 @@ import '../../core/providers.dart';
 import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
+import 'budget_actions.dart';
 import 'budget_providers.dart';
 import 'split_expense_form_screen.dart';
+import 'split_income_sheet.dart';
 import 'split_members_sheets.dart';
 import 'split_receipts_field.dart';
 import '../../core/widgets/search_field.dart';
@@ -537,32 +539,111 @@ class _SplitGroupScreenState extends ConsumerState<SplitGroupScreen> {
 
   Future<void> _reverse(SplitActivity entry) async {
     final l = context.l10n;
-    final sure = await confirmAction(
-      context,
-      title: l.splitReversePaymentConfirm,
-      detail: l.splitReversePaymentConfirmDetail(
-        entry.payerName ?? '',
-        entry.payeeName ?? '',
-        entry.money == null ? '' : splitMoneyText(l, entry.money!),
-      ),
-      confirm: l.splitReversePayment,
-      destructive: true,
+    final detail = l.splitReversePaymentConfirmDetail(
+      entry.payerName ?? '',
+      entry.payeeName ?? '',
+      entry.money == null ? '' : splitMoneyText(l, entry.money!),
     );
-    if (!sure || !mounted) return;
+    final income = entry.income;
+    var removeIncome = false;
+    if (income == null) {
+      final sure = await confirmAction(
+        context,
+        title: l.splitReversePaymentConfirm,
+        detail: detail,
+        confirm: l.splitReversePayment,
+        destructive: true,
+      );
+      if (!sure || !mounted) return;
+    } else {
+      final choice = await askSplitReverse(
+        context,
+        detail: detail,
+        income: income,
+      );
+      if (choice == null || !mounted) return;
+      removeIncome = choice.removeIncome;
+    }
     final writer = ref.read(budgetWriterProvider);
-    final failure = writer == null
-        ? BudgetWriteFailure.signedOut
+    final (:failure, :kept) = writer == null
+        ? (failure: BudgetWriteFailure.signedOut, kept: false)
         : await writer.reverseSplitSettlement(
             group: widget.groupId,
             settlement: entry.settlementId!,
+            income: income,
+            removeIncome: removeIncome,
           );
     if (!mounted) return;
     if (failure != null) {
       _snack(splitWriteFailureText(l, failure, action: true));
+      // What the list says of the income is not what the server holds.
+      if (failure == BudgetWriteFailure.incomeEdited ||
+          failure == BudgetWriteFailure.incomeTied) {
+        _written();
+      }
       return;
     }
-    _snack(l.splitPaymentReversedDone);
+    _snack(
+      kept && income != null
+          ? l.splitIncomeKept(
+              income.title,
+              splitMoneyText(l, income.money),
+              splitDateText(income.date),
+            )
+          : l.splitPaymentReversedDone,
+    );
     _written();
+  }
+
+  /// Offers to book [payment] as income of who received it. [justSaved]
+  /// where the payment was entered a moment ago: then nothing may read as
+  /// if it had failed, and money for somebody without a budget here is not
+  /// suggested as the person's own.
+  Future<void> _income(SplitPayment payment, {bool justSaved = false}) async {
+    final l = context.l10n;
+    final reader = ref.read(splitReaderProvider);
+    if (reader == null) return;
+    final SplitIncomeDefaults defaults;
+    try {
+      defaults = await reader.incomeDefaults(widget.groupId, payment.payeeId);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      _snack(
+        justSaved
+            ? l.splitIncomeLoadFailed(l.splitIncomeAdd, l.splitActivity)
+            : _failure(l, error),
+      );
+      return;
+    }
+    if (!mounted || (justSaved && defaults.ownerId != payment.payeeId)) return;
+    final added = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => SplitIncomeSheet(
+        group: widget.groupId,
+        payment: payment,
+        defaults: defaults,
+      ),
+    );
+    if (added != true || !mounted) return;
+    _snack(l.splitIncomeAdded);
+    _written();
+  }
+
+  /// The whole group as a file, for the share menu of the system.
+  Future<void> _export(SplitGroup group, {required bool json}) async {
+    final reader = ref.read(splitReaderProvider);
+    if (reader == null) return;
+    await shareBudgetFile(
+      context,
+      ref,
+      read: () => reader.export(group.id, json: json),
+      name: splitExportName(group, json: json),
+      mime: json ? 'application/json' : 'text/csv',
+      failed: context.l10n.splitExportFailed,
+    );
   }
 
   Future<void> _settle(
@@ -570,7 +651,7 @@ class _SplitGroupScreenState extends ConsumerState<SplitGroupScreen> {
     SplitBalances balances,
     List<SplitMember> members,
   ) async {
-    final saved = await showModalBottomSheet<bool>(
+    final paid = await showModalBottomSheet<SplitPayment>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -582,9 +663,13 @@ class _SplitGroupScreenState extends ConsumerState<SplitGroupScreen> {
         me: ref.read(budgetMeProvider),
       ),
     );
-    if (saved == true && mounted) {
-      _snack(context.l10n.splitPaymentSaved);
-      _written();
+    if (paid == null || !mounted) return;
+    _snack(context.l10n.splitPaymentSaved);
+    _written();
+    // Only a server that knows the step is asked for it.
+    final since = ref.read(serverSinceProvider((2, 104)).future);
+    if (paid.id > 0 && await since && mounted) {
+      await _income(paid, justSaved: true);
     }
   }
 
@@ -761,27 +846,43 @@ class _SplitGroupScreenState extends ConsumerState<SplitGroupScreen> {
         !gone &&
         group.runs &&
         ref.watch(budgetMayWriteProvider);
+    final manages = runs && !group.archived;
+    // Whoever may read a group may take it along, an archived one too.
+    final exports = ref.watch(serverSinceProvider((2, 104))).value ?? false;
     return Scaffold(
       appBar: AppBar(
         title: Text(group?.name ?? l.splitTitle),
         actions: [
-          if (runs && !group.archived)
+          if (group != null && !gone && (manages || exports))
             PopupMenuButton<String>(
               tooltip: l.more,
               onSelected: (action) => switch (action) {
                 'member' => _addMember(group!),
                 'edit' => _editGroup(group!),
                 'archive' => _archive(group!),
+                'csv' => _export(group!, json: false),
+                'json' => _export(group!, json: true),
                 _ => _deleteGroup(group!),
               },
               itemBuilder: (context) => [
-                PopupMenuItem(value: 'member', child: Text(l.splitAddMember)),
-                PopupMenuItem(value: 'edit', child: Text(l.splitEditGroup)),
-                PopupMenuItem(
-                  value: 'archive',
-                  child: Text(l.splitArchiveGroup),
-                ),
-                PopupMenuItem(value: 'delete', child: Text(l.splitDeleteGroup)),
+                if (manages) ...[
+                  PopupMenuItem(value: 'member', child: Text(l.splitAddMember)),
+                  PopupMenuItem(value: 'edit', child: Text(l.splitEditGroup)),
+                ],
+                if (exports) ...[
+                  PopupMenuItem(value: 'csv', child: Text(l.splitExportCsv)),
+                  PopupMenuItem(value: 'json', child: Text(l.splitExportJson)),
+                ],
+                if (manages) ...[
+                  PopupMenuItem(
+                    value: 'archive',
+                    child: Text(l.splitArchiveGroup),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text(l.splitDeleteGroup),
+                  ),
+                ],
               ],
             ),
         ],
@@ -1026,11 +1127,19 @@ class _SplitGroupScreenState extends ConsumerState<SplitGroupScreen> {
                   ? const TextStyle(decoration: TextDecoration.lineThrough)
                   : null,
             ),
-            subtitle: Text(
+            subtitle: _withIncome(
+              group,
+              entry,
               [
                 ?detail,
                 '${entry.actorName ?? l.splitSystem} · '
                     '${_dayText(entry.createdAt, today)}',
+                if (entry.income case final income?)
+                  income.edited
+                      ? l.splitIncomeLinkedEdited
+                      : l.splitIncomeLinked
+                else if (entry.incomeHidden)
+                  l.splitIncomeLinked,
               ].join('\n'),
             ),
             trailing:
@@ -1050,6 +1159,40 @@ class _SplitGroupScreenState extends ConsumerState<SplitGroupScreen> {
         }, (a) => a.id),
       ),
     ];
+  }
+
+  /// What an entry of the history says, and below it, where the payment it
+  /// is about can become income, the way there.
+  Widget _withIncome(SplitGroup group, SplitActivity entry, String text) {
+    final l = context.l10n;
+    final id = entry.settlementId;
+    final money = entry.money;
+    if (!entry.canAddIncome ||
+        id == null ||
+        money == null ||
+        !_writable(group)) {
+      return Text(text);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(text),
+        TextButton.icon(
+          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+          onPressed: () => _income(
+            SplitPayment(
+              id: id,
+              money: money,
+              payeeId: entry.payeeId,
+              payerName: entry.payerName ?? '',
+              payeeName: entry.payeeName ?? '',
+            ),
+          ),
+          icon: const Icon(Icons.savings_outlined, size: 18),
+          label: Text(l.splitIncomeAdd),
+        ),
+      ],
+    );
   }
 
   List<Widget> _recurring(
@@ -1333,6 +1476,7 @@ String? splitRecurringReason(AppLocalizations l, String? reason) =>
     switch (reason) {
       'split_invalid' => l.splitRecurringReasonSplitInvalid,
       'not_a_member' => l.splitRecurringReasonNotAMember,
+      'former_member' => l.splitRecurringReasonFormerMember,
       _ => null,
     };
 

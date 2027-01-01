@@ -19,6 +19,7 @@ TaskFilter recentPartOf(TaskFilter filter) => TaskFilter(
   people: filter.people,
   categories: filter.categories,
   creator: filter.creator,
+  lists: filter.lists,
 );
 
 bool _sameSet<T>(Set<T> a, Set<T> b) =>
@@ -30,7 +31,8 @@ bool sameTaskGroups(TaskFilter a, TaskFilter b) =>
     _sameSet(a.priorities, b.priorities) &&
     _sameSet(a.people, b.people) &&
     _sameSet(a.categories, b.categories) &&
-    a.creator == b.creator;
+    a.creator == b.creator &&
+    _sameSet(a.lists, b.lists);
 
 /// [known] with [used] in front: once, and no more than three. A filter
 /// without a group is not one to come back to.
@@ -52,6 +54,7 @@ String encodeRecentTaskFilters(List<TaskFilter> filters) => jsonEncode([
       'assigned_to': filter.people.toList(),
       'category': filter.categories.toList(),
       'creator': filter.creator,
+      'synced_list': filter.lists.toList(),
     },
 ]);
 
@@ -66,17 +69,19 @@ List<TaskFilter> decodeRecentTaskFilters(String? text) {
         for (final value in list)
           if (value is String) value,
     };
+    Set<int> ids(Object? list) => {
+      if (list is List)
+        for (final value in list)
+          if (value is int) value,
+    };
     return [
       for (final row in rows)
         if (row is Map)
           TaskFilter(
             statuses: texts(row['status']),
             priorities: texts(row['priority']),
-            people: {
-              if (row['assigned_to'] case final List ids)
-                for (final id in ids)
-                  if (id is int) id,
-            },
+            people: ids(row['assigned_to']),
+            lists: ids(row['synced_list']),
             categories: texts(row['category']),
             creator: row['creator'] is int ? row['creator'] as int : null,
           ),

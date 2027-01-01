@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/db/database.dart';
 import '../../core/look/clock.dart';
 import '../../core/meals/meal_writer.dart';
+import '../../core/pantry/pantry_import.dart' show pantryMatchKey;
 import '../../core/providers.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/time/clock.dart';
@@ -42,7 +43,18 @@ Future<void> showMealPlanImport(
   if (result.added.isEmpty && result.raised.isEmpty) {
     messenger
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(l.recipeTransferAllPresent)));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            nothingTransferredText(
+              l,
+              skipped: result.skipped,
+              usual: result.usual,
+              none: l.shoppingImportMealsEmpty,
+            ),
+          ),
+        ),
+      );
     return;
   }
   messenger
@@ -76,11 +88,26 @@ Future<void> showMealPlanImport(
     );
 }
 
+/// Whether the person left out everything that would come on.
+bool mealPlanNoneChosen(MealPlanPreview preview) =>
+    preview.failure == null &&
+    preview.added == 0 &&
+    preview.raised == 0 &&
+    preview.items.any((item) => !item.listed);
+
 /// What [preview] says: how many come on from how many meals, how many are
 /// there and get more, and how many are there already, or what went wrong.
 String mealPlanPreviewText(AppLocalizations l, MealPlanPreview preview) {
   if (preview.failure case final failure?) return mealFailureText(l, failure);
-  if (preview.transferred == 0) return l.shoppingImportMealsEmpty;
+  if (mealPlanNoneChosen(preview)) return l.shoppingImportMealsNoneChosen;
+  if (preview.transferred == 0) {
+    return nothingTransferredText(
+      l,
+      skipped: 0,
+      usual: preview.usual,
+      none: l.shoppingImportMealsEmpty,
+    );
+  }
   return [
     if (preview.added > 0)
       l.shoppingImportMealsPreview(
@@ -120,6 +147,14 @@ class _MealPlanImportState extends ConsumerState<_MealPlanImport> {
   String? _said;
   bool _busy = false;
 
+  /// The names to choose from, as last read, and what the person said to
+  /// them: left out, or taken although usually at home. By name, so that it
+  /// stays when the days change.
+  List<MealPlanItem> _items = const [];
+  final _leftOut = <String, String>{};
+  final _taken = <String, String>{};
+  bool _noneChosen = false;
+
   /// Counts the previews: an answer to days no longer chosen is dropped.
   int _asked = 0;
 
@@ -138,9 +173,22 @@ class _MealPlanImportState extends ConsumerState<_MealPlanImport> {
       widget.list,
       dayKey(_from),
       dayKey(_to),
+      exclude: _leftOut.values,
+      include: _taken.values,
     );
     if (!mounted || asked != _asked) return;
-    setState(() => _said = mealPlanPreviewText(context.l10n, preview));
+    setState(() {
+      _said = mealPlanPreviewText(context.l10n, preview);
+      _noneChosen = mealPlanNoneChosen(preview);
+      // What is on the list and stays as it is there is no choice. An
+      // answer that failed leaves the choice as it was.
+      if (preview.failure == null) {
+        _items = [
+          for (final item in preview.items)
+            if (!item.listed) item,
+        ];
+      }
+    });
   }
 
   Future<void> _pick({required bool from}) async {
@@ -165,7 +213,8 @@ class _MealPlanImportState extends ConsumerState<_MealPlanImport> {
 
   Future<void> _apply() async {
     final writer = ref.read(mealWriterProvider);
-    if (writer == null || _busy) return;
+    // The line above the names says so already.
+    if (writer == null || _busy || _noneChosen) return;
     final l = context.l10n;
     _asked++;
     setState(() => _busy = true);
@@ -173,6 +222,8 @@ class _MealPlanImportState extends ConsumerState<_MealPlanImport> {
       widget.list,
       dayKey(_from),
       dayKey(_to),
+      exclude: _leftOut.values,
+      include: _taken.values,
     );
     if (!mounted) return;
     setState(() => _busy = false);
@@ -182,10 +233,45 @@ class _MealPlanImportState extends ConsumerState<_MealPlanImport> {
     }
     // Nothing in those days: said where the preview said it.
     if (result.transferred == 0) {
-      setState(() => _said = l.shoppingImportMealsEmpty);
+      setState(
+        () => _said = nothingTransferredText(
+          l,
+          skipped: 0,
+          usual: result.usual,
+          none: l.shoppingImportMealsEmpty,
+        ),
+      );
       return;
     }
     Navigator.of(context).pop(result);
+  }
+
+  void _choose(MealPlanItem item, bool on) {
+    final key = pantryMatchKey(item.name);
+    setState(() {
+      // One answer per name: somebody may have marked it since.
+      _leftOut.remove(key);
+      _taken.remove(key);
+      if (item.usual && on) _taken[key] = item.name;
+      if (!item.usual && !on) _leftOut[key] = item.name;
+    });
+    unawaited(_preview());
+  }
+
+  Widget _choice(MealPlanItem item) {
+    final l = context.l10n;
+    final key = pantryMatchKey(item.name);
+    return CheckboxListTile(
+      key: ValueKey('meal import item $key'),
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      dense: true,
+      value: item.usual ? _taken.containsKey(key) : !_leftOut.containsKey(key),
+      onChanged: _busy ? null : (on) => _choose(item, on ?? false),
+      title: Text(item.name),
+      subtitle: item.usual ? Text(l.shoppingUsuallyAtHome) : null,
+      secondary: item.quantity == null ? null : Text(item.quantity!),
+    );
   }
 
   Widget _day(String label, DateTime day, {required bool from}) => InkWell(
@@ -206,6 +292,7 @@ class _MealPlanImportState extends ConsumerState<_MealPlanImport> {
     final theme = Theme.of(context);
     return AlertDialog(
       title: Text(l.shoppingImportMealsTitle),
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -224,6 +311,11 @@ class _MealPlanImportState extends ConsumerState<_MealPlanImport> {
               ),
             ),
           ),
+          if (_items.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(l.shoppingImportMealsChoose, style: theme.textTheme.bodySmall),
+            for (final item in _items) _choice(item),
+          ],
         ],
       ),
       actions: [

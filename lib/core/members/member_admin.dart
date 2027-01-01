@@ -313,6 +313,9 @@ enum MemberProblem {
   /// The own account cannot be removed.
   ownAccount,
 
+  /// Another admin brought the account back meanwhile.
+  alreadyActive,
+
   /// Another admin removed the account meanwhile.
   gone,
 
@@ -351,6 +354,7 @@ class MemberRefusal implements Exception {
       'members_ha_unlink_no_password' => MemberProblem.homeAssistantNoPassword,
       'members_sso_email_required' => MemberProblem.ssoEmailRequired,
       'members_sso_email_ambiguous' => MemberProblem.ssoEmailAmbiguous,
+      'account_already_active' => MemberProblem.alreadyActive,
       _ when e.statusCode == 404 => MemberProblem.gone,
       _ => null,
     };
@@ -549,6 +553,28 @@ class MemberAdmin {
     (api) =>
         api.post('/auth/users/${account.id}/devices/sign-out', body: const {}),
   );
+
+  /// Brings a former account back as a member (since v2.104.0). What ended
+  /// with it, sign-ins, feeds and reminders, stays ended.
+  Future<void> reactivate(MemberAccount account) async {
+    await _send(
+      (api) => api.post('/auth/users/${account.id}/reactivate', body: const {}),
+    );
+    await _followed();
+  }
+
+  /// Takes [account]'s own arrangement away: the overview, the order of the
+  /// menu, the places of the bar and the hidden areas (since v2.102.0). Its
+  /// rights stay.
+  Future<void> resetLayout(MemberAccount account) async {
+    await _send(
+      (api) => api.post(
+        '/preferences/users/${account.id}/reset-layout',
+        body: const {},
+      ),
+    );
+    await _followed();
+  }
 
   Future<MemberRemoval> remove(MemberAccount account) async {
     final answer = await _send(

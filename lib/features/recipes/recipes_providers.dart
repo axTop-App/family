@@ -47,6 +47,32 @@ String recipeFailureText(AppLocalizations l, RecipeFailure failure) =>
       RecipeFailure.refused => l.noteFailRefused,
     };
 
+/// Why a web page gave no recipe, in words.
+String recipeImportFailureText(
+  AppLocalizations l,
+  RecipeImportException error,
+) => switch (error.failure) {
+  RecipeImportFailure.offline => l.recipeImportOffline,
+  RecipeImportFailure.unanswered => l.recipeImportUnanswered,
+  RecipeImportFailure.temporary => l.noteFailTemporary,
+  RecipeImportFailure.signedOut => l.noteFailSignedOut,
+  RecipeImportFailure.readOnly => l.recipeFailReadOnly,
+  RecipeImportFailure.noAccess => l.recipeFailNoAccess,
+  RecipeImportFailure.invalidUrl => l.recipeImportInvalidUrl,
+  RecipeImportFailure.blocked => l.recipeImportBlocked,
+  RecipeImportFailure.noRecipe => l.recipeImportNoRecipe,
+  RecipeImportFailure.notHtml => l.recipeImportNotHtml,
+  RecipeImportFailure.tooLarge => l.recipeImportTooLarge,
+  RecipeImportFailure.httpStatus => switch (error.status) {
+    final int status => l.recipeImportHttpStatus('$status'),
+    null => l.recipeImportUnreachable,
+  },
+  RecipeImportFailure.timeout => l.recipeImportTimeout,
+  RecipeImportFailure.unreachable => l.recipeImportUnreachable,
+  RecipeImportFailure.tooMany => l.recipeImportTooMany,
+  RecipeImportFailure.refused => l.noteFailRefused,
+};
+
 String recipeMealLabel(AppLocalizations l, String type) => switch (type) {
   'breakfast' => l.recipeMealBreakfast,
   'lunch' => l.recipeMealLunch,
@@ -207,3 +233,19 @@ void deleteRecipeLater(
       ),
     );
 }
+
+/// Why nothing went onto a list: it is there already, it is usually at
+/// home, or there was [none] at all.
+String nothingTransferredText(
+  AppLocalizations l, {
+  required int skipped,
+  required int usual,
+  required String none,
+}) => switch ((skipped > 0, usual > 0)) {
+  (false, false) => none,
+  (true, false) => l.recipeTransferAllPresent,
+  (false, true) => l.kitchenTransferAllUsual,
+  (true, true) =>
+    '${l.recipeTransferSkipped(skipped)} '
+        '${l.kitchenTransferUsualSkipped(usual)}',
+};

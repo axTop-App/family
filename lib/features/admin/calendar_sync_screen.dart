@@ -19,6 +19,8 @@ import 'caldav_account_form_screen.dart';
 String caldavErrorText(AppLocalizations l, CaldavException e) =>
     switch (e.failure) {
       CaldavFailure.duplicate => l.caldavDuplicate,
+      CaldavFailure.passwordRequired => l.caldavPasswordRequired,
+      CaldavFailure.accountChanged => l.caldavAccountChanged,
       CaldavFailure.noCalendars => l.caldavNoCalendars,
       CaldavFailure.gone => l.caldavGone,
       CaldavFailure.calendarGone => l.caldavCalendarGone,
@@ -715,10 +717,14 @@ class _CalendarSyncScreenState extends ConsumerState<CalendarSyncScreen>
     });
   }
 
-  Future<void> _add() async {
-    final said = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const CaldavAccountFormScreen()),
-    );
+  Future<void> _add() => _form(const CaldavAccountFormScreen());
+
+  Future<void> _edit(CaldavAccount account) =>
+      _form(CaldavAccountFormScreen(account: account));
+
+  Future<void> _form(CaldavAccountFormScreen form) async {
+    final said = await Navigator.of(context)
+        .push<String>(MaterialPageRoute(builder: (_) => form));
     if (!mounted) return;
     if (said != null) _say(said);
     await _load();
@@ -757,6 +763,26 @@ class _CalendarSyncScreenState extends ConsumerState<CalendarSyncScreen>
           child: ListView(
             padding: const EdgeInsets.only(bottom: 88),
             children: [
+              // A refused sign-in says so at the top, not only on its card
+              // far down the page.
+              if (_google case GoogleStatus(
+                connected: true,
+                reauth: true,
+                :final configured,
+              ))
+                _ReauthBanner(
+                  provider: l.googleTitle,
+                  configured: configured,
+                  onOpenWeb: _openWeb,
+                ),
+              if (_outlook
+                  case OutlookStatus(:final configured, :final accounts)
+                  when accounts.any((account) => account.reauth))
+                _ReauthBanner(
+                  provider: l.outlookTitle,
+                  configured: configured,
+                  onOpenWeb: _openWeb,
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Text(l.caldavTitle, style: theme.textTheme.titleMedium),
@@ -784,6 +810,7 @@ class _CalendarSyncScreenState extends ConsumerState<CalendarSyncScreen>
                       _toggle(entry.account, calendar, enabled),
                   onSync: _syncNow,
                   onRefresh: () => _refresh(entry.account),
+                  onEdit: () => _edit(entry.account),
                   onDisconnect: () => _disconnect(entry.account),
                 ),
               _AppleCard(
@@ -839,6 +866,62 @@ class _CalendarSyncScreenState extends ConsumerState<CalendarSyncScreen>
   }
 }
 
+/// Google or Microsoft no longer takes the sign-in. Without the access of
+/// the server at the provider the way there ends nowhere, so what is
+/// missing stands in place of the button.
+class _ReauthBanner extends StatelessWidget {
+  const _ReauthBanner({
+    required this.provider,
+    required this.configured,
+    required this.onOpenWeb,
+  });
+
+  final String provider;
+  final bool configured;
+  final VoidCallback onOpenWeb;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      key: ValueKey('reauth $provider'),
+      color: scheme.errorContainer,
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l.calReauthNotice(provider),
+              style: TextStyle(color: scheme.onErrorContainer),
+            ),
+            if (configured)
+              TextButton.icon(
+                onPressed: onOpenWeb,
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.onErrorContainer,
+                  padding: EdgeInsets.zero,
+                ),
+                icon: const Icon(Icons.open_in_new),
+                label: Text(l.googleReconnect),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  l.googleNotConfigured,
+                  style: TextStyle(color: scheme.onErrorContainer),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// One account: its state, its calendars with their ticks and what can be
 /// done with it.
 class _AccountCard extends StatelessWidget {
@@ -849,6 +932,7 @@ class _AccountCard extends StatelessWidget {
     required this.onToggle,
     required this.onSync,
     required this.onRefresh,
+    required this.onEdit,
     required this.onDisconnect,
   });
 
@@ -858,6 +942,7 @@ class _AccountCard extends StatelessWidget {
   final void Function(CaldavCalendar calendar, bool enabled) onToggle;
   final VoidCallback onSync;
   final VoidCallback onRefresh;
+  final VoidCallback onEdit;
   final VoidCallback onDisconnect;
 
   @override
@@ -972,6 +1057,7 @@ class _AccountCard extends StatelessWidget {
                   label: Text(l.caldavSyncNow),
                 ),
                 TextButton(onPressed: onRefresh, child: Text(l.caldavRefresh)),
+                TextButton(onPressed: onEdit, child: Text(l.caldavEditAction)),
                 TextButton(
                   onPressed: onDisconnect,
                   style: TextButton.styleFrom(foregroundColor: scheme.error),

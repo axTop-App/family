@@ -10,6 +10,7 @@ Future<List<Repeat?>> _open(
   WidgetTester tester,
   Repeat repeat, {
   bool offersNone = true,
+  bool offersMonthWeekday = false,
 }) async {
   final given = <Repeat?>[];
   tester.view.physicalSize = const Size(1080, 2400);
@@ -36,6 +37,7 @@ Future<List<Repeat?>> _open(
                     // A Thursday.
                     startDay: '2026-12-17',
                     offersNone: offersNone,
+                    offersMonthWeekday: offersMonthWeekday,
                   ),
                 ),
               ),
@@ -159,6 +161,48 @@ void main() {
     await tester.tap(find.text('Übernehmen'));
     await tester.pumpAndSettle();
     expect(ruleOf(given.single!), 'FREQ=MONTHLY;BYMONTHDAY=-1');
+  });
+
+  testWidgets('a weekday of the month: proposed by the start, then another '
+      'one, with the first appointment named', (tester) async {
+    final given = await _open(
+      tester,
+      const RuleRepeat(RepeatFreq.monthly, lastDay: true),
+      offersMonthWeekday: true,
+    );
+    await tester.tap(find.byKey(const ValueKey('repeat month weekday')));
+    await tester.pumpAndSettle();
+    expect(find.text('Am dritten Donnerstag'), findsOneWidget);
+    expect(find.byKey(const ValueKey('repeat first')), findsNothing);
+    // Never both at once.
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.widgetWithText(SwitchListTile, 'Am letzten Tag des Monats'),
+          )
+          .value,
+      isFalse,
+    );
+
+    await _choose(tester, 'Donnerstag', 'Montag');
+    await _choose(tester, 'Am dritten Montag', 'Am letzten Montag');
+    expect(find.byKey(const ValueKey('repeat first')), findsOneWidget);
+    expect(find.textContaining('28.12.2026'), findsOneWidget);
+    await tester.ensureVisible(find.text('Übernehmen'));
+    await tester.tap(find.text('Übernehmen'));
+    await tester.pumpAndSettle();
+    expect(ruleOf(given.single!), 'FREQ=MONTHLY;BYDAY=-1MO');
+    expect(
+      describeEventRepeat(l, given.single!),
+      'Monatlich (Am letzten Montag)',
+    );
+  });
+
+  testWidgets('an older server is offered no weekday of the month', (
+    tester,
+  ) async {
+    await _open(tester, const RuleRepeat(RepeatFreq.monthly));
+    expect(find.byKey(const ValueKey('repeat month weekday')), findsNothing);
   });
 
   testWidgets('a wrong interval or number is said and not taken', (

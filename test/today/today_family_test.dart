@@ -12,6 +12,8 @@ import 'package:yuvomi_mobile/core/availability/availability.dart';
 import 'package:yuvomi_mobile/core/auth/session.dart';
 import 'package:yuvomi_mobile/core/calendar/event_time.dart';
 import 'package:yuvomi_mobile/core/db/database.dart';
+import 'package:yuvomi_mobile/core/health/health.dart';
+import 'package:yuvomi_mobile/core/health/health_held.dart';
 import 'package:yuvomi_mobile/core/providers.dart';
 import 'package:yuvomi_mobile/core/time/clock.dart';
 import 'package:yuvomi_mobile/core/today/day_notes.dart';
@@ -49,6 +51,7 @@ TaskRow _task(String title, String due, List<int> assignees) => TaskRow(
   visibility: 'all',
   locked: false,
   countdown: false,
+  isRoutine: false,
   tags: '[]',
   externalSource: 'local',
   pendingDelete: false,
@@ -88,6 +91,7 @@ void main() {
       'tasks': 'write',
       'contacts': 'read',
     },
+    HealthHeld? health,
   }) async {
     tester.view
       ..physicalSize = const Size(800, 2400)
@@ -114,6 +118,7 @@ void main() {
             ),
           ),
           databaseProvider.overrideWithValue(db),
+          if (health != null) healthHeldProvider.overrideWithValue(health),
           httpClientFactoryProvider.overrideWithValue(() => server.client),
           reminderNotifierProvider.overrideWithValue(FakeNotifier()),
           backgroundJobsProvider.overrideWithValue(FakeJobs()),
@@ -231,6 +236,39 @@ void main() {
     await tester.tap(find.text('Meine'));
     await tester.pumpAndSettle();
     expect(find.text('Familie'), findsNothing);
+  });
+
+  testWidgets('and the doses of those one cares for', (tester) async {
+    await show(
+      tester,
+      modules: const {'health': 'read', 'contacts': 'read'},
+      health: HealthHeld([
+        careRow(const [6]),
+        {
+          'id': 1,
+          'user_id': 6,
+          'name': 'Saft',
+          'active': 1,
+          'prn': 0,
+          'visibility': 'private',
+          'schedules': [
+            {
+              'id': 1,
+              'medication_id': 1,
+              'time_of_day': '21:00',
+              'days_mask': 127,
+              'active': 1,
+            },
+          ],
+          'logs': const <Object>[],
+        },
+      ]),
+    );
+    final doses = find.byKey(const ValueKey('today doses of 6'));
+    expect(doses, findsOne);
+    await tester.tap(find.text('Meine'));
+    await tester.pumpAndSettle();
+    expect(doses, findsNothing);
   });
 
   testWidgets('no section in a household of one, nor without the right to '

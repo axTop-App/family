@@ -97,6 +97,14 @@ enum YearlyDayKind {
       values.asNameMap()[name] ?? YearlyDayKind.birthday;
 }
 
+/// Somebody a yearly day concerns, as the server names them.
+typedef BirthdayPerson = ({int id, String name, String color});
+
+/// Whether the server that sent [rows] knows the kinds of yearly days and
+/// whom they concern: since Yuvomi 2.104 every row says so.
+bool yearlyDaysNamed(List<Map<String, dynamic>> rows) =>
+    rows.any((row) => row.containsKey('kind') && row.containsKey('people'));
+
 /// One birthday as the device holds it.
 class Birthday {
   const Birthday({
@@ -120,6 +128,7 @@ class Birthday {
     this.contactName,
     this.suggestedContactId,
     this.photo,
+    this.people = const [],
   });
 
   /// The row as the server sent it; `null` where it is no birthday.
@@ -162,6 +171,16 @@ class Birthday {
       contactName: text('contact_name'),
       suggestedContactId: number('suggested_contact_id'),
       photo: text('photo_data'),
+      people: [
+        if (row['people'] case final List<dynamic> people)
+          for (final person in people)
+            if (person is Map && person['id'] is int)
+              (
+                id: person['id'] as int,
+                name: '${person['display_name'] ?? ''}',
+                color: '${person['color'] ?? ''}',
+              ),
+      ],
     );
   }
 
@@ -203,6 +222,11 @@ class Birthday {
 
   /// The birthday's own photo, as a data URL.
   final String? photo;
+
+  /// Whom the day concerns; empty for everybody.
+  final List<BirthdayPerson> people;
+
+  bool concerns(int userId) => people.any((person) => person.id == userId);
 
   MonthDay get monthDay => MonthDay(birthDate.month, birthDate.day);
 

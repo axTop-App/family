@@ -1,0 +1,60 @@
+# The daily summary, the order of names, a former account back, a reader's feed.
+ben GET /push/daily-summary
+ben PUT /push/daily-summary {"locale":"de"}
+ben GET /push/daily-summary
+ben PUT /push/daily-summary {"enabled":true,"locale":"de"}
+ben GET /push/daily-summary
+ben PUT /push/daily-summary {"time":"06:05","locale":"en"}
+ben PUT /push/daily-summary {"locale":"de"}
+ben PUT /push/daily-summary {"enabled":false,"locale":"de"}
+ben GET /push/daily-summary
+ada GET /push/daily-summary
+ben PUT /push/daily-summary {"time":"25:00","locale":"de"} !400
+ben PUT /push/daily-summary {"enabled":"ja","locale":"de"} !400
+ben POST /contacts {"firstName":"Erika","middleName":"","lastName":"Muster","namePrefix":"Dr.","nameSuffix":"","category":"misc","birthday":"1980-05-06"} > erika
+ben POST /contacts {"firstName":"Jonas","middleName":"Karl","lastName":"Abel","namePrefix":"","nameSuffix":"","category":"misc"} > jonas
+ben POST /contacts {"name":"Hausverwaltung"} > house
+ben GET /preferences
+ben GET /contacts
+ben PUT /preferences {"contact_name_order":"family_first"}
+ben GET /preferences
+ben GET /contacts
+ben GET /contacts/{erika}
+ben GET /contacts/{house}
+ben GET /contacts?q=muster
+ben GET /birthdays/import/candidates
+ben POST /birthdays {"name":"Erika Muster","birth_date":"1980-05-06","contact_id":"{erika}"}
+ben GET /birthdays
+ada PUT /preferences {"contact_name_order":"given_first"}
+ben GET /contacts
+ben PUT /preferences {"contact_name_order":"irgendwie"} !400
+admin POST /auth/users {"username":"clara","display_name":"Clara","password":"clara-passwort-1","family_role":"child","avatar_color":"#FF9500"} > clara=user.id
+ben POST /tasks {"title":"Zimmer","assigned_to":["{clara}"]}
+admin POST /auth/users/{clara}/reactivate {} !409
+admin DELETE /auth/users/{clara}
+admin GET /auth/users
+admin POST /auth/users/{clara}/reactivate {}
+admin GET /auth/users
+ben GET /auth/users
+ben GET /family/members
+admin POST /auth/users/987654/reactivate {} !404
+ben POST /auth/users/{clara}/reactivate {} !403
+ben PUT /preferences {"hidden_modules":["notes"],"module_order":["budget","tasks"]}
+admin POST /preferences/users/2/reset-layout {}
+ben GET /preferences
+admin POST /preferences/users/{clara}/reset-layout {}
+admin POST /preferences/users/987654/reset-layout {} !404
+ben POST /preferences/users/1/reset-layout {} !403
+ben POST /calendar/feed/regenerate
+ben POST /meals/feed/regenerate
+ben POST /waste/feed/regenerate
+admin PUT /permissions/user/2 {"modules":{"calendar":"read","meals":"read","waste":"none"},"widgets":{},"capabilities":{}}
+ben GET /calendar/feed
+ben PUT /calendar/feed {"showAssignees":true} !403
+ben POST /calendar/feed/regenerate !403
+ben DELETE /calendar/feed
+ben GET /calendar/feed
+ben DELETE /calendar/feed
+ben DELETE /meals/feed
+ben DELETE /birthdays/feed
+ben DELETE /waste/feed !403

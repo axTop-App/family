@@ -26,3 +26,37 @@ ben DELETE /budget/subscriptions/categories/{media}
 ben GET /budget/subscriptions
 ben DELETE /budget/subscriptions/{paper}
 ben GET /budget/subscriptions
+# Renewed on the due day by itself, since 2.104: what was missed is booked or
+# left out, never left standing in the past.
+ben POST /budget/subscriptions {"name":"Kino","amount":9,"currency":"EUR","billing_cycle":"weekly","next_payment_date":"{today+3}","auto_renew":true} > cinema
+ben POST /budget/subscriptions {"name":"Bad","amount":8,"currency":"EUR","billing_cycle":"weekly","next_payment_date":"{today-11}","auto_renew":true,"missed":"book"} > pool
+ben POST /budget/subscriptions {"name":"Zoo","amount":7,"currency":"EUR","billing_cycle":"weekly","next_payment_date":"{today-11}","auto_renew":true,"missed":"skip"} > zoo
+ben GET /budget/subscriptions
+ben PUT /budget/subscriptions/{cinema} {"next_payment_date":"{today-4}","missed":"book"}
+ben PUT /budget/subscriptions/{zoo} {"auto_renew":false}
+ben PUT /budget/subscriptions/{zoo} {"enabled":false}
+ben GET /budget/subscriptions
+# Active and booked are two choices: without a booking a payment is counted.
+ben POST /budget/subscriptions {"name":"Probe","amount":5,"currency":"EUR","billing_cycle":"daily","next_payment_date":"{today-2}","book_expense":false} > trial
+ben POST /budget/subscriptions/{trial}/renew {"due_date":"{today-2}"} > undo=undo.token
+ben POST /budget/subscriptions/{trial}/renew/undo {"token":"{undo}"}
+ben POST /budget/subscriptions/{trial}/renew {"due_date":"{today-2}"}
+ben POST /budget/subscriptions/{trial}/renew {"due_date":"{today-2}"}
+ben GET /budget/subscriptions
+ben PUT /budget/subscriptions/{trial} {"book_expense":true}
+ben POST /budget/subscriptions/{trial}/renew {"due_date":"{today-1}"}
+ben GET /budget/subscriptions
+# The payments due before it was entered.
+ben POST /budget/subscriptions/{trial}/history/preview {"from":"{today-4}","to":"{today-1}","amount":5,"currency":"EUR"}
+ben POST /budget/subscriptions/{trial}/history {"from":"{today-4}","to":"{today-1}","amount":5,"currency":"EUR","booking_currency":"EUR","account_id":null,"rows":[{"date":"{today-4}","status":"paid","shown":"new","counted":false},{"date":"{today-3}","status":"pending","shown":"new","counted":false},{"date":"{today-2}","status":"paid","shown":"counted","counted":true}]}
+ben POST /budget/subscriptions/{trial}/history/preview {"from":"{today-5}","to":"{today-1}","amount":4,"currency":"EUR"}
+ben GET /budget/subscriptions
+ben POST /budget/accounts {"name":"Abokonto","type":"checking","starting_balance":0} > account
+ben POST /budget {"title":"Sport","amount":-20,"category":"subscriptions","date":"{today-2}"}
+ben POST /budget/subscriptions {"name":"Sport","amount":20,"currency":"EUR","billing_cycle":"daily","next_payment_date":"{today+1}","end_type":"after_count","occurrence_count":2,"account_id":"{account}"} > sport
+ben POST /budget/subscriptions/{sport}/history/preview {"from":"{today-3}","to":"{today-1}","amount":15,"currency":"EUR"}
+ben POST /budget/subscriptions/{sport}/history {"from":"{today-3}","to":"{today-1}","amount":15,"currency":"EUR","booking_currency":"EUR","account_id":"{account}","rows":[{"date":"{today-3}","status":"paid","shown":"new","counted":false},{"date":"{today-2}","status":"skip","shown":"similar","counted":false},{"date":"{today-1}","status":"paid","shown":"new","counted":false}]}
+ben GET /budget/subscriptions
+ben DELETE /budget/subscriptions/{cinema}
+ben DELETE /budget/subscriptions/{pool}
+ben GET /budget/subscriptions

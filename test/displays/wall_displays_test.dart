@@ -16,6 +16,15 @@ void main() {
       'show_clock': true,
       'cover_photo': false,
     });
+    // Never, and only at night, sent only where it is chosen.
+    const never = DisplaySettings(idleSeconds: 0, nightOnly: true);
+    expect(never.valid, isTrue);
+    expect(never.json['idle_seconds'], 0);
+    expect(never.json['night_only'], isTrue);
+    expect(DisplaySettings.of(never.json), never);
+    expect(DisplaySettings.of(const DisplaySettings().json)!.nightOnly, false);
+    expect(DisplaySettings.of({...never.json, 'night_only': 'ja'}), isNull);
+    expect(never, isNot(never.copyWith(nightOnly: false)));
     expect(DisplaySettings.of(null), isNull);
     expect(
       DisplaySettings.of({

@@ -40,6 +40,15 @@ enum HealthFailure {
   /// Prevention: the kind chosen in the form was deleted meanwhile.
   typeGone,
 
+  /// Eaten from a recipe: it does not say for how many it is.
+  noServings,
+
+  /// Eaten from a recipe: the recipe is gone.
+  recipeGone,
+
+  /// Eaten from a recipe: the account may not read the recipes any more.
+  noRecipes,
+
   /// The server does not take what was entered.
   invalid,
 
@@ -63,18 +72,22 @@ HealthFailure healthFailureOf(ApiException error) {
       return switch (error.reason) {
         'module_read_only' => HealthFailure.readOnly,
         'module_access_denied' => HealthFailure.noAccess,
+        'cross_module_access' => HealthFailure.noRecipes,
         // "You cannot record entries for this person." names no reason.
         null => HealthFailure.notYours,
         _ => HealthFailure.refused,
       };
     case ApiErrorKind.notFound:
-      return HealthFailure.gone;
+      return error.reason == 'recipes_recipe_not_found'
+          ? HealthFailure.recipeGone
+          : HealthFailure.gone;
     case ApiErrorKind.rejected:
       return switch (error.reason) {
         'health_vital_bp_order' => HealthFailure.invalidOrder,
         'health_vital_out_of_range' => HealthFailure.outOfRange,
         'health_vital_unit_invalid' => HealthFailure.invalidUnit,
         'health_prevention_selected_type_not_found' => HealthFailure.typeGone,
+        'health_nutrition_recipe_no_servings' => HealthFailure.noServings,
         _ =>
           error.statusCode == 400
               ? HealthFailure.invalid

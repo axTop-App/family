@@ -285,6 +285,7 @@ void main() {
         visibility: 'family',
         locked: false,
         countdown: false,
+        isRoutine: false,
         tags: '[]',
         externalSource: 'local',
         pendingDelete: false,

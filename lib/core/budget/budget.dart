@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import 'bank_csv.dart' show BankSavedMapping;
 import 'budget_accounts.dart';
 import 'budget_categories.dart';
 import 'budget_loan_draft.dart';
@@ -14,6 +15,7 @@ import 'budget_loans.dart';
 import 'budget_period.dart';
 import 'budget_plan.dart';
 import 'budget_subscriptions.dart';
+import 'budget_conversion.dart';
 
 export 'budget_accounts.dart';
 export 'budget_categories.dart';
@@ -22,12 +24,15 @@ export 'budget_loans.dart';
 export 'budget_order.dart';
 export 'budget_period.dart';
 export 'budget_plan.dart';
+export 'budget_subscription_dates.dart';
 export 'budget_subscription_draft.dart';
+export 'budget_subscription_history.dart';
 export 'budget_subscriptions.dart';
 export 'split_expense_draft.dart';
 export 'split_group_draft.dart';
 export 'split_receipts.dart';
 export 'split_expenses.dart';
+export 'split_income.dart';
 
 /// The name of the rows of the budget on the device, and of its right.
 const budgetArea = 'budget';
@@ -36,6 +41,10 @@ const budgetArea = 'budget';
 /// `personal`), and which view the person chose in `personal`.
 const budgetModeKey = 'budget_mode';
 const budgetScopeKey = 'budget_scope';
+
+/// Where `Meta` keeps the group a new entry was split in last, which the
+/// next one proposes.
+const budgetSplitGroupKey = 'budget_split_group';
 
 /// Where `Meta` keeps how the person likes the budget page: the card with
 /// the expenses alone, the list in groups of those responsible (`1`/`0`).
@@ -121,12 +130,16 @@ class BudgetCategory {
     required this.key,
     required this.label,
     required this.income,
+    this.name,
     this.subcategories = const {},
   });
 
   final String key;
   final String label;
   final bool income;
+
+  /// The name the server keeps, where it is not the [label].
+  final String? name;
 
   /// The names of the subcategories by their key, in their order.
   final Map<String, String> subcategories;
@@ -142,6 +155,7 @@ class BudgetCategory {
       key: key,
       label: _text(json['label']) ?? _text(json['name']) ?? key,
       income: json['type'] == 'income',
+      name: _text(json['name']),
       subcategories: {
         if (subs is List)
           for (final sub in subs.whereType<Map<String, dynamic>>())
@@ -151,6 +165,35 @@ class BudgetCategory {
       },
     );
   }
+}
+
+/// The category a file means with [value]: its key, or a name of it. One of
+/// the expenses and one of the income may share a name; the [cents] of the
+/// row tell which. `null` where there is none such.
+BudgetCategory? budgetCategoryNamed(
+  Iterable<BudgetCategory> categories,
+  String value,
+  int cents,
+) {
+  final income = cents > 0;
+  final all = [
+    ...categories.where((c) => c.income == income),
+    ...categories.where((c) => c.income != income),
+  ];
+  final key = value.trim();
+  final wanted = key.toLowerCase();
+  // The key first, for every category: another one may have been renamed
+  // to it.
+  return all.where((c) => c.key == key).firstOrNull ??
+      all
+          .where(
+            (c) => [
+              c.key,
+              c.label,
+              ?c.name,
+            ].any((name) => name.toLowerCase() == wanted),
+          )
+          .firstOrNull;
 }
 
 /// A person named at an entry.
@@ -232,6 +275,8 @@ class BudgetEntry {
     this.responsible = const [],
     this.attachments = 0,
     this.receipts = const [],
+    this.seriesFrom,
+    this.seriesEnd,
   });
 
   /// `null` for the expected payment of a subscription.
@@ -301,6 +346,13 @@ class BudgetEntry {
   /// the documents.
   final List<BudgetReceipt>? receipts;
 
+  /// The first and the last day (`YYYY-MM-DD`) of the series it is part of,
+  /// which every one of its entries names (v2.104.0). The last is `null`
+  /// for a series without an end, both for a server that does not say and
+  /// the first where its first entry is hidden from the person.
+  final String? seriesFrom;
+  final String? seriesEnd;
+
   bool get income => cents > 0;
 
   /// The first entry of a series: it carries the rhythm.
@@ -359,6 +411,8 @@ class BudgetEntry {
       ],
       attachments: attachments is List ? attachments.length : null,
       receipts: attachments is List ? budgetReceiptsOf(attachments) : null,
+      seriesFrom: _text(json['series_start_date']),
+      seriesEnd: _text(json['series_end_date']),
     );
   }
 }
@@ -390,6 +444,8 @@ class BudgetSummary {
     this.transfersOut = 0,
     this.transfersIn = 0,
     this.startDay = budgetFirstDay,
+    this.conversion,
+    this.pendingConversion,
   });
 
   /// `YYYY-MM`.
@@ -411,6 +467,11 @@ class BudgetSummary {
   final int transfersOut;
   final int transfersIn;
 
+  /// What of these sums is converted, and of the expected ones; `null`
+  /// where all of it is in the currency of the household.
+  final BudgetConversion? conversion;
+  final BudgetConversion? pendingConversion;
+
   static BudgetSummary? fromJson(Map<String, dynamic> json) {
     final month = json['month'];
     if (month is! String || !budgetMonthPattern.hasMatch(month)) return null;
@@ -427,6 +488,8 @@ class BudgetSummary {
       transfersOut: budgetCents(json['transfers']) ?? 0,
       transfersIn: budgetCents(json['transfers_in']) ?? 0,
       startDay: budgetStartDayOf(json['period']),
+      conversion: BudgetConversion.fromJson(json['conversion']),
+      pendingConversion: BudgetConversion.fromJson(open['conversion']),
     );
   }
 }
@@ -470,6 +533,23 @@ class BudgetHeld {
 
   /// The day the months of the household start on, as last read.
   int get startDay => month?.summary.startDay ?? budgetFirstDay;
+
+  BudgetAccount? _account(int? id) => id == null
+      ? null
+      : accountList.where((account) => account.id == id).firstOrNull;
+
+  /// The currency of what is booked on [accountId]; `null` for that of the
+  /// budget.
+  String? currencyOf(int? accountId) => _account(accountId)?.currency;
+
+  /// [entry] in the currency of the budget, as the sums count it; `null`
+  /// where there is no rate for its currency.
+  int? householdCents(BudgetEntry entry) {
+    final account = _account(entry.accountId);
+    if (account == null || !account.foreign) return entry.cents;
+    final rate = account.householdRate;
+    return rate == null ? null : (entry.cents * rate).round();
+  }
 }
 
 BudgetHeld budgetHeldOf(List<Map<String, dynamic>> rows) {
@@ -548,6 +628,8 @@ class BudgetStats {
     required this.comparison,
     required this.series,
     required this.categories,
+    this.conversion,
+    this.comparisonConversion,
   });
 
   final BudgetRange range;
@@ -561,6 +643,10 @@ class BudgetStats {
   final BudgetTotals comparison;
   final List<BudgetPeriod> series;
   final List<BudgetCategoryTotal> categories;
+
+  /// What of [totals] and of [comparison] is converted.
+  final BudgetConversion? conversion;
+  final BudgetConversion? comparisonConversion;
 
   /// The day the months start on; `null` for a week, which does not say.
   int? get startDay =>
@@ -578,6 +664,11 @@ class BudgetStats {
       to: to,
       totals: _totals(json['totals']),
       comparison: _totals(json['comparison']),
+      conversion: BudgetConversion.fromJson(json['conversion']),
+      comparisonConversion: switch (json['comparison']) {
+        {'conversion': final Object? note} => BudgetConversion.fromJson(note),
+        _ => null,
+      },
       series: [
         if (series is List)
           for (final item in series.whereType<Map<String, dynamic>>())
@@ -852,6 +943,20 @@ class BudgetReader {
     );
     if (meta == null) throw const ApiException(ApiErrorKind.protocol);
     return meta;
+  }
+
+  /// The columns somebody mapped for the files they imported before; none
+  /// where they cannot be read, for they can be mapped again.
+  Future<List<BankSavedMapping>> importMappings() async {
+    try {
+      return [
+        for (final row in _listOf(await api.get('/budget/import/mappings')))
+          if (row['header_key'] case final String header)
+            (headerKey: header, mapping: row['mapping']),
+      ];
+    } on ApiException {
+      return const [];
+    }
   }
 
   /// The logos the server finds for [query] (a website or the name of a

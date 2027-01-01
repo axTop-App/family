@@ -29,17 +29,19 @@ typedef SubcategorySum = ({String? key, int cents, int count});
 
 /// The entries of [category] among [entries] by subcategory, the largest
 /// sum first and what has none last. Entries whose details are hidden
-/// count as without one: their subcategory is not ours to show.
+/// count as without one: their subcategory is not ours to show. [cents]
+/// says what an entry counts, its own amount where left out.
 List<SubcategorySum> subcategorySums(
   List<BudgetEntry> entries,
-  String category,
-) {
+  String category, {
+  int Function(BudgetEntry entry)? cents,
+}) {
   final sums = <String?, (int, int)>{};
   for (final entry in entries) {
     if (entry.category != category) continue;
     final key = entry.detailsHidden ? null : entry.subcategory;
-    final (cents, count) = sums[key] ?? (0, 0);
-    sums[key] = (cents + entry.cents, count + 1);
+    final (sum, count) = sums[key] ?? (0, 0);
+    sums[key] = (sum + (cents?.call(entry) ?? entry.cents), count + 1);
   }
   final rows = [
     for (final MapEntry(:key, :value) in sums.entries)

@@ -421,7 +421,7 @@ void main() {
       final vehicles = await category('vehicles');
       expect(vehicles.builtIn, isTrue);
 
-      expect(await writer.renameCategory(vehicles, 'Fuhrpark'), isNull);
+      expect(await writer.changeCategory(vehicles, name: 'Fuhrpark'), isNull);
 
       expect(server.bodies['PUT /inventory/categories/vehicles'], {
         'name': 'Fuhrpark',
@@ -449,7 +449,10 @@ void main() {
         refreshed = 0;
 
         expect(
-          await writer.renameCategory(await category('werkzeug'), 'Werkzeug'),
+          await writer.changeCategory(
+            await category('werkzeug'),
+            name: 'Werkzeug',
+          ),
           isNull,
         );
 
@@ -462,7 +465,7 @@ void main() {
       await writer.createCategory('Werkzeug', key: 'k1');
 
       expect(
-        await writer.renameCategory(await category('werkzeug'), 'sports'),
+        await writer.changeCategory(await category('werkzeug'), name: 'sports'),
         InventoryFailure.nameTaken,
       );
       expect((await category('werkzeug')).name, 'Werkzeug');
@@ -474,7 +477,7 @@ void main() {
       server.inventoryCategories.removeWhere((c) => c['key'] == 'sports');
 
       expect(
-        await writer.renameCategory(gone, 'Sport und Spiel'),
+        await writer.changeCategory(gone, name: 'Sport und Spiel'),
         InventoryFailure.categoryGone,
       );
       expect(refreshed, 1);
@@ -613,7 +616,7 @@ void main() {
       server.unanswered.add((method: 'PUT', path: '/inventory/categories/'));
 
       expect(
-        await writer.renameCategory(await category('sports'), 'Sport'),
+        await writer.changeCategory(await category('sports'), name: 'Sport'),
         InventoryFailure.unanswered,
       );
 

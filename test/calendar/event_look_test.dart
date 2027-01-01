@@ -115,6 +115,37 @@ void main() {
       expect(eventTitle(en, unknown, '2026-11-26'), "Onkel Jo's birthday");
     });
 
+    test('call an anniversary and a memorial day what they are', () {
+      String titled(AppLocalizations l, String kind, [String? since]) =>
+          eventTitle(
+            l,
+            event(
+              'x',
+              '2027-01-12',
+              allDay: true,
+              birthdayName: 'Opa Karl',
+              birthdayDate: since,
+              birthdayKind: kind,
+            ),
+            '2027-01-12',
+          );
+      expect(
+        titled(de, 'anniversary', '2017-01-12'),
+        'Jahrestag: Opa Karl (10 Jahre)',
+      );
+      expect(
+        titled(de, 'memorial', '2026-01-12'),
+        'Gedenktag: Opa Karl (1 Jahr)',
+      );
+      expect(
+        titled(de, 'other', '2020-01-12'),
+        'Jährlicher Tag: Opa Karl (7 Jahre)',
+      );
+      expect(titled(de, 'memorial'), 'Gedenktag: Opa Karl');
+      expect(titled(de, 'anniversary', '2027-01-12'), 'Jahrestag: Opa Karl');
+      expect(titled(en, 'other'), 'Yearly day: Opa Karl');
+    });
+
     test('call a name day a name day', () {
       final nameDay = event(
         'Namenstag: Hilde',

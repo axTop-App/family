@@ -9,6 +9,17 @@ admin PUT /preferences {"holiday_country":"DE","holiday_subdivision":"DE-NW","ho
 admin POST /preferences/holidays/sync {}
 fake holidays
 ben GET /calendar/holidays?from=2027-01-01&to=2027-01-31
+# Further regions beside the first, each with a colour of its own.
+admin PUT /preferences {"holiday_extra_regions":[{"country":"DE","subdivision":"DE-BY","group":null,"color":"#0066CC"},{"country":"AT","color":"#34C759"}]}
+ben GET /preferences
+admin POST /preferences/holidays/sync {}
+fake holidays2
+ben GET /calendar/holidays?from=2027-01-01&to=2027-01-05
+admin PUT /preferences {"holiday_extra_regions":[{"country":"DE","color":"#0066CC"},{"country":"DE","color":"#34C759"}]} !400
+admin PUT /preferences {"holiday_extra_regions":[{"country":"DE","subdivision":"AT-9","color":"#0066CC"}]} !400
+admin PUT /preferences {"holiday_extra_regions":[{"country":"DE"}]} !400
+admin PUT /preferences {"holiday_extra_regions":"DE"} !400
+admin PUT /preferences {"holiday_extra_regions":[]}
 ben GET /weather/geocode?name=K%C3%B6ln&lang=de
 ben GET /weather/geocode?name=K !400
 ben PUT /preferences {"weather_user":{"lat":50.94,"lon":6.96,"city":"Köln"}}
@@ -22,3 +33,8 @@ benweb POST /auth/me/avatar/gravatar {"email":"alt@example.org"} !409
 benweb POST /auth/me/avatar/gravatar {"email":"niemand-hier@example.org"} !
 fake logo
 ben POST /budget/subscriptions/logo-search {"query":"example"} !
+# A recipe from a web page: only the form of the answer is compared.
+fake recipes
+ben POST /recipes/from-url {"url":"https://www.chefkoch.de/rezepte/745721177147257/Lasagne.html"}
+ben POST /recipes/from-url {"url":"https://example.org/"} !
+ben POST /recipes/from-url {"url":"https://example.org/gibtesnicht"} !

@@ -11,7 +11,7 @@ import 'package:yuvomi_mobile/core/account/own_defaults.dart';
 import 'package:yuvomi_mobile/core/calendar/sync_targets.dart';
 import 'package:yuvomi_mobile/core/tasks/task_archive.dart';
 import 'package:yuvomi_mobile/core/tasks/task_documents.dart';
-import 'package:yuvomi_mobile/core/tasks/task_comments.dart';
+import 'package:yuvomi_mobile/core/comments/comments.dart';
 import 'package:yuvomi_mobile/core/tasks/task_history.dart';
 import 'package:yuvomi_mobile/core/api/auth_api.dart';
 import 'package:yuvomi_mobile/core/auth/session.dart';
@@ -30,9 +30,9 @@ const _ada = MemberRow(id: 1, displayName: 'Ada', avatarColor: '#FF2D55');
 const _ben = MemberRow(id: 2, displayName: 'Ben', avatarColor: '#0A84FF');
 
 /// The tasks of the device as far as the form asks for them.
-class _Comments implements TaskComments {
+class _Comments implements Comments {
   @override
-  Future<List<TaskComment>> list(int taskId) async => const [];
+  Future<List<Comment>> list(int taskId) async => const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -123,6 +123,7 @@ void main() {
     visibility: visibility,
     locked: locked,
     countdown: false,
+    isRoutine: false,
     tags: tags,
     externalSource: source,
     syncTarget: target,

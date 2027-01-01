@@ -17,6 +17,7 @@ import 'package:yuvomi_mobile/core/reminders/reminders_controller.dart';
 import 'package:yuvomi_mobile/features/notes/note_markdown_view.dart';
 import 'package:yuvomi_mobile/features/tasks/task_reminder.dart';
 import 'package:yuvomi_mobile/features/tasks/task_screen.dart';
+import 'package:yuvomi_mobile/core/api/server_since.dart';
 import 'package:yuvomi_mobile/features/tasks/tasks_repository.dart';
 import 'package:yuvomi_mobile/features/tasks/tasks_screen.dart';
 import 'package:yuvomi_mobile/l10n/app_localizations.dart';
@@ -107,6 +108,7 @@ void main() {
         visibility: 'all',
         locked: locked,
         countdown: false,
+        isRoutine: false,
         tags: '[]',
         externalSource: 'local',
         pendingDelete: false,
@@ -119,6 +121,7 @@ void main() {
     String access = 'write',
     String locale = 'de',
     List<Uri>? opened,
+    bool since104 = true,
   }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2;
@@ -157,6 +160,7 @@ void main() {
           sessionStoreProvider.overrideWithValue(MemorySessionStore(session)),
           databaseProvider.overrideWithValue(db),
           tasksRepositoryProvider.overrideWithValue(tasks),
+          serverSinceProvider((2, 104)).overrideWith((ref) async => since104),
           // Else a stream of the database stays open past the test.
           taskCreatorShownProvider.overrideWith((ref) => Stream.value(false)),
           householdZoneProvider.overrideWith((ref) => Stream.value(null)),
@@ -204,6 +208,22 @@ void main() {
       expect(pencil, findsOneWidget);
       expect(find.byTooltip('Fett'), findsNothing);
     });
+
+    for (final since104 in [true, false]) {
+      testWidgets('an entry far in is ticked '
+          '${since104 ? 'since' : 'not before'} v2.104.0', (tester) async {
+        const far = '- [ ] Koffer\n    - [ ] Hemd';
+        final tasks = await open(
+          tester,
+          row(description: far),
+          since104: since104,
+        );
+
+        await tester.tap(find.byType(CheckboxListTile).last);
+        await tester.pumpAndSettle();
+        expect(tasks.checks, [if (since104) (far, 1, true)]);
+      });
+    }
 
     testWidgets('a task without a description has the field at once, with '
         'the hint under it', (tester) async {

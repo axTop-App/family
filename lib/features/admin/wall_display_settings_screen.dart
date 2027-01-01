@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/account/own_account.dart';
 import '../../core/admin/admin_unlock.dart';
+import '../../core/api/server_since.dart';
 import '../../core/displays/wall_displays.dart';
 import '../../core/widgets/common.dart';
 import 'account_action.dart';
@@ -86,6 +87,11 @@ class _WallDisplaySettingsScreenState
     final error = _error;
     final settings = _settings;
     // What is not saved yet counts as a change: saving it is the point.
+    // "Never" and "only in the night hours" are new there; what is stored
+    // shows before the server has said its version.
+    final since104 = ref.watch(serverSinceProvider((2, 104))).value ?? false;
+    final never = since104 || settings.idleSeconds == displayIdleNever;
+    final nightOnly = since104 || settings.nightOnly;
     final changed = settings != _start || widget.display.settings == null;
     final hint = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -185,16 +191,30 @@ class _WallDisplaySettingsScreenState
                 decoration: InputDecoration(labelText: l.wallDispIdleLabel),
                 items: [
                   for (final seconds in displayIdleSteps)
-                    DropdownMenuItem(
-                      value: seconds,
-                      child: Text(l.wallDispMinutes(seconds ~/ 60)),
-                    ),
+                    if (seconds != displayIdleNever || never)
+                      DropdownMenuItem(
+                        value: seconds,
+                        child: Text(
+                          seconds == displayIdleNever
+                              ? l.screensaverIdleNever
+                              : l.wallDispMinutes(seconds ~/ 60),
+                        ),
+                      ),
                 ],
                 onChanged: (seconds) => setState(
                   () => _settings = settings.copyWith(idleSeconds: seconds),
                 ),
               ),
               const SizedBox(height: 8),
+              if (nightOnly)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l.screensaverNightOnlyLabel),
+                  value: settings.nightOnly,
+                  onChanged: (on) => setState(
+                    () => _settings = settings.copyWith(nightOnly: on),
+                  ),
+                ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(l.wallDispClockLabel),

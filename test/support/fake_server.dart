@@ -7,10 +7,11 @@ import 'package:flutter_test/flutter_test.dart' show addTearDown, fail;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:timezone/timezone.dart' as tz;
+import 'package:yuvomi_mobile/core/tasks/routine.dart' show routineMovesOn;
 import 'package:yuvomi_mobile/core/tasks/task_tags.dart' show normalizeTags;
 import 'package:yuvomi_mobile/core/account/own_account.dart' show ownPictureMax;
 import 'package:yuvomi_mobile/core/notes/notes.dart'
-    show noteLines, noteWithCheck;
+    show deepChecklistLine, noteLines, noteWithCheck;
 import 'package:yuvomi_mobile/core/time/household_time.dart';
 
 import 'server_schema.dart';
@@ -192,6 +193,26 @@ class FakeServer {
     taskComments.putIfAbsent(task, () => []).add({
       'id': id,
       'task_id': task,
+      'user_id': by,
+      'comment': text,
+      'created_at': '2026-12-12T09:30:00Z',
+      'updated_at': null,
+      'author_name': const {1: 'Ada', 2: 'Ben'}[by],
+      'author_color': _colorOf(by),
+    });
+    return id;
+  }
+
+  /// The comments per appointment, a series under its own id, oldest first
+  /// (`GET /calendar/:id/comments`, since v2.104.0).
+  final eventComments = <int, List<Map<String, dynamic>>>{};
+
+  /// Writes a comment of [by] on the appointment [event]; returns its id.
+  int addEventComment(int event, String text, {int by = 1}) {
+    final id = _id();
+    eventComments.putIfAbsent(event, () => []).add({
+      'id': id,
+      'event_id': event,
       'user_id': by,
       'comment': text,
       'created_at': '2026-12-12T09:30:00Z',
@@ -497,6 +518,8 @@ class FakeServer {
   /// An account as an admin is told of it: also what it is bound to.
   Map<String, dynamic> _boundAccount(Map<String, dynamic> account) => {
     ...account,
+    // A former account is no member until it is active again.
+    if (account['deactivated_at'] != null) 'is_household_member': false,
     if (namesBinding) ...{
       'sso_only': passwordless.contains(account['id']),
       'homeassistant_user_id': homeAssistantUsers[account['id']],
@@ -699,6 +722,10 @@ class FakeServer {
 
   /// What a list of tasks brings in the first time it is read, by address.
   final caldavTodos = <String, Map<String, Object?>>{};
+
+  /// Whether somebody else changes the account in every test of its
+  /// connection.
+  var caldavChanging = false;
   var _caldavIds = 0;
 
   http.Response _caldavByAdmin(
@@ -733,6 +760,13 @@ class FakeServer {
       for (final account in caldavAccounts) {
         account['lastSync'] = _millis(clock());
         for (final calendar in caldavCalendars[account['id']] ?? const []) {
+          // The first sync files the calendar, which then has a number.
+          if (calendar['enabled'] == true) {
+            _calendarRefs.putIfAbsent(
+              '${calendar['calendarUrl']}',
+              () => _calendarRefs.length + 1,
+            );
+          }
           if (calendar['enabled'] == true) calendar['synced'] = true;
           if (calendar['enabled'] == true && calendar['eventCount'] == 0) {
             if ((calendar['default_assignee_user_ids'] as List? ?? [])
@@ -776,16 +810,24 @@ class FakeServer {
           if (todo == null) continue;
           final id = addTask(todo['title']! as String);
           tasks[id]!.addAll(todo);
+          _keepIn(tasks[id]!, account['id'], list['listUrl']);
         }
       }
+      // What waits for its list is written there.
+      final waiting = [
+        for (final task in tasks.values)
+          if (task['target_caldav_list_url'] != null) task,
+      ]..forEach(_writeOut);
       return _json(200, {
         'data': {
           'success': true,
           'syncedAccounts': read,
-          'syncedItems': caldavReminders.values
-              .expand((lists) => lists)
-              .where((list) => list['enabled'] == true)
-              .length,
+          'syncedItems':
+              caldavReminders.values
+                  .expand((lists) => lists)
+                  .where((list) => list['enabled'] == true)
+                  .length +
+              waiting.length,
           'pushedItems': 0,
         },
       });
@@ -893,6 +935,80 @@ class FakeServer {
       });
     }
     final calendars = caldavCalendars[id]!;
+    if (rest.length == 2 && method == 'PUT') {
+      String text(String key) => '${body[key] ?? ''}';
+      String origin(Object? url) {
+        final uri = Uri.tryParse('$url');
+        return uri == null || !uri.isScheme('http') && !uri.isScheme('https')
+            ? '$url'
+            : uri.origin;
+      }
+
+      final url = text('caldavUrl');
+      final user = text('username');
+      final password = text('password');
+      final elsewhere =
+          url.isNotEmpty && origin(url) != origin(account['caldavUrl']);
+      if (password.isEmpty &&
+          (elsewhere || user.isNotEmpty && user != account['username'])) {
+        return _json(400, {
+          'error': 'A new server or username needs the password again.',
+          'errorCode': 'password_required',
+          'code': 400,
+        });
+      }
+      final next = {
+        'caldavUrl': url.isEmpty ? account['caldavUrl'] : url,
+        'username': user.isEmpty ? account['username'] : user,
+        'password': password,
+      };
+      // Only a new sign-in is tried; one the server keeps already is not.
+      if (password.isNotEmpty || next['caldavUrl'] != account['caldavUrl']) {
+        caldavRemote ??= password.isEmpty
+            ? null
+            : _outsideRefuses(next, next['caldavUrl']);
+        final refused = remote();
+        if (refused != null) return refused;
+      }
+      if (caldavChanging) {
+        return _json(409, {
+          'error':
+              'The account changed while its connection was tested. '
+              'Nothing was saved; send the request again.',
+          'code': 409,
+          'reason': 'caldav_account_changed',
+        });
+      }
+      if ('${text('name')}$url$user$password'.isEmpty) {
+        return _json(400, {
+          'error': 'No fields to update.',
+          'code': 400,
+          'reason': 'caldav_no_fields_to_update',
+        });
+      }
+      if (caldavAccounts.any(
+        (a) =>
+            a != account &&
+            a['caldavUrl'] == next['caldavUrl'] &&
+            a['username'] == next['username'],
+      )) {
+        return _json(409, {
+          'error': 'Account with this URL and username already exists.',
+          'code': 409,
+          'reason': 'caldav_account_exists',
+        });
+      }
+      if (text('name').isNotEmpty) account['name'] = body['name'];
+      account['caldavUrl'] = next['caldavUrl'];
+      account['username'] = next['username'];
+      caldavChanges.add(
+        'PUT $id ${account['name']} ${next['caldavUrl']} '
+        '${next['username']} ${password.isEmpty ? 'kept' : password}',
+      );
+      return _json(200, {
+        'data': {'success': true},
+      });
+    }
     if (rest.length == 2 && method == 'DELETE') {
       final delete = query['deleteEvents'] == 'true';
       caldavAccounts.remove(account);
@@ -1767,11 +1883,20 @@ class FakeServer {
           final settings = body['device_settings'];
           final valid =
               settings is Map &&
-              settings.length == 5 &&
+              settings.length == (settings.containsKey('night_only') ? 6 : 5) &&
               settings['night_from'] is int &&
               settings['night_until'] is int &&
               settings['night_from'] != settings['night_until'] &&
-              [60, 120, 300, 600, 900].contains(settings['idle_seconds']) &&
+              [
+                60,
+                120,
+                300,
+                600,
+                900,
+                if (calendarSince104) 0,
+              ].contains(settings['idle_seconds']) &&
+              (settings['night_only'] ?? false) is bool &&
+              (calendarSince104 || !settings.containsKey('night_only')) &&
               settings['show_clock'] is bool &&
               settings['cover_photo'] is bool;
           if (!valid) {
@@ -1780,7 +1905,10 @@ class FakeServer {
               'code': 400,
             });
           }
-          found['device_settings'] = settings;
+          found['device_settings'] = {
+            ...settings,
+            if (calendarSince104) 'night_only': settings['night_only'] ?? false,
+          };
         }
         if (body.containsKey('show_screensaver')) {
           found['show_screensaver'] = body['show_screensaver'] == true;
@@ -1789,7 +1917,12 @@ class FakeServer {
           'patch ${found['display_name']} ${jsonEncode(body)}',
         );
         return _json(200, {
-          'data': {'id': found['id'], ...body},
+          'data': {
+            'id': found['id'],
+            ...body,
+            if (body.containsKey('device_settings'))
+              'device_settings': found['device_settings'],
+          },
         });
       case ('DELETE', [final id]):
         final found = display(id);
@@ -2384,6 +2517,8 @@ class FakeServer {
           int servings,
           String updated,
           List<(String, String?, String)> ingredients,
+          Map<int, String> groups,
+          Map<String, num> nutrition,
         })
       >[];
 
@@ -2402,6 +2537,8 @@ class FakeServer {
         source: account['provider'] as String,
         notes: held.notes,
         preparation: held.preparation,
+        groups: held.groups,
+        nutrition: held.nutrition,
         url: '${account['baseUrl']}/g/home/r/${held.slug}',
       );
       final recipe = recipes.firstWhere((r) => r['id'] == id)
@@ -4794,6 +4931,30 @@ class FakeServer {
       accountChanges.add('POST $username');
       return _json(201, {'user': _boundAccount(account)..remove('is_worker')});
     }
+    if (mealTimes &&
+        method == 'POST' &&
+        rest.length == 2 &&
+        rest[1] == 'reactivate') {
+      final account = accounts
+          .where((a) => a['id'] == int.tryParse(rest[0]))
+          .firstOrNull;
+      if (account == null) {
+        return refuse(404, 'User not found.', 'members_member_not_found');
+      }
+      if (account['deactivated_at'] == null) {
+        return refuse(
+          409,
+          'This account is already active.',
+          'account_already_active',
+        );
+      }
+      account['deactivated_at'] = null;
+      // Back among the members, under the same number.
+      accounts.remove(account);
+      _join(account);
+      accountChanges.add('POST ${rest[0]} reactivate');
+      return _json(200, {'user': _boundAccount(account)..remove('is_worker')});
+    }
     final id = rest.length == 1 ? int.tryParse(rest.single) : null;
     final account = accounts.where((a) => a['id'] == id).firstOrNull;
     if (id == null || account == null) {
@@ -5197,6 +5358,11 @@ class FakeServer {
     },
   ];
 
+  /// What the list names where that is not every photo there is, and
+  /// whether Immich does not answer for it.
+  List<Map<String, dynamic>>? screensaverListed;
+  bool brokenScreensaverList = false;
+
   /// Photos Immich no longer has: their bytes answer 502.
   final brokenScreensaverPhotos = <String>{};
 
@@ -5534,6 +5700,10 @@ class FakeServer {
       'available_limit': account['type'] == 'credit' && limit != null
           ? round(limit - (balance < 0 ? -balance : 0))
           : null,
+      if (calendarSince104 &&
+          account['currency'] is String &&
+          account['currency'] != _budgetCurrencyOf(null))
+        'household_rate': _budgetRate(account['currency'] as String),
     };
   }
 
@@ -5764,6 +5934,10 @@ class FakeServer {
         spread ? 'monthly' : anchor['recurrence_interval'] as String,
         spread ? 1 : anchor['recurrence_interval_count'] as int,
       )) {
+        if (series['end_date'] case final String end
+            when day.compareTo(end) > 0) {
+          continue;
+        }
         if (_budgetDaysOut.contains((id, day)) ||
             budgetEntries.any(
               (e) =>
@@ -5834,6 +6008,21 @@ class FakeServer {
       'transfer_account_id': entry['transfer_account_id'],
     };
     if (!list) out.remove('transfer_account_id');
+    if (calendarSince104) {
+      final series =
+          _budgetSeries[entry['recurrence_parent_id'] ?? entry['id']];
+      final anchor = budgetEntries
+          .where(
+            (e) =>
+                e['id'] == (entry['recurrence_parent_id'] ?? entry['id']) &&
+                e['is_recurring'] == 1,
+          )
+          .firstOrNull;
+      out['series_end_date'] = series?['end_date'];
+      if (list) {
+        out['series_start_date'] = series?['start_date'] ?? anchor?['date'];
+      }
+    }
     return out;
   }
 
@@ -5872,6 +6061,41 @@ class FakeServer {
           'grid_from': null,
         },
     };
+  }
+
+  /// Ends the series [anchorId] on [end], or lets it run on: what lies
+  /// behind the end leaves, unless it is booked before today.
+  void _budgetEnd(int anchorId, String? end) {
+    final series = _budgetSeries[anchorId];
+    if (series == null || series['end_date'] == end) return;
+    series['end_date'] = end;
+    if (end == null) return;
+    final today = _householdDay();
+    budgetEntries.removeWhere(
+      (row) =>
+          row['recurrence_parent_id'] == anchorId &&
+          ((row['due_date'] ?? row['date']) as String).compareTo(end) > 0 &&
+          !_budgetConfirmed.contains(row['id']) &&
+          (row['is_pending'] == 1 ||
+              (row['date'] as String).compareTo(today) >= 0),
+    );
+  }
+
+  /// The entries somebody confirmed: a series that ends leaves them.
+  final _budgetConfirmed = <Object?>{};
+
+  /// What is wrong with the end [value] of a series beginning on [start].
+  http.Response? _budgetEndRefusal(Object? value, String? start) {
+    if ((value ?? '') == '') return null;
+    if (dateRefusal('end_date', value) case final why?) {
+      return _budgetRefuse('entry_end_date_invalid', why);
+    }
+    return start != null && '$value'.compareTo(start) < 0
+        ? _budgetRefuse(
+            'series_end_before_start',
+            "The end date can't be before the start date.",
+          )
+        : null;
   }
 
   /// The other side of the transfer [id], or `null`.
@@ -6332,6 +6556,32 @@ class FakeServer {
 
   /// [contact] as the server answers it: whose member it is, the birthday
   /// hanging on it, and since #2128 only whether there is a photo.
+  /// The order the household wants the names of contacts in, since v2.104.0.
+  String contactNameOrder = 'given_first';
+
+  /// As measured: turned around is only a name built from its parts, and no
+  /// member's.
+  String _shownContact(Map<String, dynamic> contact) {
+    final name = '${contact['name'] ?? ''}';
+    String? part(String key) {
+      final text = '${contact[key] ?? ''}'.trim();
+      return text.isEmpty ? null : text;
+    }
+
+    final (first, middle, last) = (
+      part('first_name'),
+      part('middle_name'),
+      part('last_name'),
+    );
+    if (contactNameOrder != 'family_first' ||
+        contact['family_user_id'] != null ||
+        last == null ||
+        [first, middle, last].nonNulls.join(' ') != name) {
+      return name;
+    }
+    return [last, first, middle].nonNulls.join(' ');
+  }
+
   Map<String, dynamic> _contactOut(
     Map<String, dynamic> contact, {
     bool lists = true,
@@ -6354,7 +6604,7 @@ class FakeServer {
       'carddav_origin': contact['carddav_origin'],
       'job_title': contact['job_title'],
       'nickname': contact['nickname'],
-      'display_name': contact['name'],
+      'display_name': _shownContact(contact),
       'family_display_name': _nameOf(member) ?? contact['family_display_name'],
       // Every account has a colour, one the test does not name as well.
       'family_avatar_color': member == null
@@ -6545,14 +6795,14 @@ class FakeServer {
   }
 
   /// A category of the household's own, after the others. Answers its key.
-  String addInventoryCategory(String name) {
+  String addInventoryCategory(String name, {String icon = 'package'}) {
     final key = _inventoryCategoryKey(name);
     inventoryCategories.add({
       'id': _inventoryCategoryId++,
       'key': key,
       'name': name,
       'label_key': null,
-      'icon': 'package',
+      'icon': icon,
       'sort_order': inventoryCategories.isEmpty
           ? 0
           : (inventoryCategories.last['sort_order'] as int) + 1,
@@ -6675,10 +6925,11 @@ class FakeServer {
     bool noRate = false,
     Map<String, dynamic> extra = const {},
   }) {
-    final id = budgetSubscriptions.length + 1;
+    final id =
+        budgetSubscriptions.fold(0, (m, s) => math.max(m, s['id'] as int)) + 1;
     final months = switch (cycle) {
-      'daily' => interval / 30.4375,
-      'weekly' => interval * 7 / 30.4375,
+      'daily' => interval * 12 / 365.2425,
+      'weekly' => interval * 12 / 52.1775,
       'yearly' => interval * 12,
       _ => interval,
     };
@@ -6727,9 +6978,127 @@ class FakeServer {
       'creator_name': 'Ada',
       'payment_method_id': null,
       'budget_entry_id': null,
+      'auto_renew': false,
+      'book_expense': true,
+      'never_started': 0,
       ...extra,
     });
     return id;
+  }
+
+  /// The due days of subscriptions that are booked, each with its entry; it
+  /// goes with the entry. From 2.104.0.
+  final budgetSubscriptionPayments =
+      <({int subscription, String due, int entry})>[];
+
+  /// The due days counted while nothing was booked. From 2.104.0.
+  final budgetSubscriptionUnbooked = <({int subscription, String due})>{};
+
+  /// The exchange rates the server knows, `USD>EUR`.
+  final budgetSubscriptionRates = <String, num>{};
+
+  List<String> _subscriptionPaid(Object? id) => [
+    for (final p in budgetSubscriptionPayments)
+      if (p.subscription == id && budgetEntries.any((e) => e['id'] == p.entry))
+        p.due,
+  ]..sort();
+
+  List<String> _subscriptionCounted(Object? id) => [
+    for (final p in budgetSubscriptionUnbooked)
+      if (p.subscription == id) p.due,
+  ]..sort();
+
+  /// [steps] payments after [day], the end of a month clamped.
+  static String _subscriptionStep(
+    Map<String, dynamic> row,
+    int steps, [
+    String? from,
+  ]) {
+    final day = DateTime.parse('${from ?? row['next_payment_date']}T00:00:00Z');
+    final n = (row['cycle_interval'] as int? ?? 1) * steps;
+    DateTime months(int count) {
+      final last = DateTime.utc(day.year, day.month + count + 1, 0);
+      return day.day < last.day
+          ? DateTime.utc(last.year, last.month, day.day)
+          : last;
+    }
+
+    return switch (row['billing_cycle']) {
+      'daily' => day.add(Duration(days: n)),
+      'weekly' => day.add(Duration(days: 7 * n)),
+      'yearly' => months(12 * n),
+      _ => months(n),
+    }.toIso8601String().substring(0, 10);
+  }
+
+  /// The account the payments go to: none while it is archived.
+  int? _subscriptionAccount(Map<String, dynamic> row) =>
+      budgetAccounts.any(
+        (a) =>
+            a['id'] == row['account_id'] &&
+            (a['archived'] == 1 || a['archived'] == true),
+      )
+      ? null
+      : row['account_id'] as int?;
+
+  String _subscriptionCurrency(Map<String, dynamic> row) =>
+      _budgetCurrencyOf(_subscriptionAccount(row));
+
+  /// What a payment comes to in [into]; `null` without a rate. The budget
+  /// itself then takes the amount as it is, unless [strict].
+  num? _subscriptionAmount(
+    Map<String, dynamic> row,
+    String into, {
+    num? price,
+    bool strict = false,
+  }) {
+    final amount = price ?? row['amount'] as num;
+    if (row['currency'] == into) return amount;
+    final rate = budgetSubscriptionRates['${row['currency']}>$into'];
+    if (rate != null) return _cents(amount * rate);
+    return !strict && into == _budgetCurrencyOf(null) ? amount : null;
+  }
+
+  static String _subscriptionTitle(Map<String, dynamic> row, String into) =>
+      row['currency'] == into
+      ? '${row['name']}'
+      : '${row['name']} (${row['currency']})';
+
+  http.Response _subscriptionNoRate() => _json(409, {
+    'error': 'There is no exchange rate to the currency of the account.',
+    'code': 409,
+    'reason': 'subscriptions_no_exchange_rate',
+  });
+
+  /// The day a subscription is filed with: payments from before today are
+  /// booked only when asked for, else it starts with the first one from
+  /// today on. The backlog of one that renews already stays.
+  String _subscriptionFirst(
+    Map<String, dynamic>? row,
+    Map<String, dynamic> next,
+    Object? missed,
+  ) {
+    final day = next['next_payment_date'] as String;
+    final booked = next['book_expense'] != false;
+    if (!calendarSince104 ||
+        next['enabled'] == false ||
+        next['auto_renew'] != true ||
+        (missed == 'book' && booked)) {
+      return day;
+    }
+    if (row != null &&
+        row['enabled'] == true &&
+        row['auto_renew'] == true &&
+        day == row['next_payment_date'] &&
+        (row['book_expense'] != false || !booked)) {
+      return day;
+    }
+    final today = _householdDay();
+    var date = day;
+    while (date.compareTo(today) < 0) {
+      date = _subscriptionStep(next, 1, date);
+    }
+    return date;
   }
 
   /// A subscription as its own routes answer it: what it costs a month is
@@ -6745,18 +7114,34 @@ class FakeServer {
     return {
       ...row,
       'occurrences_remaining': row['end_type'] == 'after_count' && count != null
-          ? count - (row['occurrences_done'] as int? ?? 0)
+          ? math.max(0, count - (row['occurrences_done'] as int? ?? 0))
           : row['occurrences_remaining'],
+      if (budgetAccounts.any((a) => a['id'] == row['account_id']))
+        'account_archived':
+            row['account_id'] != null && _subscriptionAccount(row) == null,
+      // Only for who may change it.
+      if (list &&
+          calendarSince104 &&
+          (budgetMode != 'personal' || row['owner_id'] == userId)) ...{
+        'paid_days': _subscriptionPaid(row['id']),
+        'counted_days': _subscriptionCounted(row['id']),
+      },
       'category_color': category?['color'] ?? row['category_color'],
       'budget_subcategory_key': category?['budget_subcategory_key'],
     }..removeWhere(
       (key, _) =>
+          !calendarSince104 &&
+              const {
+                'auto_renew',
+                'book_expense',
+                'never_started',
+              }.contains(key) ||
           !list &&
-          const {
-            'monthly_native',
-            'monthly_base',
-            'base_currency',
-          }.contains(key),
+              const {
+                'monthly_native',
+                'monthly_base',
+                'base_currency',
+              }.contains(key),
     );
   }
 
@@ -6766,34 +7151,40 @@ class FakeServer {
     final entry = budgetEntries
         .where((e) => e['id'] == row['budget_entry_id'])
         .firstOrNull;
-    if (row['enabled'] != true || row['completed_at'] != null) {
+    if (row['enabled'] != true ||
+        row['completed_at'] != null ||
+        row['book_expense'] == false) {
       if (entry != null) budgetEntries.remove(entry);
       row['budget_entry_id'] = null;
       return;
     }
+    final into = _subscriptionCurrency(row);
+    // Without a rate to the currency of the account nothing is written.
+    final amount = _subscriptionAmount(row, into);
+    if (amount == null) return;
     final sub = budgetSubscriptionCategories
         .where((c) => c['id'] == row['category_id'])
         .firstOrNull?['budget_subcategory_key'];
     if (entry == null) {
       row['budget_entry_id'] = addBudgetEntry(
-        row['name'] as String,
-        -(row['amount'] as num),
+        _subscriptionTitle(row, into),
+        -amount,
         row['next_payment_date'] as String,
         category: 'subscriptions',
         subcategory: sub as String? ?? '',
         owner: row['owner_id'] as int,
         visibility: row['visibility'] as String,
-        accountId: row['account_id'] as int?,
+        accountId: _subscriptionAccount(row),
       );
       return;
     }
     entry.addAll({
-      'title': row['name'],
-      'amount': -(row['amount'] as num),
+      'title': _subscriptionTitle(row, into),
+      'amount': -amount,
       'date': row['next_payment_date'],
       'subcategory': sub ?? '',
       'visibility': row['visibility'],
-      'account_id': row['account_id'],
+      'account_id': _subscriptionAccount(row),
     });
   }
 
@@ -6853,18 +7244,35 @@ class FakeServer {
             );
     });
 
-  /// The state before the last renewal of each subscription, with the
-  /// mark that takes it back, as the server keeps it in memory.
+  /// The state before the last renewal of each subscription and after it,
+  /// with the mark that takes it back, as the server keeps it in memory.
   final _budgetSubscriptionUndo =
-      <Object?, ({String token, Map<String, dynamic> before})>{};
+      <
+        Object?,
+        ({
+          String token,
+          int by,
+          Map<String, dynamic> before,
+          Map<String, dynamic> after,
+          bool unbooked,
+        })
+      >{};
   var _budgetSubscriptionTokens = 0;
 
   /// How many times `POST /budget/subscriptions/:id/renew` went through.
   var budgetSubscriptionRenewals = 0;
 
-  /// `POST /budget/subscriptions/:id/renew` as measured on 2.95.0: the
-  /// next payment a cycle later, one more done, after the last completed.
-  http.Response _budgetSubscriptionRenew(Map<String, dynamic> row) {
+  /// `POST /budget/subscriptions/:id/renew`: the next payment a cycle later,
+  /// one more done, after the last completed. From 2.104.0 with the day to
+  /// book as [due]: where it is not the next one, nothing is booked again.
+  http.Response _budgetSubscriptionRenew(
+    Map<String, dynamic> row, [
+    Object? due,
+  ]) {
+    final day = row['next_payment_date'] as String;
+    if (calendarSince104 && due is String && due != day) {
+      return _json(200, {'data': _budgetSubscriptionOut(row)});
+    }
     if (row['status'] == 'completed') {
       return _json(409, {
         'error': 'A completed subscription cannot be renewed.',
@@ -6872,31 +7280,56 @@ class FakeServer {
         'reason': 'subscriptions_subscription_completed',
       });
     }
+    final id = row['id'] as int;
+    final books = row['enabled'] == true && row['book_expense'] != false;
+    final paid = calendarSince104 && _subscriptionPaid(id).contains(day);
+    final counted =
+        paid || calendarSince104 && _subscriptionCounted(id).contains(day);
+    if (calendarSince104 && books && !paid) {
+      final held = budgetEntries
+          .where((e) => e['id'] == row['budget_entry_id'])
+          .firstOrNull;
+      final into = held == null
+          ? _subscriptionCurrency(row)
+          : _budgetCurrencyOf(held['account_id']);
+      if (_subscriptionAmount(row, into) == null) return _subscriptionNoRate();
+      // No payment without its entry.
+      if (held == null) _budgetSubscriptionBook(row);
+    }
     budgetSubscriptionRenewals++;
     final token = 'undo-${++_budgetSubscriptionTokens}';
-    _budgetSubscriptionUndo[row['id']] = (token: token, before: Map.of(row));
-    final day = DateTime.parse(row['next_payment_date'] as String);
-    final n = row['cycle_interval'] as int? ?? 1;
-    final next = switch (row['billing_cycle']) {
-      'daily' => DateTime(day.year, day.month, day.day + n),
-      'weekly' => DateTime(day.year, day.month, day.day + 7 * n),
-      'yearly' => DateTime(day.year + n, day.month, day.day),
-      _ => DateTime(day.year, day.month + n, day.day),
-    };
-    final done = (row['occurrences_done'] as int? ?? 0) + 1;
+    final before = Map.of(row);
+    final next = _subscriptionStep(row, 1);
+    final done = (row['occurrences_done'] as int? ?? 0) + (counted ? 0 : 1);
     final count = row['occurrence_count'] as int?;
     final last = row['end_type'] == 'after_count' && count != null
-        ? done >= count
+        ? !counted && done >= count
         : row['end_type'] == 'on_date' &&
-              next.isAfter(DateTime.parse(row['end_date'] as String));
+              next.compareTo(row['end_date'] as String) > 0;
+    final unbooked = calendarSince104 && !counted && !books;
+    if (unbooked) budgetSubscriptionUnbooked.add((subscription: id, due: day));
+    final entry = budgetEntries
+        .where((e) => e['id'] == row['budget_entry_id'])
+        .firstOrNull;
+    if (books && entry != null) {
+      if (paid) {
+        budgetEntries.remove(entry);
+      } else {
+        if (calendarSince104) {
+          budgetSubscriptionPayments.add((
+            subscription: id,
+            due: day,
+            entry: entry['id'] as int,
+          ));
+        }
+        entry['is_pending'] = 0;
+      }
+    }
     row
-      ..['next_payment_date'] =
-          '${next.year}-${next.month.toString().padLeft(2, '0')}-'
-          '${next.day.toString().padLeft(2, '0')}'
+      ..['next_payment_date'] = next
       ..['occurrences_done'] = done
       ..['occurrences_remaining'] = count == null ? null : count - done;
     // The entry of what is paid stays; the next payment gets its own.
-    final booked = row['budget_entry_id'] != null;
     row['budget_entry_id'] = null;
     if (last) {
       row
@@ -6904,11 +7337,310 @@ class FakeServer {
         ..['enabled'] = false
         ..['completed_at'] = '2026-12-13T11:00:00Z';
     }
-    if (booked) _budgetSubscriptionBook(row);
+    if (calendarSince104 ? books : entry != null) _budgetSubscriptionBook(row);
     _touch(row);
+    _budgetSubscriptionUndo[id] = (
+      token: token,
+      by: userId,
+      before: before,
+      after: Map.of(row),
+      unbooked: unbooked,
+    );
     return _json(200, {
       'data': _budgetSubscriptionOut(row),
       'undo': {'token': token},
+    });
+  }
+
+  /// `POST /budget/subscriptions/:id/renew/undo`: only while the
+  /// subscription stands as the payment left it.
+  http.Response _budgetSubscriptionUnrenew(
+    Map<String, dynamic> row,
+    Object? token,
+  ) {
+    final saved = _budgetSubscriptionUndo[row['id']];
+    final known = saved != null && saved.token == token && saved.by == userId;
+    if (known) _budgetSubscriptionUndo.remove(row['id']);
+    if (!known ||
+        const [
+          'next_payment_date',
+          'occurrences_done',
+          'completed_at',
+          'book_expense',
+          'budget_entry_id',
+        ].any((key) => saved.after[key] != row[key])) {
+      return _json(409, {
+        'error': 'The subscription changed since this payment.',
+        'code': 409,
+        'reason': 'subscriptions_renew_undo_stale',
+      });
+    }
+    final before = saved.before;
+    budgetEntries.removeWhere(
+      (e) => e['id'] != null && e['id'] == row['budget_entry_id'],
+    );
+    final day = before['next_payment_date'] as String;
+    budgetSubscriptionPayments.removeWhere(
+      (p) => p.subscription == row['id'] && p.due == day,
+    );
+    if (saved.unbooked) {
+      budgetSubscriptionUnbooked.remove((
+        subscription: row['id'] as int,
+        due: day,
+      ));
+    }
+    row.addAll({
+      for (final key in const [
+        'next_payment_date',
+        'occurrences_done',
+        'occurrences_remaining',
+        'budget_entry_id',
+        'status',
+        'enabled',
+        'completed_at',
+      ])
+        key: before[key],
+    });
+    if (calendarSince104 || row['budget_entry_id'] != null) {
+      _budgetSubscriptionBook(row);
+    }
+    return _json(200, {'data': _budgetSubscriptionOut(row)});
+  }
+
+  /// `POST /budget/subscriptions/:id/history/preview` and, to [write],
+  /// `POST /budget/subscriptions/:id/history`: the payments due before the
+  /// subscription was added, counted back from its next one.
+  http.Response _budgetSubscriptionHistory(
+    Map<String, dynamic> row,
+    Map<String, dynamic> body, {
+    required bool write,
+  }) {
+    http.Response refuse(int code, String error, String? reason) =>
+        _json(code, {'error': error, 'code': code, 'reason': ?reason});
+    http.Response changed() => refuse(
+      409,
+      'The subscription or its payments changed since the preview.',
+      'subscriptions_history_changed',
+    );
+    if (row['book_expense'] == false) {
+      return refuse(
+        409,
+        'This subscription is not booked as an expense.',
+        'subscriptions_history_not_booked',
+      );
+    }
+    if (body['currency'] != row['currency']) return changed();
+    final from = body['from'] as String;
+    final to = body['to'] as String;
+    if (dateRefusal('from', from) != null || dateRefusal('to', to) != null) {
+      return refuse(400, 'Date is invalid.', null);
+    }
+    if (from.compareTo(to) > 0 || from.compareTo('1900-01-01') < 0) {
+      return refuse(
+        400,
+        'The range must start on or after 1900-01-01 and not after its end.',
+        'subscriptions_history_range',
+      );
+    }
+    if (to.compareTo(_householdDay()) >= 0) {
+      return refuse(
+        400,
+        'Only payments before today can be added.',
+        'subscriptions_history_not_past',
+      );
+    }
+    final id = row['id'] as int;
+    List<String> dueDays(String from, String to) {
+      final days = <String>[];
+      for (var step = 1; ; step++) {
+        final day = _subscriptionStep(row, -step);
+        if (day.compareTo(from) < 0) break;
+        if (day.compareTo(to) <= 0) days.add(day);
+      }
+      return days.reversed.toList();
+    }
+
+    final days = dueDays(from, to);
+    if (days.length > 400) {
+      return refuse(
+        400,
+        'The range holds too many payments.',
+        'subscriptions_history_too_long',
+      );
+    }
+    final into = _subscriptionCurrency(row);
+    final amount = _subscriptionAmount(
+      row,
+      into,
+      price: body['amount'] as num,
+      strict: true,
+    );
+    if (amount == null) return _subscriptionNoRate();
+    final paid = _subscriptionPaid(id);
+    final counted = _subscriptionCounted(id);
+    final linked = budgetEntries
+        .where((e) => e['id'] == row['budget_entry_id'])
+        .firstOrNull;
+    // A payment recorded on another day stands for the due day nearest to it.
+    final nearPaid = <String>{};
+    final nearCounted = <String>{};
+    if (days.isNotEmpty) {
+      String around(String day, int steps) =>
+          _subscriptionStep(row, steps, day);
+      final grid = [
+        ...dueDays(around(days.first, -2), around(days.last, 2)),
+        row['next_payment_date'] as String,
+      ];
+      int apart(String a, String b) =>
+          DateTime.parse(a).difference(DateTime.parse(b)).inDays.abs();
+      for (final day in {...paid, ...counted}) {
+        if (day.compareTo(around(days.first, -1)) < 0 ||
+            day.compareTo(around(days.last, 1)) > 0) {
+          continue;
+        }
+        var nearest = grid.first;
+        for (final due in grid) {
+          if (apart(due, day) < apart(nearest, day)) nearest = due;
+        }
+        if (nearest != day) {
+          (paid.contains(day) ? nearPaid : nearCounted).add(nearest);
+        }
+      }
+    }
+    bool similar(String day) => budgetEntries.any(
+      (e) =>
+          e['date'] == day &&
+          e['category'] == 'subscriptions' &&
+          (e['title'] == row['name'] ||
+              e['title'] == '${row['name']} (${row['currency']})') &&
+          e['owner_id'] == row['owner_id'] &&
+          !budgetSubscriptionPayments.any((p) => p.entry == e['id']) &&
+          !budgetSubscriptions.any(
+            (s) =>
+                s['budget_entry_id'] != null && s['budget_entry_id'] == e['id'],
+          ) &&
+          (budgetMode != 'personal' ||
+              e['owner_id'] == userId ||
+              e['visibility'] == 'shared'),
+    );
+    final rows = <Map<String, dynamic>>[
+      for (final day in days)
+        if (paid.contains(day) || linked?['date'] == day)
+          {'date': day, 'status': 'existing'}
+        else if (counted.contains(day) || nearCounted.contains(day))
+          {
+            'date': day,
+            'status': nearPaid.contains(day) || similar(day)
+                ? 'similar'
+                : 'counted',
+            'counted': true,
+          }
+        else
+          {
+            'date': day,
+            'status': nearPaid.contains(day) || similar(day)
+                ? 'similar'
+                : 'new',
+          },
+    ];
+    final count = row['occurrence_count'] as int?;
+    final done = row['occurrences_done'] as int? ?? 0;
+    final left = row['end_type'] == 'after_count' && count != null
+        ? math.max(0, count - done)
+        : null;
+    final account = _subscriptionAccount(row);
+    if (!write) {
+      return _json(200, {
+        'data': {
+          'rows': rows,
+          'amount': amount,
+          'currency': row['currency'],
+          'booking_currency': into,
+          'account_id': account,
+          'account_archived': row['account_id'] != null && account == null,
+          'remaining': left,
+          'completed': row['completed_at'] != null,
+          'next_payment_date': row['next_payment_date'],
+        },
+      });
+    }
+    if (body['booking_currency'] != into || body['account_id'] != account) {
+      return changed();
+    }
+    final sent = (body['rows'] as List? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final choices = {for (final choice in sent) choice['date']: choice};
+    if (choices.length != sent.length ||
+        choices.keys.any((day) => !days.contains(day)) ||
+        rows.any((r) {
+          if (r['status'] == 'existing') return false;
+          final choice = choices[r['date']];
+          return choice == null ||
+              choice['status'] != 'skip' &&
+                  (choice['shown'] != r['status'] ||
+                      choice['counted'] != (r['counted'] == true));
+        })) {
+      return changed();
+    }
+    final booked = [
+      for (final r in rows)
+        if (r['status'] != 'existing' &&
+            choices[r['date']]!['status'] != 'skip')
+          r,
+    ];
+    final used = booked.where((r) => r['counted'] != true).length;
+    if (left != null && used > left) {
+      return refuse(
+        400,
+        'More payments than the subscription has left.',
+        'subscriptions_history_too_many',
+      );
+    }
+    final sub = budgetSubscriptionCategories
+        .where((c) => c['id'] == row['category_id'])
+        .firstOrNull?['budget_subcategory_key'];
+    for (final r in booked) {
+      final day = r['date'] as String;
+      final entry = addBudgetEntry(
+        _subscriptionTitle(row, into),
+        -amount,
+        day,
+        category: 'subscriptions',
+        subcategory: sub as String? ?? '',
+        owner: row['owner_id'] as int,
+        visibility: row['visibility'] as String,
+        accountId: account,
+        pending: choices[day]!['status'] == 'pending',
+      )!;
+      budgetSubscriptionPayments.add((
+        subscription: id,
+        due: day,
+        entry: entry,
+      ));
+      if (r['counted'] == true) {
+        budgetSubscriptionUnbooked.add((subscription: id, due: day));
+        _budgetSubscriptionUndo.remove(id);
+      }
+    }
+    if (booked.isNotEmpty) {
+      row['occurrences_done'] = done + used;
+      if (left != null &&
+          row['completed_at'] == null &&
+          done + used >= count!) {
+        budgetEntries.removeWhere((e) => linked != null && e == linked);
+        row.addAll({
+          'enabled': false,
+          'status': 'completed',
+          'completed_at': _now(),
+          'budget_entry_id': null,
+        });
+      }
+    }
+    return _json(200, {
+      'data': {
+        'created': booked.length,
+        'subscription': _budgetSubscriptionOut(row),
+      },
     });
   }
 
@@ -7145,27 +7877,28 @@ class FakeServer {
     if (method == 'DELETE' && row != null) {
       budgetSubscriptions.remove(row);
       budgetEntries.removeWhere((e) => e['id'] == row['budget_entry_id']);
+      budgetSubscriptionPayments.removeWhere((p) => p.subscription == id);
+      budgetSubscriptionUnbooked.removeWhere((p) => p.subscription == id);
       return http.Response('', 204);
     }
-    if (method == 'POST' && row != null && segments.length == 2) {
-      return _budgetSubscriptionRenew(row);
+    if (calendarSince104 &&
+        method == 'POST' &&
+        row != null &&
+        segments.length > 1 &&
+        segments[1] == 'history') {
+      return _budgetSubscriptionHistory(row, body, write: segments.length == 2);
     }
-    if (method == 'POST' && row != null && segments.length == 3) {
-      final saved = _budgetSubscriptionUndo.remove(row['id']);
-      if (saved == null || saved.token != body['token']) {
-        return _json(409, {
-          'error': 'The subscription changed since this payment.',
-          'code': 409,
-          'reason': 'subscriptions_renew_undo_stale',
-        });
-      }
-      if (row['budget_entry_id'] != saved.before['budget_entry_id']) {
-        budgetEntries.removeWhere((e) => e['id'] == row['budget_entry_id']);
-      }
-      row
-        ..clear()
-        ..addAll(saved.before);
-      return _json(200, {'data': _budgetSubscriptionOut(row)});
+    if (method == 'POST' &&
+        row != null &&
+        segments.length == 2 &&
+        segments[1] == 'renew') {
+      return _budgetSubscriptionRenew(row, body['due_date']);
+    }
+    if (method == 'POST' &&
+        row != null &&
+        segments.length == 3 &&
+        segments[1] == 'renew') {
+      return _budgetSubscriptionUnrenew(row, body['token']);
     }
     if (!(method == 'POST' && segments.isEmpty) &&
         !(method == 'PUT' && row != null)) {
@@ -7194,11 +7927,18 @@ class FakeServer {
           'payment_method_id',
           'account_id',
           'currency',
+          'billing_cycle',
+          'cycle_interval',
+          'auto_renew',
+          'book_expense',
         ])
           key: row[key],
         ...body,
       };
     }
+    // One that ended and stays so needs no room for another payment.
+    final stillCompleted =
+        row?['completed_at'] != null && body['enabled'] == false;
     final name = (body['name'] as String? ?? '').trim();
     if (name.isEmpty) return refuse(null, 'Name is required.');
     final amount = body['amount'];
@@ -7211,6 +7951,10 @@ class FakeServer {
     if (next is! String) {
       return refuse(null, 'Next payment date is required.');
     }
+    if (dateRefusal('Next payment date', next) case final why?) {
+      return refuse(null, why);
+    }
+    final first = _subscriptionFirst(row, body, body['missed']);
     if (body['reminder_days'] case final num days when days < 0 || days > 365) {
       return refuse(null, 'Reminder days must be between 0 and 365.');
     }
@@ -7222,7 +7966,8 @@ class FakeServer {
       return refuse(null, 'An end date is required.');
     }
     if (body['end_type'] == 'on_date' &&
-        (body['end_date'] as String).compareTo(next) < 0) {
+        !stillCompleted &&
+        (body['end_date'] as String).compareTo(first) < 0) {
       return refuse(
         'subscriptions_end_before_next_payment',
         'The end date must not be before the next payment date.',
@@ -7233,7 +7978,7 @@ class FakeServer {
       if (count is! int || count < 1 || count > 1200) {
         return refuse(null, 'Occurrence count must be between 1 and 1200.');
       }
-      if (count <= (row?['occurrences_done'] as int? ?? 0)) {
+      if (!stillCompleted && count <= (row?['occurrences_done'] as int? ?? 0)) {
         return refuse(
           'subscriptions_occurrence_count_too_low',
           'Occurrence count must be greater than the number of payments '
@@ -7260,6 +8005,25 @@ class FakeServer {
     final account = body['account_id'];
     if (account != null && !budgetAccounts.any((a) => a['id'] == account)) {
       return refuse('subscriptions_account_not_found', 'Account not found.');
+    }
+    // The expected entry moves to an account in another currency only with
+    // its amount.
+    if (calendarSince104 &&
+        row != null &&
+        body['enabled'] != false &&
+        body['book_expense'] != false &&
+        row['budget_entry_id'] != null &&
+        account != row['account_id']) {
+      final moved = {...row, ...body};
+      final into = _subscriptionCurrency(moved);
+      final held = budgetEntries
+          .where((e) => e['id'] == row['budget_entry_id'])
+          .firstOrNull;
+      if (held != null &&
+          into != _budgetCurrencyOf(held['account_id']) &&
+          _subscriptionAmount(moved, into) == null) {
+        return _subscriptionNoRate();
+      }
     }
     final logo = body['logo_data'];
     if (logo is String && logo.isNotEmpty) {
@@ -7303,13 +8067,23 @@ class FakeServer {
         'visibility',
       ])
         if (body.containsKey(key)) key: keptText(body[key]),
+      'next_payment_date': first,
+      if (calendarSince104) ...{
+        'auto_renew': body['auto_renew'] == true,
+        'book_expense': body['book_expense'] != false,
+        'never_started': enabled ? 0 : (row?['never_started'] ?? 1),
+      },
       // Only the way it ends keeps its own field.
       if (body['end_type'] != 'on_date') 'end_date': null,
       if (body['end_type'] != 'after_count') 'occurrence_count': null,
       'name': name,
       'amount': amount,
       'enabled': enabled,
-      'status': enabled ? 'active' : 'paused',
+      'status': enabled
+          ? 'active'
+          : stillCompleted
+          ? 'completed'
+          : 'paused',
       'category_name': budgetSubscriptionCategories
           .where((c) => c['id'] == category)
           .firstOrNull?['name'],
@@ -7345,8 +8119,8 @@ class FakeServer {
     saved.addAll(values);
     if (enabled) saved['completed_at'] = null;
     final months = switch (saved['billing_cycle']) {
-      'daily' => (saved['cycle_interval'] as int) / 30.4375,
-      'weekly' => (saved['cycle_interval'] as int) * 7 / 30.4375,
+      'daily' => (saved['cycle_interval'] as int) * 12 / 365.2425,
+      'weekly' => (saved['cycle_interval'] as int) * 12 / 52.1775,
       'yearly' => (saved['cycle_interval'] as int) * 12,
       _ => saved['cycle_interval'] as int,
     };
@@ -8365,7 +9139,8 @@ class FakeServer {
   /// What the file of each document holds, by the id of the document.
   final documentContents = <int, List<int>>{};
 
-  /// The thumbnails a Paperless has for documents linked from it.
+  /// The thumbnails a Paperless has for documents linked from it, and a
+  /// Google Drive for those it keeps.
   final documentThumbnails = <int, List<int>>{};
 
   /// The largest file `POST /documents` takes, and the kinds it takes.
@@ -8384,6 +9159,12 @@ class FakeServer {
     'application/vnd.oasis.opendocument.text',
     'application/vnd.oasis.opendocument.spreadsheet',
     'application/vnd.oasis.opendocument.presentation',
+  ];
+
+  /// Those this version takes: OpenDocument since v2.104.0.
+  List<String> get _documentTypes => [
+    for (final type in documentTypes)
+      if (calendarSince104 || !type.contains('opendocument')) type,
   ];
 
   /// Documents whose file the storage does not let go: deleting a folder
@@ -8618,7 +9399,7 @@ class FakeServer {
 
   /// A meal as every route but the week's list answers it: only the list
   /// says whether the recipe has a picture.
-  Map<String, dynamic> _mealOut(Map<String, dynamic> meal) => {...meal}
+  Map<String, dynamic> _mealOut(Map<String, dynamic> meal) => _mealTimed(meal)
     ..remove('recipe_has_image')
     ..remove('recipe_has_own_image')
     ..remove('recipe_image_version');
@@ -8662,6 +9443,72 @@ class FakeServer {
               category: i['category'],
             ),
         ]),
+      });
+    }
+  }
+
+  /// Whether the server keeps times of meals and reminds of them (v2.104.0).
+  bool get mealTimes => !version.startsWith('2.95');
+
+  /// What [body] says about the time and duration of a meal; a field left
+  /// out changes nothing.
+  Map<String, dynamic> _mealTimesOf(Map<String, dynamic> body) => {
+    if (mealTimes && body.containsKey('start_time'))
+      'start_time': body['start_time'] == '' ? null : body['start_time'],
+    if (mealTimes && body.containsKey('duration_minutes'))
+      'duration_minutes': body['duration_minutes'],
+  };
+
+  /// A meal as an answer has it: with the times of its series, and without
+  /// any at a server that knows none.
+  Map<String, dynamic> _mealTimed(Map<String, dynamic> meal) {
+    if (!mealTimes) {
+      return {...meal}
+        ..remove('start_time')
+        ..remove('duration_minutes');
+    }
+    final series = _mealSeries[meal['recurrence_template_id']];
+    return {
+      ...meal,
+      'recurrence_start_time': series?['start_time'],
+      'recurrence_duration_minutes': series?['duration_minutes'],
+    };
+  }
+
+  /// A meal moved to another day takes everybody's reminders along, as many
+  /// days, at the same time on the household's clock. One still ahead then
+  /// is a new one.
+  void _moveMealReminders(int meal, String from, String to) {
+    final days = DateTime.parse('${to}T00:00:00Z')
+        .difference(DateTime.parse('${from}T00:00:00Z'))
+        .inDays;
+    if (days == 0) return;
+    final held = [
+      for (final r in reminders.values)
+        if (r['entity_type'] == 'meal' && r['entity_id'] == meal) r,
+    ];
+    for (final row in held) {
+      final clock = wallClockAt(
+        _remindAt(row),
+        zone: timezone,
+      ).add(Duration(days: days));
+      final at = wallTimeInstant(
+        clock.year,
+        clock.month,
+        clock.day,
+        hour: clock.hour,
+        minute: clock.minute,
+        second: clock.second,
+        zone: timezone,
+      );
+      if (!at.isAfter(DateTime.now())) {
+        row['remind_at'] = _naiveUtc(at);
+        continue;
+      }
+      reminders.remove(row['id']);
+      addReminder('meal', meal, at, {
+        'created_by': row['created_by'],
+        'note': row['note'],
       });
     }
   }
@@ -8737,7 +9584,9 @@ class FakeServer {
         notes: text(body['notes']),
         url: text(body['recipe_url']),
       );
-      final meal = meals.last..addAll(_cook(body['cook_user_id']));
+      final meal = meals.last
+        ..addAll(_cook(body['cook_user_id']))
+        ..addAll(_mealTimesOf(body));
       meal['ingredients'] = _placed([
         for (final i in (body['ingredients'] as List? ?? const []).cast<Map>())
           if (text(i['name']) case final name?)
@@ -8798,7 +9647,8 @@ class FakeServer {
           notes: text(a['notes']),
           url: text(a['recipe_url']),
         );
-        final meal = meals.last;
+        final meal = meals.last
+          ..addAll(_mealTimesOf(a.cast<String, dynamic>()));
         meal['ingredients'] = _placed([
           for (final i in (a['ingredients'] as List? ?? const []).cast<Map>())
             _mealIngredient(
@@ -8879,6 +9729,7 @@ class FakeServer {
           if (body.containsKey('cook_user_id')) {
             m.addAll(_cook(body['cook_user_id']));
           }
+          m.addAll(_mealTimesOf(body));
           m['recurrence_end_date'] = until;
           if (body['ingredients'] case final List ingredients) {
             m['ingredients'] = _placed([
@@ -8909,6 +9760,7 @@ class FakeServer {
               'ingredients',
             ])
               key: meal[key],
+            ..._mealTimesOf(body),
           };
         }
         if (until is String) {
@@ -8923,8 +9775,16 @@ class FakeServer {
       if (template != null &&
           body.containsKey('date') &&
           body['date'] != meal['date']) {
+        if (mealTimes && series.any((m) => m['date'] == body['date'])) {
+          return _json(409, {
+            'error': 'The series already has a meal on this day.',
+            'code': 409,
+            'reason': 'meals_series_day_taken',
+          });
+        }
         _mealDaysOut.add((template as int, meal['date'] as String));
       }
+      final movedFrom = meal['date'] as String;
       for (final key in [
         'date',
         'meal_type',
@@ -8937,6 +9797,10 @@ class FakeServer {
       }
       if (body.containsKey('cook_user_id')) {
         meal.addAll(_cook(body['cook_user_id']));
+      }
+      meal.addAll(_mealTimesOf(body));
+      if (body['date'] case final String date) {
+        _moveMealReminders(meal['id'] as int, movedFrom, date);
       }
       _touch(meal);
       return _json(200, {'data': _mealOut(meal)});
@@ -9019,6 +9883,7 @@ class FakeServer {
     final marked = <int>[];
     final wanted = <String, Map<String, dynamic>>{};
     var skipped = 0;
+    final all = <Object?>[];
     for (final meal in from) {
       final own = meal['ingredients'] as List;
       if (own.isEmpty && meal['recipe_id'] != null) {
@@ -9039,6 +9904,8 @@ class FakeServer {
       }
       for (final ingredient in own.cast<Map<String, dynamic>>()) {
         if (ingredient['on_shopping_list'] == 1) continue;
+        all.add(ingredient['name']);
+        if (_isUsual(ingredient['name'])) continue;
         ingredient['on_shopping_list'] = 1;
         marked.add(ingredient['id'] as int);
         _want(wanted, ingredient);
@@ -9067,6 +9934,8 @@ class FakeServer {
         'skipped': skipped,
         'added_ids': added,
         'ingredient_ids': marked,
+        if (all.any(_isUsual))
+          'usual_skipped': _namesOnlyIn(all.where(_isUsual), const []),
       },
     });
   }
@@ -9163,13 +10032,17 @@ class FakeServer {
             if ((meal['date'] as String).compareTo(from) >= 0 &&
                 (meal['date'] as String).compareTo(to) <= 0)
               {
-                ...meal,
-                'has_reminder': reminders.values.any(
-                  (r) =>
-                      r['entity_type'] == 'meal' &&
-                      r['entity_id'] == meal['id'] &&
-                      r['dismissed'] != 1,
-                ),
+                ..._mealTimed(meal),
+                if (mealTimes)
+                  'has_reminder':
+                      calendar != 'none' &&
+                      reminders.values.any(
+                        (r) =>
+                            r['entity_type'] == 'meal' &&
+                            r['entity_id'] == meal['id'] &&
+                            r['created_by'] == userId &&
+                            r['dismissed'] != 1,
+                      ),
                 'recipe_ingredient_count':
                     (meal['ingredients'] as List).isEmpty &&
                         meal['recipe_id'] != null
@@ -9237,6 +10110,18 @@ class FakeServer {
       'pantry_product_name': product?['name'],
       'pantry_item_id': batches.firstOrNull?['id'],
       'pantry_item_name': batches.firstOrNull?['name'],
+      if (calendarSince104)
+        'pantry_stock_status': !shown
+            ? null
+            : product == null
+            ? 'unknown'
+            : batches.fold<num>(
+                    0,
+                    (sum, batch) => sum + (batch['quantity'] as num? ?? 0),
+                  ) >
+                  0
+            ? 'in_stock'
+            : 'out_of_stock',
     };
   }
 
@@ -9377,9 +10262,15 @@ class FakeServer {
     String? preparation,
     String? url,
     List<int>? image,
+    Map<String, num> nutrition = const {},
+
+    /// The headings a recipe service groups the ingredients by, at the
+    /// place of the first ingredient of each.
+    Map<int, String> groups = const {},
   }) {
     final id = _id();
     recipes.add({
+      for (final key in _nutrientKeys) 'nutrition_$key': nutrition[key],
       'id': id,
       'title': title,
       'notes': notes,
@@ -9397,13 +10288,14 @@ class FakeServer {
       'created_at': '2026-12-14T08:00:00Z',
       'updated_at': '2026-12-14T08:00:00Z',
       'ingredients': [
-        for (final (name, quantity) in ingredients)
+        for (final (at, (name, quantity)) in ingredients.indexed)
           {
             'id': _id(),
             'recipe_id': id,
             'name': name,
             'quantity': quantity,
             'category': 'Sonstiges',
+            'group_title': groups[at],
             'created_at': '2026-12-14T08:00:00Z',
             'updated_at': '2026-12-14T08:00:00Z',
           },
@@ -9632,6 +10524,11 @@ class FakeServer {
   /// The two switches of the cycle: the household's (an admin's) and the
   /// account's own; `cycleShown` is both together.
   var cycleHousehold = true;
+
+  /// Whether the signed-in account reads larger text (`large_text`, since
+  /// v2.104.0).
+  var largeText = false;
+
   var cycleOwn = true;
 
   /// `health_prevention_notify_caregivers` of the account.
@@ -10276,6 +11173,7 @@ class FakeServer {
     String? to,
     bool school = false,
     String? color,
+    List<String>? regions,
   }) {
     holidays.add({
       'id': _nextId++,
@@ -10284,6 +11182,7 @@ class FakeServer {
       'end_date': to ?? from,
       'name': name,
       'color': color ?? (school ? '#34C759' : '#FF3B30'),
+      'regions': ?regions,
     });
   }
 
@@ -11576,6 +12475,12 @@ class FakeServer {
   String holidaySchoolColor = '#34C759';
   String? holidayLastSync;
 
+  /// The further regions beside the first (since 2.104.0).
+  List<Map<String, dynamic>> holidayExtraRegions = [];
+
+  /// Whether the next fetch does not get every region.
+  bool holidaySyncIncomplete = false;
+
   /// How often an admin let the server fetch the holidays.
   int holidaySyncs = 0;
 
@@ -11620,7 +12525,7 @@ class FakeServer {
   /// Whether `GET /search` fails on the server's side.
   bool searchBroken = false;
 
-  /// The account's feeds by kind (`calendar`, `birthdays`, `inventory`,
+  /// The account's feeds by kind (`calendar`, `birthdays`, `meals`, `inventory`,
   /// `schedule`, `waste`, `cycle`): token, the calendar's options and the
   /// kinds of waste, as the server keeps them in the account's row.
   final feeds = <String, Map<String, dynamic>>{};
@@ -11629,6 +12534,7 @@ class FakeServer {
   static const _feedPaths = {
     '/calendar/feed': ('calendar', 'calendar'),
     '/birthdays/feed': ('birthdays', 'calendar'),
+    '/meals/feed': ('meals', 'meals'),
     '/inventory/deadlines-feed': ('inventory', 'inventory'),
     '/schedule/feed': ('schedule', 'schedule'),
     '/waste/feed': ('waste', 'waste'),
@@ -11659,9 +12565,12 @@ class FakeServer {
     for (final MapEntry(key: base, value: (kind, module))
         in _feedPaths.entries) {
       if (path != base && !path.startsWith('$base/')) continue;
-      final denied = _area(module, method);
-      if (denied != null) return denied;
+      if (kind == 'meals' && !mealTimes) continue;
       final rest = path.substring(base.length);
+      // Since v2.104.0 whoever only reads the area ends the own feed.
+      final ends = mealTimes && method == 'DELETE' && rest.isEmpty;
+      final denied = _area(module, ends ? 'GET' : method);
+      if (denied != null) return denied;
       final feed = feeds[kind];
       switch ((method, rest)) {
         case ('GET', ''):
@@ -11677,7 +12586,7 @@ class FakeServer {
         case ('DELETE', ''):
           feeds.remove(kind);
           return _json(200, {
-            'data': kind == 'waste' ? null : {'token': null},
+            'data': kind == 'waste' || kind == 'meals' ? null : {'token': null},
           });
         case ('PUT', '') when kind == 'calendar':
           final row = feeds.putIfAbsent(kind, () => {'token': null});
@@ -11876,6 +12785,7 @@ class FakeServer {
     'holiday_show_school': holidayShowSchool,
     'holiday_public_color': holidayPublicColor,
     'holiday_school_color': holidaySchoolColor,
+    if (calendarSince104) 'holiday_extra_regions': holidayExtraRegions,
     'holiday_last_sync': holidayLastSync,
   };
 
@@ -11918,6 +12828,56 @@ class FakeServer {
     return _json(404, {'error': 'unknown'});
   }
 
+  /// Keeps the further regions, or says what is wrong with them.
+  String? _extraRegions(Object? input) {
+    if (input == null) {
+      holidayExtraRegions = [];
+      return null;
+    }
+    if (input is! List) return 'holiday_extra_regions must be an array.';
+    if (input.length > 9) {
+      return 'holiday_extra_regions may hold at most 9 regions.';
+    }
+    final seen = <String>{};
+    final kept = <Map<String, dynamic>>[];
+    for (final row in input) {
+      if (row is! Map) {
+        return 'Each entry in holiday_extra_regions must be an object.';
+      }
+      final country = '${row['country']}';
+      String? part(String key) => switch (row[key]) {
+        final String value when value.isNotEmpty => value,
+        _ => null,
+      };
+      if (!RegExp(r'^[A-Z]{2}$').hasMatch(country)) {
+        return 'Invalid country code in holiday_extra_regions '
+            '(2 capital letters, e.g. DE).';
+      }
+      if (part('subdivision') case final code?
+          when !code.startsWith('$country-')) {
+        return 'Invalid region code in holiday_extra_regions (e.g. DE-BY).';
+      }
+      if (part('group') case final code? when !code.startsWith('$country-')) {
+        return 'Invalid group code in holiday_extra_regions (e.g. CH-BE-VS).';
+      }
+      if (!RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch('${row['color']}')) {
+        return 'Each entry in holiday_extra_regions needs a valid hex color '
+            '(e.g. #0066CC).';
+      }
+      if (!seen.add('$country|${part('subdivision')}|${part('group')}')) {
+        return 'Duplicate region in holiday_extra_regions.';
+      }
+      kept.add({
+        'country': country,
+        'subdivision': part('subdivision'),
+        'group': part('group'),
+        'color': row['color'],
+      });
+    }
+    holidayExtraRegions = kept;
+    return null;
+  }
+
   /// The holiday fields of `PUT /preferences` from an admin's session;
   /// `null` where they are fine and kept.
   http.Response? _holidaysByAdmin(Map<String, dynamic> body) {
@@ -11940,6 +12900,10 @@ class FakeServer {
     }
     if (body.containsKey('holiday_group')) {
       holidayGroup = body['holiday_group'] as String?;
+    }
+    if (calendarSince104 && body.containsKey('holiday_extra_regions')) {
+      final refusal = _extraRegions(body['holiday_extra_regions']);
+      if (refusal != null) return _json(400, {'error': refusal, 'code': 400});
     }
     if (body['holiday_show_public'] case final bool on) holidayShowPublic = on;
     if (body['holiday_show_school'] case final bool on) holidayShowSchool = on;
@@ -11971,6 +12935,81 @@ class FakeServer {
   /// What `GET /tasks/sync-targets` offers: the reminder lists that take
   /// tasks, as `{accountId, accountName, listUrl, listName}`.
   List<Map<String, dynamic>> taskSyncTargets = [];
+
+  /// The reminder lists tasks are kept in, as `{id, name, account}`, and
+  /// which task is in which, both by id (`synced_list`, since v2.104.0).
+  final reminderLists = <Map<String, dynamic>>[];
+  final reminderListOf = <int, int>{};
+
+  Map<String, dynamic>? _syncedList(Map<String, dynamic> task) {
+    Map<String, dynamic>? listOf(Object? task) =>
+        reminderLists.where((l) => l['id'] == reminderListOf[task]).firstOrNull;
+    final own = listOf(task['id']);
+    if (own == null) return null;
+    // The account only where another list somebody sees has the same name.
+    final twins = {
+      for (final t in tasks.values)
+        if (_seesTask(t))
+          if (listOf(t['id']) case final list?)
+            if (list['name'] == own['name']) list['id'],
+    };
+    return {
+      'id': own['id'],
+      'name': own['name'],
+      'account_name': twins.length > 1 ? own['account'] : null,
+    };
+  }
+
+  /// Whether `/tasks/stats` answers with an error of the server.
+  bool statsBroken = false;
+
+  /// `GET /tasks/stats` (since v2.104.0): the tasks of the list by status
+  /// and the completions of each day, the last one today.
+  http.Response _taskStats(Map<String, String> query) {
+    final days = int.tryParse(query['days'] ?? '30');
+    if (!const [7, 30, 90].contains(days)) return _schema('query/days', 'enum');
+    final today = DateTime.now();
+    String key(DateTime d) => d.toIso8601String().substring(0, 10);
+    int by(String status) => tasks.values
+        .where(
+          (t) =>
+              t['parent_task_id'] == null &&
+              t['archived_at'] == null &&
+              t['status'] == status &&
+              !_isRoutine(t) &&
+              _seesTask(t) &&
+              !_waits(t, query),
+        )
+        .length;
+    return _json(200, {
+      'data': {
+        'counts': {
+          for (final status in ['open', 'in_progress', 'done'])
+            status: by(status),
+        },
+        'days': [
+          for (var back = days! - 1; back >= 0; back--)
+            if (key(DateTime(today.year, today.month, today.day - back))
+                case final day)
+              {
+                'date': day,
+                'count': taskCompletions
+                    .where(
+                      (c) =>
+                          (c['visibility'] != 'private' ||
+                              c['_owner'] == userId) &&
+                          key(
+                                DateTime.parse(c['completed_at'] as String)
+                                    .toLocal(),
+                              ) ==
+                              day,
+                    )
+                    .length,
+              },
+        ],
+      },
+    });
+  }
 
   /// Whether a new or retargeted task is written into its list at once, as
   /// the server does a few seconds after the answer.
@@ -12089,6 +13128,7 @@ class FakeServer {
       'url': null,
       'price_cents': null,
       'store_id': null,
+      if (calendarSince104) 'planned_store_id': null,
       'sort_order':
           items.values
               .where(
@@ -12129,6 +13169,8 @@ class FakeServer {
     bool fromCompletion = false,
     List<int>? pool,
     int? assignee,
+    bool routine = false,
+    String? due,
   }) {
     final id = _id();
     tasks[id] = {
@@ -12139,7 +13181,8 @@ class FakeServer {
       'priority': 'none',
       'status': status,
       'start_date': null,
-      'due_date': null,
+      'due_date': due,
+      if (calendarSince104) 'is_routine': routine ? 1 : 0,
       'due_time': null,
       'assigned_to': assignee,
       'assigned_users': _peopleOf([?assignee]),
@@ -12235,6 +13278,8 @@ class FakeServer {
   /// Deleting a task takes its reminders along, as the server's trigger does.
   void removeTask(int id) {
     tasks.remove(id);
+    // Its entry in the history goes with it, the rest of the series stays.
+    taskCompletions.removeWhere((c) => c['task_id'] == id);
     tasks.removeWhere((_, t) => t['parent_task_id'] == id);
     // An entry keeps its points and loses the task it names.
     for (final l in ledger) {
@@ -12315,6 +13360,7 @@ class FakeServer {
     'color': null,
     'icon': 'calendar',
     'countdown': 0,
+    if (calendarSince104) 'is_marker': 0,
     'assigned_to': null,
     'assigned_users': <Map<String, dynamic>>[],
     'created_by': 1,
@@ -12342,6 +13388,10 @@ class FakeServer {
     'user_modified': 0,
     'calendar_ref_id': null,
     'source_calendar_ref_id': null,
+    if (calendarSince104) ...{
+      'caldav_account_id': null,
+      'subscription_shared': null,
+    },
     'housekeeping_visit_id': null,
     'created_at': _now(),
     'updated_at': _now(),
@@ -12370,6 +13420,10 @@ class FakeServer {
       if (feed != null) ...{
         'cal_name': feed['name'],
         'cal_color': feed['color'],
+        if (calendarSince104)
+          'subscription_shared': const [true, 1].contains(feed['shared'])
+              ? 1
+              : 0,
       },
     })..remove('feed_original');
   }
@@ -12383,6 +13437,7 @@ class FakeServer {
           'cal_name',
           'cal_color',
           'source_calendar_ref_id',
+          'subscription_shared',
         }.contains(key),
       );
 
@@ -12950,6 +14005,7 @@ class FakeServer {
     final body = request.body.isEmpty
         ? <String, dynamic>{}
         : jsonDecode(request.body) as Map<String, dynamic>;
+    _bodyless = request.body.isEmpty;
     bodies['$method $path'] = body;
     final segments = path.split('/').where((s) => s.isNotEmpty).toList();
 
@@ -13133,6 +14189,12 @@ class FakeServer {
           (path == '/auth/users' || path.startsWith('/auth/users/'))) {
         return _accountsByAdmin(method, segments.skip(2).toList(), body);
       }
+      if (method == 'POST' &&
+          mealTimes &&
+          path.startsWith('/preferences/users/') &&
+          path.endsWith('/reset-layout')) {
+        return _resetLayout(int.tryParse(segments[2]));
+      }
       if (method == 'POST' && path == '/preferences/holidays/sync') {
         if (role != 'admin') {
           return _json(403, {
@@ -13144,7 +14206,10 @@ class FakeServer {
         holidaySyncs++;
         holidayLastSync = _millis(clock());
         return _json(200, {
-          'data': {'last_sync': holidayLastSync},
+          'data': {
+            'last_sync': holidayLastSync,
+            if (calendarSince104) 'incomplete': holidaySyncIncomplete,
+          },
         });
       }
       if (path == '/schedule/patterns' ||
@@ -13337,6 +14402,7 @@ class FakeServer {
     Map<String, dynamic> body,
   ) {
     if (_feedRoute(method, path, body) case final feed?) return feed;
+    _moveRoutinesOn();
     return switch (segments.first) {
       'shopping' =>
         _area('shopping', method) ??
@@ -13374,11 +14440,16 @@ class FakeServer {
           when method == 'GET' &&
               segments.length == 2 &&
               segments[1] == 'photos' =>
-        _json(200, {
-          'data': screensaverOn
-              ? {'enabled': true, 'photos': screensaverPhotos}
-              : {'enabled': false, 'photos': <Object>[]},
-        }),
+        brokenScreensaverList
+            ? http.Response('', 502)
+            : _json(200, {
+                'data': screensaverOn
+                    ? {
+                        'enabled': true,
+                        'photos': screensaverListed ?? screensaverPhotos,
+                      }
+                    : {'enabled': false, 'photos': <Object>[]},
+              }),
       'screensaver'
           when method == 'GET' &&
               segments.length == 3 &&
@@ -13422,10 +14493,12 @@ class FakeServer {
           'disabled_modules': disabledModules,
           'hidden_modules': ?hiddenModules,
           'module_order': moduleOrder,
+          if (calendarSince104) 'large_text': largeText,
           'mobile_nav_order': mobileNavOrder,
           'date_format': dateFormat,
           'time_format': timeFormat,
           'week_start': weekStart,
+          if (mealTimes) 'contact_name_order': contactNameOrder,
           'visible_meal_types': visibleMealTypes,
           'meal_type_names': mealTypeNames,
           'calendar_default_reminders': defaultReminders,
@@ -13443,6 +14516,12 @@ class FakeServer {
         },
       }),
       'preferences' when method == 'PUT' => _putPreferences(body),
+      'push'
+          when mealTimes &&
+              segments.length == 2 &&
+              segments[1] == 'daily-summary' &&
+              (method == 'GET' || method == 'PUT') =>
+        _dailySummary(method, body),
       'calendar'
           when segments.length > 1 &&
               (segments[1] == 'caldav' ||
@@ -13507,7 +14586,7 @@ class FakeServer {
             _meals(method, segments.skip(1).toList(), body, query),
       'pantry' =>
         _area('pantry', method) ??
-            _pantry(method, segments.skip(1).toList(), body),
+            _pantry(method, segments.skip(1).toList(), body, query),
       'recipes' =>
         _area(
               'meals',
@@ -13665,6 +14744,14 @@ class FakeServer {
           'account_color_invalid',
         );
       }
+      if (keptText(body['currency']) case final String code
+          when !RegExp(r'^[A-Za-z]{3}$').hasMatch(code.trim())) {
+        return refused(
+          400,
+          'Currency must be a supported ISO 4217 code.',
+          'account_currency_invalid',
+        );
+      }
       return null;
     }
 
@@ -13677,12 +14764,8 @@ class FakeServer {
         starting: body['starting_balance'] as num? ?? 0,
         bank: keptText(body['credit_bank']) as String?,
         limit: body['credit_limit'] as num?,
-        // The currency of the budget is not kept with the account.
-        currency: switch (keptText(body['currency'])) {
-          final String code when code.toUpperCase() != 'EUR' =>
-            code.toUpperCase(),
-          _ => null,
-        },
+        // Kept as named, the currency of the budget too.
+        currency: (keptText(body['currency']) as String?)?.toUpperCase(),
       );
       if (body['color'] case final String color when color.isNotEmpty) {
         budgetAccounts.firstWhere((a) => a['id'] == id)['color'] = color;
@@ -13955,6 +15038,7 @@ class FakeServer {
                   'payer_name': _splitName(paid['payer_id'] as int),
                   'payee_name': _splitName(paid['payee_id'] as int),
                   'can_reverse': paid['reversed_at'] == null,
+                  if (calendarSince104) ..._splitIncomeState(paid),
                 };
               }(),
           },
@@ -13962,6 +15046,267 @@ class FakeServer {
         final newest = '${b['created_at']}'.compareTo('${a['created_at']}');
         return newest != 0 ? newest : (a['id'] as int) - (b['id'] as int);
       });
+
+  /// The income booked for a payment: its entry, by the payment.
+  final _splitIncome = <Object?, Map<String, dynamic>>{};
+
+  /// The entry of the income of [paid], and whether it was changed since.
+  ({Map<String, dynamic> entry, bool edited})? _splitIncomeOf(Object? paid) {
+    final held = _splitIncome[paid];
+    final entry = budgetEntries
+        .where((e) => held != null && e['id'] == held['id'])
+        .firstOrNull;
+    if (held == null || entry == null) return null;
+    return (
+      entry: entry,
+      edited:
+          entry['is_recurring'] == 1 ||
+          entry['is_pending'] == 1 ||
+          ((entry['attachments'] as List?) ?? const []).isNotEmpty ||
+          (entry['responsible_users'] as List).isNotEmpty ||
+          const [
+            'title',
+            'amount',
+            'category',
+            'subcategory',
+            'date',
+            'account_id',
+            'owner_id',
+            'visibility',
+          ].any((key) => entry[key] != held[key]),
+    );
+  }
+
+  /// What the history says of the income of the payment [paid].
+  Map<String, dynamic> _splitIncomeState(Map<String, dynamic> paid) {
+    final income = _splitIncomeOf(paid['id']);
+    final entry = income?.entry;
+    final seen =
+        entry != null &&
+        (budgetMode != 'personal' ||
+            entry['owner_id'] == userId ||
+            entry['visibility'] == 'shared');
+    return {
+      'can_add_income': paid['reversed_at'] == null && income == null,
+      if (entry != null && seen)
+        'budget_income': {
+          for (final key in const [
+            'id',
+            'title',
+            'amount',
+            'date',
+            'account_id',
+            'owner_id',
+            'category',
+          ])
+            key: entry[key],
+          'currency': _budgetCurrencyOf(entry['account_id']),
+          'edited': income!.edited,
+          'can_remove':
+              budgetMode != 'personal' ||
+              entry['owner_id'] == userId ||
+              (!income.edited && _splitIncome[paid['id']]!['by'] == userId),
+        },
+      if (entry != null && !seen) 'budget_income_recorded': true,
+    };
+  }
+
+  /// The entry of the budget a payment names where it is seen.
+  Map<String, dynamic> _splitEntryNamed(Object? paid) {
+    final entry = _splitIncomeOf(paid)?.entry;
+    final seen =
+        entry != null &&
+        (budgetMode != 'personal' ||
+            entry['owner_id'] == userId ||
+            entry['visibility'] == 'shared');
+    return {if (seen) 'budget_entry_id': entry['id']};
+  }
+
+  /// What the income for a payment to [payee] is offered with.
+  Map<String, dynamic> _splitIncomeDefaults(int? payee) {
+    final owner = members.any((m) => m['id'] == payee) ? payee! : userId;
+    final open = [
+      for (final account in budgetAccounts)
+        if (account['archived'] == 0) account,
+    ];
+    final last = ([
+      for (final entry in budgetEntries)
+        if (entry['owner_id'] == owner &&
+            (entry['amount'] as num) > 0 &&
+            entry['is_recurring'] == 0 &&
+            entry['recurrence_parent_id'] == null &&
+            entry['transfer_entry_id'] == null &&
+            entry['loan_id'] == null &&
+            open.any((a) => a['id'] == entry['account_id']) &&
+            !_splitIncome.values.any((i) => i['id'] == entry['id']))
+          entry,
+    ]..sort(_budgetNewestFirst)).firstOrNull;
+    final own = open.where((a) => a['created_by'] == owner).firstOrNull;
+    final incomes = [
+      for (final row in budgetCategories)
+        if (row['type'] == 'income') row,
+    ];
+    return {
+      'owner_id': owner,
+      'owner_name': _splitName(owner),
+      'account_id': last?['account_id'] ?? own?['id'],
+      'account_source': last != null
+          ? 'last_income'
+          : own != null
+          ? 'default_account'
+          : 'none',
+      'category': incomes.any((c) => c['key'] == 'Geschenke & Transfers')
+          ? 'Geschenke & Transfers'
+          : incomes.firstOrNull?['key'] ?? 'Sonstiges Einkommen',
+      'date': _householdDay(),
+      'currency': currency,
+      'accounts': [
+        for (final account in open)
+          {
+            'id': account['id'],
+            'name': account['name'],
+            'currency': account['currency'],
+          },
+      ],
+      'categories': [
+        for (final row in incomes)
+          {'key': row['key'], 'name': _budgetNameOf(row)},
+      ],
+    };
+  }
+
+  /// The groups asked for as a file, as `id.format`.
+  final splitExports = <String>[];
+
+  /// The expenses and payments of a group as a file.
+  http.Response _splitExport(Map<String, dynamic> group, String format) {
+    final id = group['id'] as int;
+    splitExports.add('$id.$format');
+    final slug = '${group['name']}'
+        .toLowerCase()
+        .replaceAll(RegExp('[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final expenses = [
+      for (final row in splitExpenses[id] ?? const <Map<String, dynamic>>[])
+        row,
+    ]..sort((a, b) => '${a['expense_date']}'.compareTo('${b['expense_date']}'));
+    final paid = [
+      for (final row in _splitPaid)
+        if (row['group_id'] == id) row,
+    ];
+    final roles = {
+      for (final member in splitMembers[id] ?? const <Map<String, dynamic>>[])
+        member['user_id'] as int: member['role'],
+    };
+    final body = format == 'json'
+        ? jsonEncode({
+            'data': {
+              'group': {
+                for (final key in const [
+                  'id',
+                  'name',
+                  'description',
+                  'type',
+                  'default_currency',
+                  'status',
+                ])
+                  key: group[key],
+              },
+              'participants': [
+                for (final user in _splitByName({
+                  ...roles.keys,
+                  for (final row in expenses)
+                    for (final share in row['splits'] as List? ?? const [])
+                      (share as Map)['user_id'] as int,
+                }))
+                  {
+                    'id': user,
+                    'name': _splitName(user),
+                    'guest': !members.any((m) => m['id'] == user),
+                    'role': roles[user],
+                  },
+              ],
+              'expenses': [
+                for (final row in expenses)
+                  {
+                    'id': row['id'],
+                    'date': row['expense_date'],
+                    'title': row['title'],
+                    'notes': row['description'],
+                    'category': row['category'],
+                    'budget_category': row['budget_category'],
+                    'category_name': _categoryNamed(row['budget_category']),
+                    'budget_subcategory': row['budget_subcategory'],
+                    'subcategory_name': row['budget_subcategory'],
+                    'split_method': row['split_method'],
+                    'amount': row['amount'],
+                    'currency': row['currency'],
+                    'converted_amount': row['converted_amount'],
+                    'converted_currency': row['converted_currency'],
+                    'payer_id': row['payer_id'],
+                    'recurring_id': row['recurring_rule_id'],
+                    'shares': [
+                      for (final share in row['splits'] as List? ?? const [])
+                        {
+                          'user_id': (share as Map)['user_id'],
+                          'amount': share['amount'],
+                        },
+                    ],
+                  },
+              ],
+              'settlements': [
+                for (final row in paid)
+                  {
+                    'id': row['id'],
+                    'date': '${row['created_at']}'.substring(0, 10),
+                    'created_at': row['created_at'],
+                    'payer_id': row['payer_id'],
+                    'payee_id': row['payee_id'],
+                    'amount': row['amount'],
+                    'currency': row['currency'],
+                    'notes': row['notes'],
+                    'reversed_at': row['reversed_at'],
+                  },
+              ],
+              'recurring': [
+                for (final row
+                    in splitRecurring[id] ?? const <Map<String, dynamic>>[])
+                  {
+                    'id': row['id'],
+                    'title': row['title'],
+                    'notes': row['description'],
+                    'category': row['category'],
+                    'budget_category': row['budget_category'],
+                    'category_name': _categoryNamed(row['budget_category']),
+                    'amount': row['amount'],
+                    'currency': row['currency'],
+                    'payer_id': row['payer_id'],
+                    'split_method': row['split_method'],
+                    'participants': row['participants'],
+                    'splits': row['splits'],
+                    'frequency': row['frequency'],
+                    'next_run_date': row['next_run_date'],
+                    'anchor_day': row['anchor_day'],
+                    'paused_at': row['paused_at'],
+                  },
+              ],
+            },
+          })
+        : '\uFEFF"Type","Date","Title","Amount","Currency"\n'
+              '${[for (final row in expenses) '"Expense","${row['expense_date']}","${row['title']}","${row['amount']}","${row['currency']}"', for (final row in paid) '"Settlement","${'${row['created_at']}'.substring(0, 10)}","","${row['amount']}","${row['currency']}"'].join('\n')}';
+    return http.Response.bytes(
+      utf8.encode(body),
+      200,
+      headers: {
+        'content-type': format == 'json'
+            ? 'application/json; charset=utf-8'
+            : 'text/csv; charset=utf-8',
+        'content-disposition':
+            'attachment; filename="split-${slug.isEmpty ? '' : '$slug-'}'
+            '$id.$format"',
+      },
+    );
+  }
 
   /// When the expenses that are gone were deleted.
   final _splitGone = <Object?, String>{};
@@ -14040,8 +15385,9 @@ class FakeServer {
       parts[id] = parts[id]! + 1;
       left--;
     }
+    // Named in the order of the members, whoever was named first.
     return [
-      for (final id in people)
+      for (final id in _splitByName(people))
         {
           'user_id': id,
           'amount_minor': parts[id],
@@ -14051,6 +15397,23 @@ class FakeServer {
         },
     ];
   }
+
+  /// What the category [key] of the budget is called at the server.
+  String? _categoryNamed(Object? key) => key == null
+      ? null
+      : switch (budgetCategories.where((c) => c['key'] == key).firstOrNull) {
+          final row? => _budgetNameOf(row),
+          _ => '$key',
+        };
+
+  /// [people] as the server lists them: by name.
+  List<int> _splitByName(Iterable<int> people) => [...people]
+    ..sort((a, b) {
+      final by = '${_splitName(a)}'.toLowerCase().compareTo(
+        '${_splitName(b)}'.toLowerCase(),
+      );
+      return by != 0 ? by : a - b;
+    });
 
   /// A group as the account sees it.
   Map<String, dynamic> _splitGroupOut(Map<String, dynamic> group) => {
@@ -14277,7 +15640,7 @@ class FakeServer {
   (String, int) _splitNextRun(Map<String, dynamic> row) {
     var day = DateTime.parse('${row['next_run_date']}T00:00:00Z');
     final anchor = row['anchor_day'] as int? ?? day.day;
-    final today = DateTime.parse('${_dayOf(clock())}T00:00:00Z');
+    final today = DateTime.parse('${_householdDay()}T00:00:00Z');
     var missed = 0;
     while (day.isBefore(today)) {
       day = switch (row['frequency']) {
@@ -14733,7 +16096,7 @@ class FakeServer {
           'budget_category': body['budget_category'],
           'split_method': way,
           'status': 'active',
-          'expense_date': keptText(body['expense_date']) ?? _dayOf(clock()),
+          'expense_date': keptText(body['expense_date']) ?? _householdDay(),
           'recurring_rule_id': null,
           'deleted_at': null,
           ..._made(),
@@ -14973,7 +16336,7 @@ class FakeServer {
           'split_method': way,
           'participants': people,
           'splits': splits,
-          'next_run_date': keptText(body['next_run_date']) ?? _dayOf(clock()),
+          'next_run_date': keptText(body['next_run_date']) ?? _householdDay(),
           'amount': _major(_minor(body['amount'])),
           'amount_minor': _minor(body['amount']),
         }..remove('missed');
@@ -15195,6 +16558,116 @@ class FakeServer {
           {'amount': row['amount'], 'currency': row['currency']},
         );
         return _json(201, {'data': row});
+      case (
+            'POST',
+            ['groups', final raw, 'settlements', final sid, 'budget-income'],
+          )
+          when calendarSince104:
+        final found = group(raw);
+        if (found == null) {
+          return _json(404, {'error': 'Group not found.', 'code': 404});
+        }
+        final paid = _splitPaid
+            .where((p) => '${p['id']}' == sid && p['group_id'] == found['id'])
+            .firstOrNull;
+        if (paid == null) {
+          return _json(404, {'error': 'Settlement not found.', 'code': 404});
+        }
+        http.Response no(int code, String reason, String error) =>
+            _json(code, {'error': error, 'code': code, 'reason': reason});
+        if (splitForbidden.contains(paid['id'])) {
+          return no(403, 'budget_income_forbidden', 'Not authorized.');
+        }
+        if (refuse(found) case final answer?) return answer;
+        if (paid['reversed_at'] != null) {
+          return no(409, 'settlement_reversed', 'Settlement is reversed.');
+        }
+        if (_splitIncomeOf(paid['id']) != null) {
+          return no(
+            409,
+            'budget_income_exists',
+            'Settlement already has a linked budget income.',
+          );
+        }
+        final payee = paid['payee_id'] as int;
+        final household = members.any((m) => m['id'] == payee);
+        final owner = body['owner_id'] as int? ?? payee;
+        if (!members.any((m) => m['id'] == owner)) {
+          return no(
+            400,
+            'budget_owner_invalid',
+            'Income owner must be an active household member.',
+          );
+        }
+        if (owner != (household ? payee : userId)) {
+          return no(
+            400,
+            'budget_owner_invalid',
+            'Income owner must be the receiver of the settlement, or yourself '
+                'when the receiver is a guest.',
+          );
+        }
+        final account = body['account_id'] as int?;
+        if (account != null &&
+            !budgetAccounts.any(
+              (a) => a['id'] == account && a['archived'] == 0,
+            )) {
+          return no(
+            400,
+            'budget_account_invalid',
+            'Account not found or archived.',
+          );
+        }
+        final into = _budgetCurrencyOf(account);
+        if (body['amount'] != null &&
+            money('amount', body['amount'], into) != null) {
+          return bad(money('amount', body['amount'], into)!);
+        }
+        final defaults = _splitIncomeDefaults(payee);
+        final category = body['category'] ?? defaults['category'];
+        if (!(defaults['categories'] as List).any(
+          (c) => (c as Map)['key'] == category,
+        )) {
+          return no(400, 'budget_category_invalid', 'Unknown income category.');
+        }
+        if (dateRefusal('Date', body['date']) case final why?) {
+          return no(400, 'budget_date_invalid', why);
+        }
+        if (textRefusal('Title', body['title'], required: false)
+            case final why?) {
+          return no(400, 'budget_title_invalid', why);
+        }
+        final title = '${body['title'] ?? ''}'.trim();
+        addBudgetEntry(
+          title.isEmpty
+              ? 'Settlement: ${_splitName(paid['payer_id'] as int)}'
+              : title,
+          num.parse('${body['amount'] ?? paid['amount']}'),
+          (body['date'] ?? defaults['date']) as String,
+          category: category as String,
+          owner: owner,
+          visibility:
+              body['visibility'] as String? ??
+              (budgetMode == 'personal' ? 'private' : 'shared'),
+          accountId: account,
+        );
+        final entry = budgetEntries.last;
+        _splitIncome[paid['id']] = {...entry, 'by': userId};
+        return _json(201, {
+          'data': {
+            'settlement': {...paid, ..._splitEntryNamed(paid['id'])},
+            'budget_entry': {
+              for (final MapEntry(:key, :value) in entry.entries)
+                if (!const {
+                  'loan_id',
+                  'creator_name',
+                  'responsible_users',
+                  'attachments',
+                }.contains(key))
+                  key: value,
+            },
+          },
+        });
       case ('POST', ['groups', final raw, 'settlements', final sid, 'reverse']):
         if (refuse(group(raw)) case final answer?) return answer;
         final id = int.tryParse(sid) ?? 0;
@@ -15211,6 +16684,27 @@ class FakeServer {
                 )) {
           return _json(404, {'error': 'Settlement not found.', 'code': 404});
         }
+        final income = calendarSince104 && body['remove_budget_income'] == true
+            ? _splitIncomeOf(id)
+            : null;
+        final kept =
+            income != null &&
+            budgetMode == 'personal' &&
+            income.entry['owner_id'] != userId &&
+            (income.edited || _splitIncome[id]!['by'] != userId);
+        if (income != null &&
+            !kept &&
+            !splitReversed.contains(id) &&
+            income.edited &&
+            body['confirm_edited_budget_income'] != true) {
+          return _json(409, {
+            'error':
+                'The linked budget income was edited after creation. Confirm '
+                'removal explicitly to delete it.',
+            'code': 409,
+            'reason': 'budget_income_edited',
+          });
+        }
         if (!splitReversed.add(id)) {
           return _json(409, {
             'error': 'Settlement is already reversed.',
@@ -15219,17 +16713,33 @@ class FakeServer {
         }
         final paid = _splitPaid.where((p) => p['id'] == id).firstOrNull;
         paid?['reversed_at'] = _now();
+        final removed = income != null && !kept;
+        if (removed) {
+          budgetEntries.remove(income.entry);
+          _splitIncome.remove(id);
+        }
         if (paid != null) {
           _splitLog(
             paid['group_id'] as int,
             'payment_reversed',
             'settlement',
             id,
-            {'amount': paid['amount'], 'currency': paid['currency']},
+            {
+              'amount': paid['amount'],
+              'currency': paid['currency'],
+              if (removed) 'budget_income_removed': true,
+            },
           );
         }
         return _json(200, {
-          'data': {'id': id, ...?paid, 'reversed_by': userId},
+          'data': {
+            'id': id,
+            ...?paid,
+            if (!removed) ..._splitEntryNamed(id),
+            'reversed_by': userId,
+            if (removed) 'budget_income_removed': true,
+            if (kept) 'budget_income_kept': true,
+          },
         });
     }
     return _json(404, {'error': 'unknown'});
@@ -15286,6 +16796,15 @@ class FakeServer {
         return _json(404, {'error': 'Group not found.', 'code': 404});
       }
       switch (part) {
+        case 'export' when calendarSince104:
+          return _splitExport(
+            splitGroups.firstWhere((g) => g['id'] == id),
+            query['format'] ?? 'csv',
+          );
+        case 'settlement-income-defaults' when calendarSince104:
+          return _json(200, {
+            'data': _splitIncomeDefaults(int.tryParse(query['payee_id'] ?? '')),
+          });
         case 'members':
           // The owner first, then those who run it, each by name.
           int rank(Map<String, dynamic> member) => switch (member['role']) {
@@ -15460,7 +16979,9 @@ class FakeServer {
         if (term != null) {
           return _json(200, {
             'data': [
-              for (final entry in _budgetSeen(query))
+              for (final entry in [
+                ..._budgetSeen(query),
+              ]..sort(_budgetNewestFirst))
                 if ((entry['title'] as String).toLowerCase().contains(
                   term.toLowerCase(),
                 ))
@@ -15519,6 +17040,14 @@ class FakeServer {
             ? side
             : row(side['transfer_entry_id'])!;
         return _json(200, {'data': _budgetTransferOut(leaving)});
+      case ['import', 'mappings'] when calendarSince104:
+        return _json(200, {
+          'data': [
+            for (final MapEntry(key: (owner, header), value: mapping)
+                in budgetImportMappings.entries)
+              if (owner == userId) {'header_key': header, 'mapping': mapping},
+          ],
+        });
       case ['subscriptions', 'meta']:
         return _json(200, {
           'data': {
@@ -15635,10 +17164,15 @@ class FakeServer {
         // Measured on 2.95.0: booked entries of the month in the view, no
         // transfers; a month other than the running one is not judged.
         final current = month == _budgetMonthRunning();
-        final booked = [
+        final stored = [
           for (final e in inMonth())
             if (e['is_pending'] != 1 && e['transfer_entry_id'] == null) e,
         ];
+        // Since v2.104.0 in the currency of the household.
+        final booked = calendarSince104
+            ? [for (final e in stored) _budgetInHousehold(e)]
+            : stored;
+        final note = calendarSince104 ? _budgetConversion(stored) : null;
         num spent(String category) => booked
             .where((e) => e['category'] == category && (e['amount'] as num) < 0)
             .fold<num>(0, (t, e) => t - (e['amount'] as num));
@@ -15682,6 +17216,7 @@ class FakeServer {
                     'met': current ? balance >= goal - 0.005 : null,
                     'income': sum(booked, true),
                   },
+            'conversion': ?note,
           },
         });
       case ['export']:
@@ -15725,7 +17260,27 @@ class FakeServer {
           },
         );
       case ['summary']:
-        final rows = inMonth();
+        // As measured: over all accounts in the currency of the household
+        // (v2.104.0), in one account as it stands there.
+        final stored = inMonth();
+        final converts = calendarSince104 && account == null;
+        final rows = converts
+            ? [for (final row in stored) _budgetInHousehold(row)]
+            : stored;
+        final note = converts
+            ? _budgetConversion(
+                stored.where(
+                  (r) => r['is_pending'] == 0 && r['expected'] != true,
+                ),
+              )
+            : null;
+        final openNote = converts
+            ? _budgetConversion(
+                stored.where(
+                  (r) => r['is_pending'] == 1 && r['transfer_entry_id'] == null,
+                ),
+              )
+            : null;
         final booked = rows.where(
           (r) => r['is_pending'] == 0 && r['expected'] != true,
         );
@@ -15765,11 +17320,13 @@ class FakeServer {
                 },
             ],
             'transfers': -sum(moves, false),
+            'conversion': ?note,
             if (account != null) 'transfers_in': sum(moves, true),
             'pending': {
               'count': open.length,
               'income': sum(open, true),
               'expenses': sum(open, false),
+              'conversion': ?openNote,
             },
           },
         });
@@ -15832,19 +17389,7 @@ class FakeServer {
                     );
             });
         return _json(200, {
-          'data': {
-            'accounts': rows,
-            'net_worth':
-                (rows
-                            .where((a) => a['archived'] != 1)
-                            .fold<num>(
-                              0,
-                              (sum, a) => sum + (a['current_balance'] as num),
-                            ) *
-                        100)
-                    .round() /
-                100,
-          },
+          'data': {'accounts': rows, ..._budgetWorth(rows)},
         });
       case ['stats']:
         return _json(200, {'data': budgetStats ?? _budgetStatsOf(query)});
@@ -15969,7 +17514,16 @@ class FakeServer {
       };
     }
 
-    final rows = booked(from, to);
+    final stored = booked(from, to);
+    final earlier = booked(before, until);
+    // Since v2.104.0 in the currency of the household.
+    List<Map<String, dynamic>> converted(List<Map<String, dynamic>> rows) =>
+        calendarSince104
+        ? [for (final row in rows) _budgetInHousehold(row)]
+        : rows;
+    final rows = converted(stored);
+    final note = calendarSince104 ? _budgetConversion(stored) : null;
+    final earlierNote = calendarSince104 ? _budgetConversion(earlier) : null;
     final periods = range == 'year'
         ? [
             for (var month = 1; month <= 12; month++)
@@ -16005,7 +17559,8 @@ class FakeServer {
           },
       ],
       'byCategory': _budgetByCategory(rows),
-      'comparison': totals(booked(before, until)),
+      'comparison': {...totals(converted(earlier)), 'conversion': ?earlierNote},
+      'conversion': ?note,
       'plans': {
         for (final MapEntry(:key, :value) in budgetPlans.entries)
           if (key != '__savings__') key: value,
@@ -16015,6 +17570,67 @@ class FakeServer {
 
   http.Response _budgetRefuse(String reason, String error) =>
       _json(400, {'error': error, 'code': 400, 'reason': reason});
+
+  /// Shares the new [entry] with a group (v2.104.0): the expense takes its
+  /// title, amount, day, currency and category. Where the group does not
+  /// take it, the reason.
+  ({int? id, http.Response? refused}) _budgetSplit(
+    Map<String, dynamic> entry,
+    Map<String, dynamic> split,
+  ) {
+    const nothing = 'The split could not be saved, so nothing was added.';
+    final group = split['group_id'];
+    final inside = splitMembers[group] ?? const <Map<String, dynamic>>[];
+    bool within(Object? id) => inside.any((m) => m['user_id'] == id);
+    final payer = split['payer_id'] ?? userId;
+    final people = split['participants'] as List? ?? [payer];
+    if (![userId, payer, ...people].every(within)) {
+      return (
+        id: null,
+        refused: _budgetRefuse(
+          'entry_split_not_member',
+          '$nothing You, the payer or a participant is not a member of the '
+              'group.',
+        ),
+      );
+    }
+    final answer = _splitWrite(
+      'POST',
+      ['groups', '$group', 'expenses'],
+      {
+        'title': entry['title'],
+        'amount': (entry['amount'] as num).abs().toStringAsFixed(2),
+        'currency': _budgetCurrencyOf(entry['account_id']),
+        'expense_date': entry['date'],
+        'budget_category': entry['category'],
+        'payer_id': payer,
+        'split_method': split['split_method'] ?? 'equal',
+        'participants': people,
+        'splits': ?split['splits'],
+      },
+    );
+    splitWrites.removeLast();
+    final data = (jsonDecode(answer.body) as Map)['data'] as Map?;
+    return switch (answer.statusCode) {
+      201 => (id: data!['id'] as int, refused: null),
+      409 => (
+        id: null,
+        refused: _json(409, {
+          'error': '$nothing The group is archived.',
+          'code': 409,
+          'reason': 'entry_split_archived',
+        }),
+      ),
+      _ => (id: null, refused: _budgetRefuse('entry_split_invalid', nothing)),
+    };
+  }
+
+  /// The currency an entry on [account] is booked in.
+  String _budgetCurrencyOf(Object? account) =>
+      budgetAccounts.where((a) => a['id'] == account).firstOrNull?['currency']
+          as String? ??
+      currency ??
+      'EUR';
 
   /// Checks the values of an entry as measured on 2.95.0; `null` where
   /// they fit.
@@ -16552,7 +18168,7 @@ class FakeServer {
       if (body['is_recurring'] == false) {
         return _json(400, {'error': 'Delete the series to end it.'});
       }
-      final today = clock().toIso8601String().substring(0, 10);
+      final today = _householdDay();
       final start = (body['date'] ?? held['date']) as String;
       if ((anchor['date'] as String).compareTo(today) < 0 &&
           start
@@ -16601,6 +18217,267 @@ class FakeServer {
     return _json(404, {'error': 'unknown'});
   }
 
+  /// What one unit of [currency] is in the currency of the household; `null`
+  /// without a rate.
+  num? _budgetRate(String currency) =>
+      budgetSubscriptionRates['$currency>${_budgetCurrencyOf(null)}'];
+
+  /// [entry] with its amount in the currency of the household: nothing where
+  /// its account is in another one and there is no rate.
+  Map<String, dynamic> _budgetInHousehold(Map<String, dynamic> entry) {
+    final currency = _budgetCurrencyOf(entry['account_id']);
+    return currency == _budgetCurrencyOf(null)
+        ? entry
+        : {
+            ...entry,
+            'amount': (entry['amount'] as num) * (_budgetRate(currency) ?? 0),
+          };
+  }
+
+  /// What is said with a sum over [entries]: converted, or left out for want
+  /// of a rate; `null` where all are in the currency of the household.
+  Map<String, Object?>? _budgetConversion(
+    Iterable<Map<String, dynamic>> entries,
+  ) {
+    final foreign = groupBy(
+      entries.where(
+        (e) => _budgetCurrencyOf(e['account_id']) != _budgetCurrencyOf(null),
+      ),
+      (Map<String, dynamic> e) => _budgetCurrencyOf(e['account_id']),
+    );
+    if (foreign.isEmpty) return null;
+    num total(Iterable<Map<String, dynamic>> rows, {required bool plus}) => rows
+        .where((e) => (e['amount'] as num) > 0 == plus)
+        .fold<num>(0, (sum, e) => sum + (e['amount'] as num));
+    final rated = foreign.keys.any((c) => _budgetRate(c) != null);
+    return {
+      'approx': rated,
+      'rates_at': rated ? '2026-12-13T08:00:00.000Z' : null,
+      'unconverted': [
+        for (final currency in foreign.keys.toList()..sort())
+          if (_budgetRate(currency) == null)
+            {
+              'currency': currency,
+              'income': total(
+                foreign[currency]!.where((e) => e['transfer_entry_id'] == null),
+                plus: true,
+              ),
+              'expenses': total(
+                foreign[currency]!.where((e) => e['transfer_entry_id'] == null),
+                plus: false,
+              ),
+              'transfers': -total(
+                foreign[currency]!.where((e) => e['transfer_entry_id'] != null),
+                plus: false,
+              ),
+            },
+      ],
+    };
+  }
+
+  /// What the active [accounts] hold together: one sum, or by currency.
+  Map<String, Object?> _budgetWorth(List<Map<String, dynamic>> accounts) {
+    final base = _budgetCurrencyOf(null);
+    final sums = <String, num>{};
+    for (final account in accounts) {
+      if (account['archived'] == 1) continue;
+      final currency = account['currency'] as String? ?? base;
+      sums[currency] =
+          (sums[currency] ?? 0) + (account['current_balance'] as num);
+    }
+    final order = sums.keys.toList()
+      ..sort(
+        (a, b) => a == base
+            ? -1
+            : b == base
+            ? 1
+            : a.compareTo(b),
+      );
+    final parts = [
+      for (final currency in order)
+        {'currency': currency, 'amount': _cents(sums[currency]!)},
+    ];
+    if (order.every((currency) => currency == base)) {
+      return {'net_worth': parts.isEmpty ? 0 : parts.first['amount']};
+    }
+    num total = 0;
+    for (final currency in order) {
+      final rate = currency == base ? 1 : _budgetRate(currency);
+      if (rate == null) {
+        return {'net_worth': null, 'net_worth_by_currency': parts};
+      }
+      total += sums[currency]! * rate;
+    }
+    return {
+      'net_worth': _cents(total),
+      'net_worth_approx': true,
+      'net_worth_rates_at': '2026-12-13T08:00:00.000Z',
+      'net_worth_by_currency': parts,
+    };
+  }
+
+  /// The mappings of a bank's files by the account and the header, the last
+  /// used first, and the keys the imported entries were sent with.
+  final budgetImportMappings = <(int, String), Object>{};
+  final _budgetImportKeys = <int, String>{};
+
+  /// `POST /budget/import` (v2.104.0): what fits is booked, a row that is
+  /// there already as often as the file has it is left out.
+  http.Response _budgetImport(Map<String, dynamic> body) {
+    final account = body['account_id'] as int?;
+    final held = budgetAccounts.where((a) => a['id'] == account).firstOrNull;
+    if (account != null && held == null) {
+      return _budgetRefuse('entry_account_invalid', 'Account not found.');
+    }
+    String currencyOf(Object? id) =>
+        budgetAccounts.where((a) => a['id'] == id).firstOrNull?['currency']
+            as String? ??
+        'EUR';
+    final booked = currencyOf(account);
+    final categories = {for (final c in budgetCategories) c['key']: c};
+    // Only entries whose purpose the person may see, in the account the file
+    // belongs to or in none.
+    final compared = [
+      for (final entry in budgetEntries)
+        if (_budgetImportKeys.containsKey(entry['id']) &&
+            (account == null ||
+                entry['account_id'] == null ||
+                entry['account_id'] == account) &&
+            (budgetMode != 'personal' ||
+                entry['owner_id'] == userId ||
+                entry['visibility'] == 'shared'))
+          entry,
+    ];
+    List<Object?>? parts(String key) {
+      try {
+        final read = jsonDecode(key);
+        return read is List && read.isNotEmpty && read.first is String
+            ? read.cast<Object?>()
+            : null;
+      } on FormatException {
+        return null;
+      }
+    }
+
+    bool inAnotherCurrency(String key, Map<String, dynamic> entry) {
+      final own = parts(key);
+      final other = parts(_budgetImportKeys[entry['id']]!);
+      return own != null &&
+          other != null &&
+          own.first != other.first &&
+          jsonEncode(own.skip(1).toList()) ==
+              jsonEncode(other.skip(1).toList()) &&
+          currencyOf(entry['account_id']) == booked;
+    }
+
+    String? problemOf(Map<String, dynamic> row) {
+      if (dateRefusal('Date', row['date'], required: true) != null) {
+        return 'date';
+      }
+      if (row['amount'] case final num amount when amount.abs() < 1e12) {
+        // Fits.
+      } else {
+        return 'amount';
+      }
+      if (row['title'] is! String ||
+          textRefusal('Title', row['title']) != null) {
+        return 'title';
+      }
+      final category = row['category'] ?? '';
+      if (category != '' && !categories.containsKey(category)) {
+        return 'category';
+      }
+      final sub = category == '' ? '' : row['subcategory'] ?? '';
+      if (sub != '' &&
+          !(categories[category]!['subcategories'] as List).any(
+            (s) => (s as Map)['key'] == sub,
+          )) {
+        return 'category';
+      }
+      return row['key'] is String && row['key'] != '' ? null : 'columns';
+    }
+
+    final skipped = <Map<String, Object?>>[];
+    final failed = <Map<String, Object?>>[];
+    final stored = <String, int>{};
+    final storedOther = <String, int>{};
+    bool use(Map<String, int> left, String key) {
+      final count = left[key] ?? 0;
+      if (count > 0) left[key] = count - 1;
+      return count > 0;
+    }
+
+    var imported = 0;
+    for (final row in (body['rows'] as List).cast<Map<String, dynamic>>()) {
+      final line = row['line'] is int ? row['line'] as int : 0;
+      if (problemOf(row) case final problem?) {
+        failed.add({
+          'line': line,
+          'problem': problem,
+          'title': switch (row['title']) {
+            final String title when title.length > 200 => title.substring(
+              0,
+              200,
+            ),
+            final String title => title,
+            _ => '',
+          },
+        });
+        continue;
+      }
+      final key = row['key'] as String;
+      final title = (row['title'] as String).trim();
+      stored.putIfAbsent(
+        key,
+        () => compared.where((e) => _budgetImportKeys[e['id']] == key).length,
+      );
+      if (row['names_currency'] == false) {
+        storedOther.putIfAbsent(
+          key,
+          () => compared.where((e) => inAnotherCurrency(key, e)).length,
+        );
+      }
+      if ((row['names_currency'] == false && use(storedOther, key)) ||
+          use(stored, key)) {
+        skipped.add({'line': line, 'title': title});
+        continue;
+      }
+      final category = row['category'] as String? ?? '';
+      final id = addBudgetEntry(
+        title,
+        row['amount'] as num,
+        row['date'] as String,
+        category: category,
+        subcategory: category.isEmpty ? '' : row['subcategory'] as String?,
+        owner: userId,
+        visibility: budgetMode == 'personal' ? 'private' : 'shared',
+        pending: row['pending'] == true,
+        accountId: account,
+      )!;
+      _budgetImportKeys[id] = key;
+      imported++;
+    }
+    if (imported > 0 || skipped.isNotEmpty) {
+      final header = body['header_key'];
+      final mapping = body['mapping'];
+      if (header is String && mapping is Map) {
+        final cells = parts(header);
+        if (cells != null &&
+            cells.every((c) => c is String) &&
+            cells.any((c) => c != '')) {
+          final before = {...budgetImportMappings}..remove((userId, header));
+          budgetImportMappings
+            ..clear()
+            ..[(userId, header)] = mapping
+            ..addAll(before);
+        }
+      }
+    }
+    return _json(200, {
+      'data': {'imported': imported, 'skipped': skipped, 'failed': failed},
+    });
+  }
+
   /// `POST /budget`, `PUT /budget/:id(/series)`, `DELETE /budget/:id(/series)`
   /// and `PATCH /budget/:id/confirm`, as measured on 2.95.0.
   http.Response _budgetWrite(
@@ -16622,6 +18499,11 @@ class FakeServer {
     }
     if (segments.isNotEmpty && segments.first == 'subscriptions') {
       return _budgetSubscriptionWrite(method, segments.skip(1).toList(), body);
+    }
+    if (calendarSince104 &&
+        method == 'POST' &&
+        segments.join('/') == 'import') {
+      return _budgetImport(body);
     }
     if (segments.length == 2 && segments.first == 'plans') {
       final category = segments[1];
@@ -16655,6 +18537,24 @@ class FakeServer {
     if (method == 'POST' && segments.isEmpty) {
       final refused = _budgetCheck(body, create: true);
       if (refused != null) return refused;
+      if (calendarSince104) {
+        if (_budgetEndRefusal(
+              body['end_date'],
+              body['is_recurring'] == true ? body['date'] as String : null,
+            )
+            case final wrong?) {
+          return wrong;
+        }
+        if (body['split'] != null &&
+            ((body['amount'] as num) >= 0 ||
+                body['is_recurring'] == true ||
+                body['is_pending'] == true)) {
+          return _budgetRefuse(
+            'entry_split_invalid',
+            'Only a single booked expense can be split.',
+          );
+        }
+      }
       final category = (body['category'] ?? '') == ''
           ? ((body['amount'] as num) < 0 ? 'housing' : 'Erwerbseinkommen')
           : body['category'] as String;
@@ -16704,8 +18604,24 @@ class FakeServer {
       }
       if (body['is_recurring'] == true) {
         _budgetSeries[id] = _budgetSeriesOf(entry);
+        if (calendarSince104 && (body['end_date'] ?? '') != '') {
+          _budgetSeries[id]!['end_date'] = body['end_date'];
+        }
       }
-      return _json(201, {'data': _budgetOut(entry)});
+      Map<String, dynamic>? shared;
+      if (calendarSince104 && body['split'] is Map) {
+        final split = (body['split'] as Map).cast<String, dynamic>();
+        final answer = _budgetSplit(entry, split);
+        if (answer.refused case final refused?) {
+          // Nothing of it stays.
+          budgetEntries.remove(entry);
+          return refused;
+        }
+        shared = {'id': answer.id, 'group_id': split['group_id']};
+      }
+      return _json(201, {
+        'data': {..._budgetOut(entry), 'split_expense': ?shared},
+      });
     }
     final id = segments.isEmpty ? null : int.tryParse(segments.first);
     Map<String, dynamic>? entry;
@@ -16786,6 +18702,21 @@ class FakeServer {
         var smoothed = body.containsKey('recurrence_virtual')
             ? body['recurrence_virtual'] == true
             : entry['recurrence_virtual'] == 1;
+        final ends =
+            calendarSince104 &&
+            body.containsKey('end_date') &&
+            entry['transfer_entry_id'] == null &&
+            entry['recurrence_parent_id'] == null &&
+            (body['is_recurring'] ?? entry['is_recurring'] == 1) == true;
+        if (calendarSince104) {
+          if (_budgetEndRefusal(
+                body['end_date'],
+                ends ? (body['date'] ?? entry['date']) as String : null,
+              )
+              case final wrong?) {
+            return wrong;
+          }
+        }
         _budgetKeepDue(entry, body['date']);
         _budgetApply(entry, body);
         if (body['is_recurring'] == false) entry['is_recurring'] = 0;
@@ -16816,6 +18747,11 @@ class FakeServer {
             entry['is_pending'] = 0;
           }
         }
+        if (ends) {
+          _budgetSeries[entry['id'] as int] ??= _budgetSeriesOf(entry);
+          final end = body['end_date'];
+          _budgetEnd(entry['id'] as int, end == '' ? null : end as String?);
+        }
         return _json(200, {'data': _budgetOut(entry)});
       case ('PUT', ['series']):
         if (anchorId == null) {
@@ -16828,6 +18764,33 @@ class FakeServer {
             );
         final refused = _budgetCheck({...body}..remove('subcategory'));
         if (refused != null) return refused;
+        if (calendarSince104 && body.containsKey('end_date')) {
+          final begins =
+              (body['start_date'] ?? heldNow['start_date']) as String;
+          if (_budgetEndRefusal(body['end_date'], begins) case final wrong?) {
+            return wrong;
+          }
+          final end = body['end_date'] == '' ? null : body['end_date'];
+          final anchor = budgetEntries.firstWhere(
+            (row) => row['id'] == anchorId,
+          );
+          if (anchor['is_recurring'] == 1) {
+            _budgetSeries[anchorId] ??= heldNow;
+            _budgetEnd(anchorId, end as String?);
+          }
+          // Only the end: every value stays as it is.
+          if (body.length == 1) {
+            return _json(200, {
+              'data': {
+                ..._budgetOut(anchor),
+                'series': anchor['is_recurring'] == 1
+                    ? _budgetSeries[anchorId]
+                    : null,
+              },
+            });
+          }
+          body = {...body}..remove('end_date');
+        }
         // Measured on 2.103.0: a subcategory that does not fit the category
         // is refused, sent or held; `null` keeps the one held.
         final subcategory = body['subcategory'] ?? heldNow['subcategory'];
@@ -16840,7 +18803,7 @@ class FakeServer {
           if (unfit != null) return unfit;
         }
         // From today on; what lies before and the first entry stay.
-        final today = clock().toIso8601String().substring(0, 10);
+        final today = _householdDay();
         final first =
             budgetEntries.firstWhere((row) => row['id'] == anchorId)['date']
                 as String;
@@ -16891,6 +18854,14 @@ class FakeServer {
           if (row['recurrence_parent_id'] == anchorId &&
               (row['date'] as String).compareTo(today) >= 0) {
             _budgetApply(row, {...values}..remove('date'));
+          }
+        }
+        // Still ahead, the first entry goes along, and its day with the start.
+        if (first.compareTo(today) >= 0) {
+          _budgetApply(anchor, {...values}..remove('date'));
+          if (body['start_date'] case final String start
+              when start != heldNow['start_date']) {
+            anchor['date'] = start;
           }
         }
         final held = _budgetSeries[anchorId] ?? _budgetSeriesOf(anchor);
@@ -16955,6 +18926,7 @@ class FakeServer {
         _budgetKeepDue(entry, body['date']);
         if (body['date'] is String) entry['date'] = body['date'];
         entry['is_pending'] = 0;
+        _budgetConfirmed.add(entry['id']);
         _touch(entry);
         return _json(200, {'data': _budgetOut(entry)});
     }
@@ -17521,6 +19493,10 @@ class FakeServer {
       final (name, bad) = named();
       if (name == null) return bad!;
       if (!colorTaken()) return invalid();
+      final (icon, badIcon) = calendarSince104
+          ? _categoryIcon(body)
+          : (null, null);
+      if (badIcon != null) return badIcon;
       if (taken(name)) {
         return refused(409, 'category_exists', 'Category already exists.');
       }
@@ -17528,7 +19504,7 @@ class FakeServer {
         'key': serverKey(name, contactCategories.map((c) => c['key'])),
         'name': name,
         'label_key': null,
-        'icon': 'tag',
+        'icon': icon ?? 'tag',
         'sort_order':
             contactCategories.fold(
               -1,
@@ -17562,10 +19538,16 @@ class FakeServer {
     }
     final category = found.first;
     if (method == 'PUT') {
-      if (!body.containsKey('name') && !body.containsKey('color')) {
+      if (!body.containsKey('name') &&
+          !body.containsKey('color') &&
+          !_onlyIcon(body)) {
         return invalid();
       }
       if (!colorTaken()) return invalid();
+      final (icon, badIcon) = calendarSince104
+          ? _categoryIcon(body, category['icon'] as String?)
+          : (null, null);
+      if (badIcon != null) return badIcon;
       if (body.containsKey('name')) {
         final (name, bad) = named();
         if (name == null) return bad!;
@@ -17576,6 +19558,7 @@ class FakeServer {
         category['label_key'] = null;
       }
       if (body.containsKey('color')) category['color'] = body['color'];
+      if (icon != null) category['icon'] = icon;
       return _json(200, {'data': category});
     }
     if (method == 'DELETE') {
@@ -17846,7 +19829,7 @@ class FakeServer {
           : !blank(body['odometer_on'])
           ? body['odometer_on']
           : odometer != null
-          ? clock().toUtc().toIso8601String().substring(0, 10)
+          ? _householdDay()
           : null,
       'category_name': found['name'],
       'category_icon': found['icon'],
@@ -18052,7 +20035,9 @@ class FakeServer {
       if (inventoryCategories.any((c) => shownAs(c) == _noCase(name))) {
         return refused(409, 'Category already exists.', 'category_exists');
       }
-      final key = addInventoryCategory(name);
+      final (icon, badIcon) = _categoryIcon(body);
+      if (badIcon != null) return badIcon;
+      final key = addInventoryCategory(name, icon: icon ?? 'package');
       return _json(201, {
         'data': inventoryCategories.firstWhere((c) => c['key'] == key),
       });
@@ -18102,6 +20087,13 @@ class FakeServer {
             'inventory_category_not_found',
           );
         }
+        final (icon, badIcon) = _categoryIcon(body, found['icon'] as String?);
+        if (badIcon != null) return badIcon;
+        if (_onlyIcon(body)) {
+          if (icon != null) found['icon'] = icon;
+          _inventoryRelink();
+          return _json(200, {'data': found});
+        }
         final name = named();
         if (name is! String) return name as http.Response;
         if (inventoryCategories.any(
@@ -18111,6 +20103,7 @@ class FakeServer {
         }
         // A built-in category loses the name the apps translate, for good.
         found['name'] = name;
+        if (icon != null) found['icon'] = icon;
         found['label_key'] = null;
         _inventoryRelink();
         return _json(200, {'data': found});
@@ -18156,6 +20149,96 @@ class FakeServer {
   /// changed at its service. Putting ingredients on a list needs the
   /// shopping list writable, skips what is open on it already, and with
   /// quantities checks that the ingredients are still those.
+  /// The eight nutrients, as the server names them.
+  static const _nutrientKeys = [
+    'energy_kcal',
+    'fat_g',
+    'saturated_fat_g',
+    'carbs_g',
+    'sugar_g',
+    'protein_g',
+    'salt_g',
+    'fiber_g',
+  ];
+
+  /// What the web page of an address says, as `POST /recipes/from-url`
+  /// answers it (`data`), or the refusal: its status, reason and `params`.
+  final recipePages = <String, Object>{};
+
+  http.Response _recipeFromPage(Map<String, dynamic> body) {
+    final url = body['url'];
+    http.Response refused(
+      int status,
+      String reason,
+      String error, [
+      Map<String, Object?>? params,
+    ]) => _json(status, {
+      'error': error,
+      'code': status,
+      'reason': reason,
+      'params': ?params,
+    });
+    final address = url is String ? Uri.tryParse(url.trim()) : null;
+    if (address == null ||
+        !(address.isScheme('http') || address.isScheme('https')) ||
+        address.host.isEmpty) {
+      return refused(
+        400,
+        'recipes_import_url_invalid',
+        'Enter a valid http:// or https:// URL.',
+      );
+    }
+    if (RegExp(r'^(127\.|10\.|192\.168\.|localhost$)').hasMatch(address.host)) {
+      return refused(
+        400,
+        'recipes_import_blocked',
+        'This address cannot be fetched.',
+      );
+    }
+    switch (recipePages['$address']) {
+      case (final int status, final String reason, final String error):
+        return refused(status, reason, error);
+      case (final int answered, null):
+        return refused(
+          502,
+          'recipes_import_http_status',
+          'The website answered with HTTP $answered.',
+          {'status': answered},
+        );
+      case final Map<String, dynamic> page:
+        final link = page['recipe_url'] ?? '$address';
+        final held = recipes.where((r) => r['recipe_url'] == link).firstOrNull;
+        return _json(200, {
+          'data': {
+            'title': page['title'],
+            'preparation': page['preparation'],
+            'notes': null,
+            'recipe_url': link,
+            'ingredients': [
+              for (final name in page['ingredients'] as List? ?? const [])
+                {'name': name, 'quantity': null, 'category': 'Sonstiges'},
+            ],
+            'image_data': page['image_data'],
+            'truncated': page['truncated'] ?? <String>[],
+            'duplicate': held == null
+                ? null
+                : {
+                    'id': held['id'],
+                    'title': held['title'],
+                    'recipe_url': held['recipe_url'],
+                    'source': held['source'],
+                  },
+          },
+        });
+      default:
+        return refused(
+          502,
+          'recipes_import_unreachable',
+          'The website could not be reached.',
+        );
+    }
+  }
+
   http.Response _recipes(
     String method,
     List<String> s,
@@ -18171,6 +20254,28 @@ class FakeServer {
       final title = body['title'];
       if (title is! String || title.trim().isEmpty) {
         return _json(400, {'error': missingText('title', title), 'code': 400});
+      }
+      for (final key in _nutrientKeys) {
+        final value = body['nutrition_$key'];
+        if (calendarSince104 &&
+            value != null &&
+            (value is! num || value < 0 || value > 100000)) {
+          return _json(400, {
+            'error': 'The request does not match the documented schema.',
+            'code': 400,
+            'reason': 'validation',
+            'fields': [
+              {
+                'path': 'body/nutrition_$key',
+                'rule': value is! num
+                    ? 'type'
+                    : value < 0
+                    ? 'minimum'
+                    : 'maximum',
+              },
+            ],
+          });
+        }
       }
       final image = body['image_data'];
       if (image is String &&
@@ -18194,13 +20299,14 @@ class FakeServer {
             'name': (i['name'] as String).trim(),
             'quantity': i['quantity'],
             'category': i['category'] ?? 'Sonstiges',
+            'group_title': null,
             'created_at': _now(),
             'updated_at': _now(),
           },
     ];
     final pantry = (areaAccess['pantry'] ?? 'write') != 'none';
-    // A recipe as it is answered: each ingredient with what the pantry has.
-    Map<String, dynamic> out(Map<String, dynamic> recipe) => {
+    // A recipe with what the pantry has of each ingredient.
+    Map<String, dynamic> told(Map<String, dynamic> recipe) => {
       ...recipe,
       'ingredients': [
         for (final ingredient in recipe['ingredients'] as List? ?? [])
@@ -18224,6 +20330,43 @@ class FakeServer {
             },
       ],
     };
+    // A recipe as it is answered: since 2.104 with how far the pantry reaches.
+    Map<String, dynamic> out(Map<String, dynamic> recipe) {
+      final answer = told(recipe);
+      if (!calendarSince104) {
+        answer.removeWhere((key, _) => key.startsWith('nutrition_'));
+        for (final ingredient in answer['ingredients'] as List) {
+          (ingredient as Map).remove('group_title');
+        }
+        return answer;
+      }
+      final stock = [
+        for (final ingredient in answer['ingredients'] as List)
+          (ingredient as Map)['pantry_stock_status'],
+      ];
+      int count(String status) => stock.where((s) => s == status).length;
+      final there = count('in_stock');
+      final gone = count('out_of_stock');
+      final unknown = stock.length - there - gone;
+      return {
+        ...answer,
+        'cookability': !pantry
+            ? null
+            : {
+                'status': stock.isEmpty
+                    ? 'no_ingredients'
+                    : gone > 0
+                    ? 'missing'
+                    : unknown == 0
+                    ? 'ready'
+                    : 'unknown',
+                'in_stock_count': there,
+                'out_of_stock_count': gone,
+                'unknown_count': unknown,
+              },
+      };
+    }
+
     void write(Map<String, dynamic> recipe, {required bool all}) {
       recipe['title'] = (body['title'] as String).trim();
       recipe['notes'] = keptText(body['notes']);
@@ -18232,6 +20375,11 @@ class FakeServer {
       // not know the field empties nothing.
       if (all || body.containsKey('preparation')) {
         recipe['preparation'] = keptText(body['preparation']);
+      }
+      for (final key in _nutrientKeys) {
+        if (all || body.containsKey('nutrition_$key')) {
+          recipe['nutrition_$key'] = body['nutrition_$key'];
+        }
       }
       recipe['ingredients'] = ingredientsOf(recipe['id'] as int);
       if (all || body.containsKey('servings')) {
@@ -18287,6 +20435,9 @@ class FakeServer {
       write(recipe, all: true);
       recipes.add(recipe);
       return _json(201, {'data': out(recipe)});
+    }
+    if (calendarSince104 && method == 'POST' && s.join('/') == 'from-url') {
+      return _recipeFromPage(body);
     }
     final id = int.tryParse(s.first);
     final recipe = recipes.where((r) => r['id'] == id).firstOrNull;
@@ -18436,8 +20587,13 @@ class FakeServer {
         final quantities = body['quantities'] as List?;
         final added = <int>[];
         var skipped = 0;
+        final usual = <String>[];
         for (final (index, ingredient) in ingredients.indexed) {
           final name = ingredient['name'] as String;
+          if (_isUsual(name)) {
+            usual.add(name);
+            continue;
+          }
           final open = items.values.any(
             (item) =>
                 item['list_id'] == list &&
@@ -18461,6 +20617,8 @@ class FakeServer {
             'transferred': added.length,
             'skipped': skipped,
             'added_ids': added,
+            if (usual.isNotEmpty)
+              'usual_skipped': _namesOnlyIn(usual, const []),
           },
         });
     }
@@ -18782,7 +20940,12 @@ class FakeServer {
                 .where((t) => _decayOut(t)['urgency_status'] != 'ok')
                 .length,
             'finished_tasks_this_month': housekeepingTasks
-                .where((t) => '${t['last_completed'] ?? ''}'.startsWith(month))
+                .where(
+                  (t) => switch (t['last_completed']) {
+                    final String at => monthOf(at) == month,
+                    _ => false,
+                  },
+                )
                 .length,
             'pending_payments': housekeepingAmounts ? owed(paid: false) : null,
             'paid_this_month': housekeepingAmounts ? owed(paid: true) : null,
@@ -20036,7 +22199,7 @@ class FakeServer {
           'reason': 'documents_file_empty',
         });
       }
-      if (!documentTypes.contains(match.group(1))) {
+      if (!_documentTypes.contains(match.group(1))) {
         return _json(400, {
           'error': 'File type is not allowed.',
           'code': 400,
@@ -20159,7 +22322,7 @@ class FakeServer {
           'visibilities': const ['family', 'restricted', 'private'],
           'statuses': const ['active', 'archived'],
           'max_file_size': documentMaxSize,
-          'allowed_mime_types': documentTypes,
+          'allowed_mime_types': _documentTypes,
           'storage_providers': const ['local', 'external'],
           'active_upload_backend': 'local',
           'is_admin': role == 'admin',
@@ -20261,15 +22424,19 @@ class FakeServer {
       return _json(404, {'error': 'Document not found.', 'code': 404});
     }
     // As measured: a thumbnail is only there for what comes from a DMS,
-    // and of those only a Paperless has one (read in the server's code).
+    // and of those only a Paperless has one, and since v2.104.0 for what
+    // lies in a Google Drive (both read in the server's code).
     if (segments.length == 3 && segments[2] == 'thumbnail') {
       final id = int.tryParse(segments[1]);
       for (final document in documents) {
         if (document['id'] != id || !visible(document)) continue;
         final thumbnail = documentThumbnails[id];
-        if (document['storage_backend'] != 'dms' ||
-            document['dms_provider'] != 'paperless' ||
-            thumbnail == null) {
+        final passedOn = switch (document['storage_backend']) {
+          'dms' => document['dms_provider'] == 'paperless',
+          'google_drive' => calendarSince104,
+          _ => false,
+        };
+        if (!passedOn || thumbnail == null) {
           return _json(415, {
             'error': 'Thumbnail not available for this document.',
             'code': 415,
@@ -21940,6 +24107,78 @@ class FakeServer {
       nutritionEntries.add(row);
       return _json(201, {'data': row});
     }
+    if (calendarSince104 &&
+        path == 'nutrition/entries/from-recipe' &&
+        method == 'POST') {
+      nutritionBodies.add('POST $path ${jsonEncode(body)}');
+      if ((areaAccess['meals'] ?? 'write') == 'none') {
+        return _json(403, {
+          'error': 'Read access to the recipes is required.',
+          'code': 403,
+          'reason': 'cross_module_access',
+        });
+      }
+      final portions = body['portions'];
+      for (final field in ['recipe_id', 'portions', 'consumed_at']) {
+        if (!body.containsKey(field)) return invalid(field, 'required');
+      }
+      if (portions is! num) return invalid('portions', 'type');
+      if (portions < 0.01) return invalid('portions', 'minimum');
+      if (portions > 99) return invalid('portions', 'maximum');
+      final fault = faulty(body, all: false);
+      if (fault != null) return fault;
+      final owner = body['user_id'] ?? userId;
+      if (owner != userId && !_cares(owner)) {
+        return _json(403, {
+          'error': 'You cannot record entries for this person.',
+          'code': 403,
+        });
+      }
+      final recipe = recipes
+          .where((r) => r['id'] == body['recipe_id'])
+          .firstOrNull;
+      if (recipe == null) {
+        return _json(404, {
+          'error': 'Recipe not found.',
+          'code': 404,
+          'reason': 'recipes_recipe_not_found',
+        });
+      }
+      if (recipe['servings'] == null) {
+        return _json(400, {
+          'error': 'This recipe does not say how many portions it makes.',
+          'code': 400,
+          'reason': 'health_nutrition_recipe_no_servings',
+        });
+      }
+      final values = {
+        for (final key in keys)
+          key: switch (recipe['nutrition_$key']) {
+            final num value => (value * portions * 10000).round() / 10000,
+            _ => null,
+          },
+      };
+      if (values.values.any((value) => value != null && value > 100000)) {
+        return _json(400, {
+          'error': 'A nutrient must not exceed 100000.',
+          'code': 400,
+        });
+      }
+      final row = <String, dynamic>{
+        'id': ++_lastNutritionId,
+        'user_id': owner,
+        'consumed_at': body['consumed_at'],
+        'meal_type': body['meal_type'],
+        'title': recipe['title'],
+        ...values,
+        'note': null,
+        'visibility': 'private',
+        'created_by': userId,
+        ..._stamps(),
+      };
+      nutritionEntries.add(row);
+      return _json(201, {'data': row});
+    }
     final entry = RegExp(r'^nutrition/entries/(\d+)$').firstMatch(path);
     if (entry != null) {
       final id = int.parse(entry[1]!);
@@ -22974,8 +25213,12 @@ class FakeServer {
       }
       if (body['expect'] is! String?) return wrong('expect must be a string.');
       if (line >= lines.length) return refused(409, 'out_of_range', changed);
-      final match = RegExp(r'^( {0,3}[-*+]\s+\[)([ xX])(\]\s+.*)$')
-          .firstMatch(lines[line]);
+      // Set in any further since v2.104.0.
+      final match = RegExp(
+        calendarSince104
+            ? r'^([ \t]*[-*+]\s+\[)([ xX])(\]\s+.*)$'
+            : r'^( {0,3}[-*+]\s+\[)([ xX])(\]\s+.*)$',
+      ).firstMatch(lines[line]);
       if (match == null) return refused(409, 'not_a_checklist_line', changed);
       final expect = body['expect'];
       if (expect is String && expect != lines[line]) {
@@ -25808,6 +28051,86 @@ class FakeServer {
     }
   }
 
+  /// Whose layout an admin reset while another account was asking.
+  final layoutsReset = <int>{};
+
+  http.Response _resetLayout(int? id) {
+    if (role != 'admin') {
+      return _json(403, {
+        'error': 'Admin access required.',
+        'code': 403,
+        'reason': 'admin_required',
+      });
+    }
+    if (!accounts.any((a) => a['id'] == id)) {
+      return _json(404, {
+        'error': 'User not found.',
+        'code': 404,
+        'reason': 'members_member_not_found',
+      });
+    }
+    if (id != userId) layoutsReset.add(id!);
+    if (id == userId) {
+      moduleOrder = [];
+      mobileNavOrder = [];
+      hiddenModules = [];
+    }
+    accountChanges.add('POST $id reset-layout');
+    return _json(200, {
+      'data': {
+        'user_id': id,
+        'dashboard_follows_default': true,
+        'dashboard_follows_phone_default': true,
+        'module_order': <String>[],
+        'mobile_nav_order': <String>[],
+        'hidden_modules': <String>[],
+      },
+    });
+  }
+
+  /// The account's daily summary, since v2.104.0; `null` while it was never
+  /// set.
+  Map<String, dynamic>? get dailySummary => _dailySummaries[userId];
+  set dailySummary(Map<String, dynamic>? set) => set == null
+      ? _dailySummaries.remove(userId)
+      : _dailySummaries[userId] = set;
+  final _dailySummaries = <int, Map<String, dynamic>>{};
+
+  /// Whether its route fails on the server's side.
+  bool dailySummaryBroken = false;
+
+  http.Response _dailySummary(String method, Map<String, dynamic> body) {
+    if (dailySummaryBroken) {
+      return _json(500, {'error': 'Internal error.', 'code': 500});
+    }
+    final held =
+        dailySummary ?? {'enabled': false, 'time': '07:00', 'locale': null};
+    if (method == 'GET') return _json(200, {'data': held});
+    final time = body['time'];
+    if (body.containsKey('enabled') && body['enabled'] is! bool ||
+        time != null &&
+            (time is! String ||
+                !RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(time))) {
+      return _json(400, {
+        'error': 'The request does not match the documented schema.',
+        'code': 400,
+        'reason': 'validation',
+      });
+    }
+    // A language alone sets nothing up.
+    if (dailySummary == null &&
+        !body.containsKey('enabled') &&
+        !body.containsKey('time')) {
+      return _json(200, {'data': held});
+    }
+    return _json(200, {
+      'data': dailySummary = {
+        for (final key in const ['enabled', 'time', 'locale'])
+          key: body.containsKey(key) ? body[key] : held[key],
+      },
+    });
+  }
+
   http.Response _putPreferences(Map<String, dynamic> body) {
     // Measured: what the household switches off and which holidays it
     // sees only an admin's session sets.
@@ -25829,6 +28152,28 @@ class FakeServer {
     }
     if (settingsRefusal(body) case final sentence?) {
       return _json(400, {'error': sentence, 'code': 400});
+    }
+    if (mealTimes &&
+        body.containsKey('contact_name_order') &&
+        !const [
+          'given_first',
+          'family_first',
+        ].contains(body['contact_name_order'])) {
+      return _json(400, {
+        'error':
+            'Invalid contact name order. Allowed: given_first, family_first',
+        'code': 400,
+      });
+    }
+    if (calendarSince104 && body.containsKey('large_text')) {
+      final own = body['large_text'];
+      if (own is! bool) {
+        return _json(400, {
+          'error': 'large_text must be a boolean',
+          'code': 400,
+        });
+      }
+      largeText = own;
     }
     // Measured on 19.12.2026: every member sets the meals of the plan.
     if (body['visible_meal_types'] case final List<Object?> shown) {
@@ -25883,6 +28228,11 @@ class FakeServer {
     if (body['date_format'] case final String format) dateFormat = format;
     if (body['time_format'] case final String format) timeFormat = format;
     if (body['week_start'] case final String start) weekStart = start;
+    if (mealTimes) {
+      if (body['contact_name_order'] case final String order) {
+        contactNameOrder = order;
+      }
+    }
     if (body['calendar_default_reminders'] case final List<Object?> minutes) {
       defaultReminders = {...minutes.cast<int>()}.toList();
     }
@@ -26255,7 +28605,7 @@ class FakeServer {
       {..._categoryIcons.keys, ...categories}.toList();
 
   Map<String, dynamic> _pantryProduct(String name, String unit) {
-    final key = name.trim().toLowerCase();
+    final key = _matchKey(name);
     final found = pantryProducts
         .where((p) => p['name_key'] == key && p['unit'] == unit)
         .firstOrNull;
@@ -26280,6 +28630,7 @@ class FakeServer {
     int? location,
     String category = 'Sonstiges',
     String? expiresOn,
+    String? purchasedOn,
     double? minQuantity,
     String? notes,
   }) {
@@ -26295,6 +28646,7 @@ class FakeServer {
       'location_id': location,
       'category': category,
       'expires_on': expiresOn,
+      'purchased_on': purchasedOn,
       'notes': notes,
       'product_id': product['id'],
       'version': 1,
@@ -26326,7 +28678,200 @@ class FakeServer {
       ...item,
       'min_quantity': product?['min_quantity'],
       'created_by': userId,
-    }..removeWhere((key, _) => key == 'version' && !pantryVersions);
+    }..removeWhere(
+      (key, _) =>
+          key == 'version' && !pantryVersions ||
+          key == 'purchased_on' && !calendarSince104,
+    );
+  }
+
+  /// The batches of the product [id].
+  Iterable<Map<String, dynamic>> _pantryBatches(Object? id) =>
+      pantryItems.where((i) => i['product_id'] == id);
+
+  Map<String, dynamic> _pantryProductJson(Map<String, dynamic> p) => {
+    'id': p['id'],
+    'name': p['name'],
+    'unit': p['unit'],
+    'category': p['category'],
+    'min_quantity': p['min_quantity'],
+    'batch_count': _pantryBatches(p['id']).length,
+    'total_quantity': _pantryBatches(p['id'])
+        .fold<num>(0, (sum, i) => sum + (i['quantity'] as num)),
+    if (productLinks)
+      'match_count': householdLinks.values
+          .where((linked) => linked == p['id'])
+          .length,
+  };
+
+  /// Moves the household's links from the product [from] to [to].
+  void _movePantryLinks(Object? from, int to) {
+    for (final key in [...householdLinks.keys]) {
+      if (householdLinks[key] == from) householdLinks[key] = to;
+    }
+  }
+
+  /// `/pantry/products/:id` and its `/merge`: a product as a whole.
+  http.Response? _pantryProductRoute(
+    String method,
+    List<String> s,
+    Map<String, dynamic> body,
+    Map<String, String> query,
+  ) {
+    if (!calendarSince104 && (method != 'DELETE' || s.length != 1)) return null;
+    http.Response gone() =>
+        _json(404, {'error': 'Product not found.', 'code': 404});
+    final id = int.parse(s.first);
+    final product = pantryProducts.where((p) => p['id'] == id).firstOrNull;
+    if (method == 'POST' && s.length == 2 && s[1] == 'merge') {
+      if (id == body['into']) {
+        return _json(400, {
+          'error': 'A product cannot be merged into itself.',
+          'code': 400,
+          'reason': 'pantry_product_merge_same',
+        });
+      }
+      final into = pantryProducts
+          .where((p) => p['id'] == body['into'])
+          .firstOrNull;
+      if (product == null || into == null) return gone();
+      if (product['unit'] != into['unit']) {
+        return _json(409, {
+          'error':
+              'The two products have different units; change the unit of one '
+              'of them first.',
+          'code': 409,
+          'reason': 'pantry_product_unit_mismatch',
+        });
+      }
+      final moved = _pantryBatches(id).toList();
+      for (final item in moved) {
+        item
+          ..['product_id'] = into['id']
+          ..['name'] = into['name']
+          ..['category'] = into['category'];
+        _pantryWritten(item);
+      }
+      final matches = householdLinks.values.where((v) => v == id).length;
+      _movePantryLinks(id, into['id'] as int);
+      into['min_quantity'] ??= product['min_quantity'];
+      pantryProducts.remove(product);
+      return _json(200, {
+        'data': _pantryProductJson(into),
+        'batches': moved.length,
+        'matches': matches,
+      });
+    }
+    if (s.length != 1) return null;
+    if (method == 'DELETE') {
+      if (product == null) return gone();
+      final held = _pantryBatches(id).length;
+      final asked = calendarSince104
+          ? int.tryParse(query['batches'] ?? '')
+          : null;
+      if (asked == null && held > 0) {
+        return _json(409, {
+          'error': 'The product still has batches; delete them first.',
+          'code': 409,
+          'reason': 'pantry_product_has_batches',
+          'count': held,
+        });
+      }
+      if (asked != null && asked != held) {
+        return _json(409, {
+          'error':
+              'The product has a different number of batches now; nothing '
+              'was deleted.',
+          'code': 409,
+          'reason': 'pantry_product_batches_changed',
+          'count': held,
+        });
+      }
+      pantryItems.removeWhere((i) => i['product_id'] == id);
+      pantryProducts.remove(product);
+      // The household's links to the product go with it.
+      householdLinks.removeWhere((_, linked) => linked == id);
+      return http.Response('', 204);
+    }
+    if (method != 'PATCH') return null;
+    if (body.containsKey('name') && keptText(body['name']) == null) {
+      return _json(400, {
+        'error': missingText('name', body['name']),
+        'code': 400,
+      });
+    }
+    // An empty one is none, as measured: the category stays.
+    final category = keptText(body['category']);
+    if (category != null && !pantryCategories.contains(category)) {
+      return _json(400, {
+        'error': 'category must be one of: ${pantryCategories.join(', ')}.',
+        'code': 400,
+      });
+    }
+    if (product == null) return gone();
+    final before = {...product};
+    final name = (body['name'] as String?)?.trim() ?? product['name'] as String;
+    final unit = body['unit'] ?? product['unit'];
+    final other = pantryProducts
+        .where(
+          (p) =>
+              p != product &&
+              p['name_key'] == _matchKey(name) &&
+              p['unit'] == unit,
+        )
+        .firstOrNull;
+    if (other != null && (name != before['name'] || unit != before['unit'])) {
+      return _json(409, {
+        'error':
+            'Another product already has this name and unit; merge the two '
+            'instead.',
+        'code': 409,
+        'reason': 'pantry_product_exists',
+        'data': _pantryProductJson(other),
+      });
+    }
+    product
+      ..['name'] = name
+      ..['name_key'] = _matchKey(name)
+      ..['unit'] = unit
+      ..['category'] = category ?? product['category'];
+    if (body.containsKey('min_quantity')) {
+      product['min_quantity'] = body['min_quantity'];
+    }
+    // Only what changed reaches the batches, and only those that differ.
+    final changed = [
+      for (final field in const ['name', 'unit', 'category'])
+        if (product[field] != before[field]) field,
+    ];
+    for (final item in _pantryBatches(id)) {
+      if (changed.every((field) => item[field] == product[field])) continue;
+      for (final field in changed) {
+        item[field] = product[field];
+      }
+      _pantryWritten(item);
+    }
+    return _json(200, {'data': _pantryProductJson(product)});
+  }
+
+  /// Puts [item] under the product of its name and unit after a change. One
+  /// that is empty afterwards hands on its minimum and its links.
+  void _refilePantryItem(Map<String, dynamic> item, Object? categoryBefore) {
+    final from = pantryProducts
+        .where((p) => p['id'] == item['product_id'])
+        .firstOrNull;
+    final known = pantryProducts.length;
+    final to = _pantryProduct(item['name'] as String, item['unit'] as String);
+    final made = pantryProducts.length > known;
+    final moved = to['id'] != from?['id'];
+    if (made) to['min_quantity'] = from?['min_quantity'];
+    if (moved || made || item['category'] != categoryBefore) {
+      to['category'] = item['category'];
+    }
+    item['product_id'] = to['id'];
+    if (!moved || from == null || _pantryBatches(from['id']).isNotEmpty) return;
+    _movePantryLinks(from['id'], to['id'] as int);
+    to['min_quantity'] ??= from['min_quantity'];
+    from['min_quantity'] = null;
   }
 
   List<Map<String, dynamic>> _pantryLocationsSorted() => [
@@ -26336,8 +28881,9 @@ class FakeServer {
   http.Response _pantry(
     String method,
     List<String> s,
-    Map<String, dynamic> body,
-  ) {
+    Map<String, dynamic> body, [
+    Map<String, String> query = const {},
+  ]) {
     if (s.isNotEmpty && s.first == 'locations') {
       return _pantryPlaces(method, s.skip(1).toList(), body);
     }
@@ -26361,8 +28907,28 @@ class FakeServer {
       });
     }
     if (s.length == 2 && s.first == 'import-shopping' && s[1] == 'undo') {
+      final changes = (body['changes'] as List? ?? []).cast<Map>();
+      // The day it was bought goes back first, the last change before the
+      // others; a later day only where nobody wrote to the batch since.
+      for (final change in changes.reversed) {
+        final before = change['purchased_previous'] as String?;
+        final set = change['purchased_on'] as String?;
+        if (change['kind'] != 'merged' ||
+            !change.containsKey('purchased_previous') ||
+            set == null) {
+          continue;
+        }
+        final row = pantryItems
+            .where((p) => p['id'] == change['pantry_item_id'])
+            .firstOrNull;
+        final later = before != null && before.compareTo(set) > 0;
+        if (row == null || later && row['version'] != change['version']) {
+          continue;
+        }
+        if (row['purchased_on'] == set) row['purchased_on'] = before;
+      }
       var removed = 0, reduced = 0;
-      for (final change in (body['changes'] as List? ?? []).cast<Map>()) {
+      for (final change in changes) {
         final row = pantryItems
             .where((p) => p['id'] == change['pantry_item_id'])
             .firstOrNull;
@@ -26383,25 +28949,9 @@ class FakeServer {
         'data': {'removed': removed, 'reduced': reduced},
       });
     }
-    if (s.length == 2 && s.first == 'products' && method == 'DELETE') {
-      final id = int.parse(s[1]);
-      final product = pantryProducts.where((p) => p['id'] == id).firstOrNull;
-      if (product == null) {
-        return _json(404, {'error': 'Product not found.', 'code': 404});
-      }
-      final count = pantryItems.where((i) => i['product_id'] == id).length;
-      if (count > 0) {
-        return _json(409, {
-          'error': 'The product still has batches; delete them first.',
-          'code': 409,
-          'reason': 'pantry_product_has_batches',
-          'count': count,
-        });
-      }
-      pantryProducts.remove(product);
-      // The household's links to the product go with it.
-      householdLinks.removeWhere((_, linked) => linked == id);
-      return http.Response('', 204);
+    if (s.length >= 2 && s.first == 'products') {
+      return _pantryProductRoute(method, s.skip(1).toList(), body, query) ??
+          _json(404, {'error': 'Not found', 'code': 404});
     }
     if (s.isEmpty && method == 'GET') {
       final places = _pantryLocationsSorted();
@@ -26436,23 +28986,7 @@ class FakeServer {
           for (final p in [
             ...pantryProducts,
           ]..sort((a, b) => '${a['name_key']}'.compareTo('${b['name_key']}')))
-            {
-              'id': p['id'],
-              'name': p['name'],
-              'unit': p['unit'],
-              'category': p['category'],
-              'min_quantity': p['min_quantity'],
-              'batch_count': pantryItems
-                  .where((i) => i['product_id'] == p['id'])
-                  .length,
-              'total_quantity': pantryItems
-                  .where((i) => i['product_id'] == p['id'])
-                  .fold<num>(0, (sum, i) => sum + (i['quantity'] as num)),
-              if (productLinks)
-                'match_count': householdLinks.values
-                    .where((linked) => linked == p['id'])
-                    .length,
-            },
+            _pantryProductJson(p),
         ],
         'locations': places,
         'categories': [
@@ -26495,7 +29029,7 @@ class FakeServer {
           ],
         });
       }
-      final category = body['category'];
+      final category = keptText(body['category']);
       if (category is String && !pantryCategories.contains(category)) {
         return _json(400, {
           'error': 'category must be one of: ${pantryCategories.join(', ')}.',
@@ -26511,6 +29045,21 @@ class FakeServer {
       }
       if (location is int && !pantryLocations.any((p) => p['id'] == location)) {
         return _json(400, {'error': 'Location not found.', 'code': 400});
+      }
+      final bought = body['purchased_on'];
+      if (calendarSince104 && bought is String) {
+        if (dateRefusal('purchased_on', bought) case final why?) {
+          return _json(400, {'error': why, 'code': 400});
+        }
+        final held = pantryItems
+            .where((i) => s.isNotEmpty && '${i['id']}' == s.first)
+            .firstOrNull?['purchased_on'];
+        if (bought != held && bought.compareTo(_householdDay()) > 0) {
+          return _json(400, {
+            'error': 'The purchase date cannot be in the future.',
+            'code': 400,
+          });
+        }
       }
       return null;
     }
@@ -26531,6 +29080,9 @@ class FakeServer {
         category:
             keptText(body['category']) as String? ?? pantryCategories.last,
         expiresOn: keptText(body['expires_on']) as String?,
+        purchasedOn: calendarSince104
+            ? keptText(body['purchased_on']) as String?
+            : null,
         notes: keptText(body['notes']) as String?,
       );
       final item = pantryItems.last;
@@ -26592,6 +29144,7 @@ class FakeServer {
           });
         }
         final put = method == 'PUT';
+        final category = item['category'];
         void take(String field, [Object? otherwise]) {
           if (body.containsKey(field)) {
             item[field] = body[field];
@@ -26605,18 +29158,21 @@ class FakeServer {
         }
         take('quantity', 1);
         if (body['unit'] != null) item['unit'] = body['unit'];
-        if (body['category'] != null) item['category'] = body['category'];
+        if (keptText(body['category']) case final category?) {
+          item['category'] = category;
+        }
         take('location_id');
         take('expires_on');
         take('notes');
-        final product = _pantryProduct(
-          item['name'] as String,
-          item['unit'] as String,
-        );
-        item['product_id'] = product['id'];
-        product['category'] = item['category'];
+        // Left out, also by a full update, the day stays.
+        if (calendarSince104 && body.containsKey('purchased_on')) {
+          item['purchased_on'] = keptText(body['purchased_on']);
+        }
+        _refilePantryItem(item, category);
         if (body.containsKey('min_quantity')) {
-          product['min_quantity'] = body['min_quantity'];
+          pantryProducts.firstWhere(
+            (p) => p['id'] == item['product_id'],
+          )['min_quantity'] = body['min_quantity'];
         }
         // A change that names nothing writes nothing.
         if (put || body.isNotEmpty) _pantryWritten(item);
@@ -26649,6 +29205,9 @@ class FakeServer {
       }
       final name = (body['name'] as String).trim();
       if (taken(name)) return exists();
+      if (calendarSince104) {
+        if (_categoryIcon(body) case (_, final refused?)) return refused;
+      }
       final place = {
         'id':
             pantryLocations.fold<int>(
@@ -26688,6 +29247,14 @@ class FakeServer {
       });
     }
     if (method == 'PUT') {
+      if (calendarSince104) {
+        final (icon, refused) = _categoryIcon(body, place['icon'] as String?);
+        if (refused != null) return refused;
+        if (_onlyIcon(body)) {
+          if (icon != null) place['icon'] = icon;
+          return _json(200, {'data': place});
+        }
+      }
       if (textRefusal('name', body['name'], max: 100) case final why?) {
         return _json(400, {'error': why, 'code': 400});
       }
@@ -26715,6 +29282,21 @@ class FakeServer {
     return _json(200, {'ok': true, 'orphaned': orphaned});
   }
 
+  /// [quantity] in another unit of the same kind, `null` where the two do
+  /// not convert.
+  static num? _converted(num quantity, String from, String to) {
+    const base = {
+      'g': ('g', 1),
+      'kg': ('g', 1000),
+      'ml': ('ml', 1),
+      'l': ('ml', 1000),
+    };
+    if (from == to) return quantity;
+    final (a, b) = (base[from], base[to]);
+    if (a == null || b == null || a.$1 != b.$1) return null;
+    return quantity * a.$2 / b.$2;
+  }
+
   /// `POST /pantry/import-shopping`: the checked items of a list into the
   /// pantry. Same name, place, unit and a date that does not differ join
   /// the row there; anything else is a new row.
@@ -26738,6 +29320,37 @@ class FakeServer {
     }
     final rows = (body['items'] as List? ?? []).cast<Map>();
     for (final row in rows) {
+      final source = items[row['shopping_item_id']];
+      if (source == null ||
+          source['list_id'] != list ||
+          source['is_checked'] != 1) {
+        continue;
+      }
+      final target = calendarSince104 ? row['target_item_id'] : null;
+      if (target != null && row['create_new'] == true) {
+        return _json(400, {
+          'error': 'Cannot combine target_item_id and create_new.',
+          'code': 400,
+          'reason': 'pantry_target_conflict',
+        });
+      }
+      if (target != null) {
+        final held = pantryItems.where((p) => p['id'] == target).firstOrNull;
+        if (held == null) {
+          return _json(400, {
+            'error': 'Target pantry item not found.',
+            'code': 400,
+            'reason': 'pantry_target_not_found',
+          });
+        }
+        if (held['unit'] != (row['unit'] ?? 'pcs')) {
+          return _json(400, {
+            'error': 'Unit does not match the target pantry item.',
+            'code': 400,
+            'reason': 'pantry_unit_mismatch',
+          });
+        }
+      }
       final place = row['location_id'];
       if (place != null && !pantryLocations.any((p) => p['id'] == place)) {
         return _json(400, {'error': 'Location not found.', 'code': 400});
@@ -26755,19 +29368,49 @@ class FakeServer {
       final quantity = (row['quantity'] as num?) ?? 1;
       final unit = row['unit'] as String? ?? 'pcs';
       final expires = row['expires_on'] as String?;
-      final join = pantryItems
-          .where(
-            (p) =>
-                _matchKey(p['name'] as String) == _matchKey(name) &&
-                p['location_id'] == row['location_id'] &&
-                p['unit'] == unit &&
-                (expires == null ||
-                    p['expires_on'] == null ||
-                    p['expires_on'] == expires),
-          )
-          .firstOrNull;
+      // The day of the shopping: that of the last change to the item.
+      final changed = _dayIn(DateTime.parse('${item['updated_at'] ?? _now()}'));
+      final trip = changed.compareTo(_householdDay()) < 0
+          ? changed
+          : _householdDay();
+      // The same unit before one that converts, the same date before one
+      // that is missing.
+      int? rank(Map<String, dynamic> p) {
+        if (_matchKey(p['name'] as String) != _matchKey(name) ||
+            p['location_id'] != row['location_id'] ||
+            _converted(1, unit, p['unit'] as String) == null) {
+          return null;
+        }
+        final held = p['expires_on'];
+        if (held != null && expires != null && held != expires) return null;
+        return (p['unit'] == unit ? 0 : 2) + (held == expires ? 0 : 1);
+      }
+
+      final target = calendarSince104 ? row['target_item_id'] : null;
+      Map<String, dynamic>? join;
+      if (target != null) {
+        join = pantryItems.firstWhere((p) => p['id'] == target);
+      } else if (!calendarSince104 || row['create_new'] != true) {
+        for (final p in [
+          ...pantryItems,
+        ]..sort((a, b) => (a['id'] as int).compareTo(b['id'] as int))) {
+          final at = rank(p);
+          if (at != null && (join == null || at < rank(join)!)) join = p;
+        }
+      }
       if (join != null) {
-        join['quantity'] = (join['quantity'] as num) + quantity;
+        final amount = _converted(quantity, unit, join['unit'] as String)!;
+        final before = join['purchased_on'] as String?;
+        final had = join['quantity'] as num;
+        final after = amount <= 0
+            ? before
+            : had <= 0
+            ? trip
+            : before != null && trip.compareTo(before) < 0
+            ? trip
+            : before;
+        join['quantity'] = had + amount;
+        if (calendarSince104) join['purchased_on'] = after;
         final set = expires != null && join['expires_on'] == null;
         if (set) join['expires_on'] = expires;
         _pantryWritten(join);
@@ -26775,8 +29418,12 @@ class FakeServer {
         changes.add({
           'pantry_item_id': join['id'],
           'kind': 'merged',
-          'quantity_added': quantity,
+          'quantity_added': amount,
           'expires_set': set,
+          if (calendarSince104 && after != before) ...{
+            'purchased_on': after,
+            'purchased_previous': before,
+          },
         });
         continue;
       }
@@ -26787,9 +29434,17 @@ class FakeServer {
         location: row['location_id'] as int?,
         category: item['category'] as String? ?? 'Sonstiges',
         expiresOn: expires,
+        purchasedOn: calendarSince104 ? trip : null,
       );
       added++;
       changes.add({'pantry_item_id': id, 'kind': 'added'});
+    }
+    // By the version the undo sees whether somebody wrote to it since.
+    for (final change in changes) {
+      if (!change.containsKey('purchased_previous')) continue;
+      change['version'] = pantryItems.firstWhere(
+        (p) => p['id'] == change['pantry_item_id'],
+      )['version'];
     }
     return _json(200, {
       'data': {
@@ -26843,13 +29498,33 @@ class FakeServer {
         'code': 400,
       });
     }
-    final source = [
+    final whole = [
       for (final meal in meals)
         if ((meal['date'] as String).compareTo(from) >= 0 &&
             (meal['date'] as String).compareTo(to) <= 0)
           for (final i in (meal['ingredients'] as List).cast<Map>())
             if (i['on_shopping_list'] != 1) (meal: meal['id'], ingredient: i),
     ];
+    Set<String> keys(String field) => {
+      for (final name in (body[field] as List? ?? const []))
+        _ingredientKey(name),
+    };
+    final exclude = keys('exclude');
+    final include = keys('include');
+    final wanted = [
+      for (final row in whole)
+        if (!exclude.contains(_ingredientKey(row.ingredient['name']))) row,
+    ];
+    final source = [
+      for (final row in wanted)
+        if (!_isUsual(row.ingredient['name']) ||
+            include.contains(_ingredientKey(row.ingredient['name'])))
+          row,
+    ];
+    final usual = _namesOnlyIn(
+      [for (final row in wanted) row.ingredient['name']],
+      [for (final row in source) row.ingredient['name']],
+    );
     if (source.length > mealImportLimit) {
       return _json(400, {
         'error':
@@ -26880,29 +29555,41 @@ class FakeServer {
       if (raisesAmounts) 'updated': more.length,
       'skipped': names.length - fresh.length - more.length,
       'meals': {for (final row in source) row.meal}.length,
+      if (usual > 0) 'usual_skipped': usual,
     };
+    // Every name, also those left out, or none could be taken back.
+    final every = <String, Map<String, dynamic>>{};
+    for (final row in whole) {
+      _want(every, row.ingredient);
+    }
+    String outcome(Map<String, dynamic> i) =>
+        switch (_openItem(list, i['name'] as String)) {
+          null => 'added',
+          final item
+              when raisesAmounts &&
+                  _addedAmount(item['quantity'], i['quantity']) != null =>
+            'updated',
+          _ => 'skipped',
+        };
     if (body['preview'] == true) {
       return _json(200, {
         'data': {
           ...counts,
           // Only where there is nothing to take over.
-          if (source.isEmpty) ...{
+          if (whole.isEmpty) ...{
             'added_ids': const <int>[],
             if (raisesAmounts) 'updated_items': const <Object>[],
             'ingredient_ids': const <int>[],
           },
           'preview': true,
-          if (raisesAmounts && source.isNotEmpty)
+          if (raisesAmounts && whole.isNotEmpty)
             'items': [
-              for (final i in names.values)
+              for (final i in every.values)
                 {
                   'name': i['name'],
                   'quantity': i['quantity'],
-                  'outcome': fresh.contains(i)
-                      ? 'added'
-                      : more.contains(i)
-                      ? 'updated'
-                      : 'skipped',
+                  'outcome': outcome(i),
+                  if (_isUsual(i['name'])) 'usual': true,
                 },
             ],
         },
@@ -27000,7 +29687,7 @@ class FakeServer {
       'id': id,
       'name': name,
       'kind': 'birthday',
-      'people': <Object>[],
+      'people': _peopleOf((fields['person_ids'] as List? ?? const []).cast()),
       'person_ids': <int>[],
       'birth_date': birthDate,
       'year_unknown': 0,
@@ -27034,6 +29721,7 @@ class FakeServer {
   Iterable<Map<String, dynamic>> _birthdaysIn(String from, String to) sync* {
     for (final row in birthdays) {
       if (!_birthdayEvents.contains(row['id'])) continue;
+      if (row['reminder_offset'] == '') continue;
       final born = row['birth_date'] as String;
       for (
         var year = int.parse(from.substring(0, 4));
@@ -27052,14 +29740,25 @@ class FakeServer {
         yield {
           ..._eventRow(
             _birthdayEventIds.putIfAbsent(row['id'] as int, _id),
-            'Birthday: ${row['name']}',
+            '${_yearlyDayTitles[row['kind']]}: ${row['name']}',
             day,
             null,
             true,
             {
-              'description': 'Birthday reminder for ${row['name']} ($d.$m.$y).',
+              'description':
+                  '${row['kind'] == 'birthday' ? 'Birthday reminder for' : '${_yearlyDayTitles[row['kind']]}:'} '
+                  '${row['name']}'
+                  '${row['year_unknown'] == 1 ? '' : ' ($d.$m.$y)'}.',
+              'assigned_users': _peopleOf(
+                (row['person_ids'] as List).cast<int>(),
+              ),
               'color': '#E11D48',
-              'icon': 'cake',
+              'icon': switch (row['kind']) {
+                'anniversary' => 'star',
+                'memorial' => 'flower',
+                'other' => 'calendar',
+                _ => 'cake',
+              },
               'created_by': row['created_by'],
               'recurrence_rule': 'FREQ=YEARLY;INTERVAL=1',
               'local_calendar_id': null,
@@ -27070,8 +29769,8 @@ class FakeServer {
           'is_recurring_instance': 1,
           'is_series_start': day == born ? 1 : 0,
           'birthday_name': row['name'],
-          'birthday_date': born,
-          'birthday_event_kind': 'birthday',
+          'birthday_date': row['year_unknown'] == 1 ? null : born,
+          'birthday_event_kind': row['kind'],
           'name_day': null,
           'reminder_owner_id': row['created_by'],
           'series_id': _birthdayEventIds[row['id']],
@@ -27086,6 +29785,30 @@ class FakeServer {
   }
 
   final _birthdayEventIds = <int, int>{};
+
+  /// Whether the bell stands on the birthday's appointment of [day]. The
+  /// reminder of the next birthday counts from noon, the appointment from
+  /// midnight: without a day's notice the bell is a year on.
+  bool _birthdayReminds(Map<String, dynamic> row, String day) {
+    if (row['created_by'] != userId) return false;
+    final units = {'minutes': 1, 'hours': 60, 'days': 1440, 'weeks': 10080};
+    final offset = row['reminder_offset'];
+    final before = offset == 'custom'
+        ? (row['reminder_custom_amount'] as int? ?? 1) *
+              (units[row['reminder_custom_unit']] ?? 1440)
+        : int.tryParse('${offset ?? 0}') ?? 0;
+    final next = _birthdayOut(row)['next_birthday'] as String;
+    if (before >= 720) return day == next;
+    final year = int.parse(next.substring(0, 4)) + 1;
+    return day.startsWith('$year-');
+  }
+
+  static const _yearlyDayTitles = {
+    'birthday': 'Birthday',
+    'anniversary': 'Anniversary',
+    'memorial': 'Memorial day',
+    'other': 'Yearly day',
+  };
 
   /// [row] with what the server counts from the household's today.
   Map<String, dynamic> _birthdayOut(Map<String, dynamic> row) {
@@ -27142,9 +29865,12 @@ class FakeServer {
     final linked = row['contact_id'];
     if (linked != null) {
       final contact = contacts.where((c) => c['id'] == linked).firstOrNull;
-      return {...row, 'contact_name': contact?['name']};
+      return {
+        ...row,
+        'contact_name': contact == null ? null : _shownContact(contact),
+      };
     }
-    if (row['family_user_id'] != null) return row;
+    if (row['family_user_id'] != null || row['kind'] != 'birthday') return row;
     if (!list) return row;
     final same = [
       for (final c in contacts)
@@ -27159,14 +29885,15 @@ class FakeServer {
   List<Map<String, dynamic>> _candidateRows(bool withBirthday) => [
     for (final c
         in [...contacts]..sort(
-          (a, b) => '${a['name']}'.toLowerCase().compareTo(
-            '${b['name']}'.toLowerCase(),
-          ),
+          (a, b) =>
+              _shownContact(a)
+                  .toLowerCase()
+                  .compareTo(_shownContact(b).toLowerCase()),
         ))
       if ((c['birthday'] is String) == withBirthday)
         {
           'id': c['id'],
-          'name': c['name'],
+          'name': _shownContact(c),
           if (withBirthday) ...{
             'birthday': c['birthday'],
             'birthday_year_unknown':
@@ -27200,8 +29927,9 @@ class FakeServer {
   /// Why a birthday may not be linked to [contactId], as measured.
   http.Response? _birthdayLinkRefusal(
     Map<String, dynamic> row,
-    Object? contactId,
-  ) {
+    Object? contactId, {
+    required bool ofBirthday,
+  }) {
     if (!contactsReadable) {
       return _contactsNeeded('link a birthday to a contact');
     }
@@ -27221,7 +29949,14 @@ class FakeServer {
         'reason': 'birthdays_selected_contact_not_found',
       });
     }
-    if (birthdays.any((b) => b != row && b['contact_id'] == contactId)) {
+    // Only birthdays take a contact for themselves.
+    if (ofBirthday &&
+        birthdays.any(
+          (b) =>
+              b != row &&
+              b['kind'] == 'birthday' &&
+              b['contact_id'] == contactId,
+        )) {
       return _json(409, {
         'error': 'This contact is already linked to another birthday.',
         'code': 409,
@@ -27254,7 +29989,14 @@ class FakeServer {
       return 'Birth date with its year is required when year_unknown is '
           'turned off.';
     }
+    final kind = _yearlyDayKind(body['kind'] ?? row?['kind']);
+    if (row?['family_user_id'] != null && kind != 'birthday') {
+      return 'The birthday of a household member cannot change kind.';
+    }
     final nameDay = body['name_day'];
+    if (kind != 'birthday' && nameDay is String && nameDay.isNotEmpty) {
+      return 'Name day is only supported for birthdays.';
+    }
     if (nameDay is String &&
         nameDay.isNotEmpty &&
         !RegExp(r'^\d{2}-\d{2}$').hasMatch(nameDay)) {
@@ -27289,8 +30031,58 @@ class FakeServer {
     return null;
   }
 
+  static String _yearlyDayKind(Object? kind) =>
+      _yearlyDayTitles.containsKey(kind) ? kind! as String : 'birthday';
+
+  /// Why a day may not concern [ids]; whoever it names already stays.
+  http.Response? _birthdayPeopleRefusal(Object? ids, List<Object?> stored) {
+    if (ids is! List) return null;
+    final others = [
+      for (final id in ids.toSet())
+        if (!stored.contains(id) && !accounts.any((a) => a['id'] == id)) id,
+    ];
+    // The household help has an account, but is none of the household.
+    bool helps(Object? id) => housekeepers.any((h) => h['user_id'] == id);
+    final unknown = [
+      for (final id in others)
+        if (!helps(id)) id,
+    ];
+    if (unknown.isEmpty) {
+      if (others.isEmpty) return null;
+      return _json(400, {
+        'error':
+            'Only household members can be chosen here - user '
+            '${others.join(', ')} is not a household member.',
+        'code': 400,
+        'reason': 'birthday_person_not_member',
+      });
+    }
+    return _json(400, {
+      'error': 'Unknown user id: ${unknown.join(', ')}.',
+      'code': 400,
+      'reason': 'birthday_person_not_found',
+    });
+  }
+
   void _applyBirthday(Map<String, dynamic> row, Map<String, dynamic> body) {
     _touch(row);
+    row['kind'] = _yearlyDayKind(body['kind'] ?? row['kind']);
+    if (body.containsKey('person_ids')) {
+      final people = _peopleOf(
+        // In the order of the household, whatever was sent.
+        [
+          for (final account in accounts)
+            if ((body['person_ids'] as List? ?? const []).contains(
+              account['id'],
+            ))
+              account['id'] as int,
+        ],
+      );
+      row['people'] = [
+        for (final person in people) {...person},
+      ];
+      row['person_ids'] = [for (final person in people) person['id']];
+    }
     for (final key in [
       'name',
       'birth_date',
@@ -27315,6 +30107,7 @@ class FakeServer {
       final day = body['name_day'];
       row['name_day'] = day is String && day.isNotEmpty ? day : null;
     }
+    if (row['kind'] != 'birthday') row['name_day'] = null;
     // No reminder means no appointment either.
     final none = row['reminder_offset'] == '';
     row['calendar_event_id'] = none ? null : row['calendar_event_id'] ?? _id();
@@ -27373,13 +30166,25 @@ class FakeServer {
         !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch('${body['birth_date']}')) {
       return _schema('body/birth_date', 'pattern');
     }
+    if (s.length <= 1 &&
+        (method == 'POST' || method == 'PUT') &&
+        body['kind'] != null &&
+        !_yearlyDayTitles.containsKey(body['kind'])) {
+      return _schema('body/kind', 'enum');
+    }
     if (s.isEmpty && method == 'POST') {
       final refused = _birthdayRefusal(body, null);
       if (refused != null) return _json(400, {'error': refused, 'code': 400});
       if (body['contact_id'] != null) {
-        final linking = _birthdayLinkRefusal(const {}, body['contact_id']);
+        final linking = _birthdayLinkRefusal(
+          const {},
+          body['contact_id'],
+          ofBirthday: _yearlyDayKind(body['kind']) == 'birthday',
+        );
         if (linking != null) return linking;
       }
+      final people = _birthdayPeopleRefusal(body['person_ids'], const []);
+      if (people != null) return people;
       final id = addBirthday(
         (body['name'] as String).trim(),
         body['birth_date'] as String,
@@ -27435,10 +30240,24 @@ class FakeServer {
       if (row == null) return gone();
       final refused = _birthdayRefusal(body, row);
       if (refused != null) return _json(400, {'error': refused, 'code': 400});
-      if (body['contact_id'] != null) {
-        final linking = _birthdayLinkRefusal(row, body['contact_id']);
+      final kind = _yearlyDayKind(body['kind'] ?? row['kind']);
+      // Turned into a birthday, its contact is looked at again.
+      final contact = body.containsKey('contact_id')
+          ? body['contact_id']
+          : (kind != row['kind'] ? row['contact_id'] : null);
+      if (contact != null) {
+        final linking = _birthdayLinkRefusal(
+          row,
+          contact,
+          ofBirthday: kind == 'birthday',
+        );
         if (linking != null) return linking;
       }
+      final people = _birthdayPeopleRefusal(
+        body['person_ids'],
+        row['person_ids'] as List,
+      );
+      if (people != null) return people;
       if (body.containsKey('contact_id')) {
         row['contact_id'] = body['contact_id'];
       }
@@ -27518,6 +30337,8 @@ class FakeServer {
                     'defaultAssigneeUserId': _soleOf(
                       calendar['default_assignee_user_ids'],
                     ),
+                    if (calendarSince104)
+                      'calendarRefId': _calendarRefs[calendar['calendarUrl']],
                   },
           ],
         },
@@ -27594,6 +30415,9 @@ class FakeServer {
         'DELETE' => _deleteEvent(id),
         _ => _json(404, {'error': 'unknown'}),
       };
+    }
+    if (calendarSince104 && s.length <= 3 && s[1] == 'comments') {
+      return _eventComment(method, id, s.length == 3 ? s[2] : null, body);
     }
     if (s.length >= 3 && s[1] == 'occurrences') {
       final slot = Uri.decodeComponent(s[2]);
@@ -28214,8 +31038,23 @@ class FakeServer {
   /// Whether deleting a calendar takes a choice for its events (v2.99.0).
   bool get calendarDeleteChoice => !version.startsWith('2.95');
 
+  /// Whether the server has what the calendar got with v2.104.0: comments,
+  /// thin bands, a weekday of the month, and what a calendar says about new
+  /// appointments.
+  bool get calendarSince104 => !version.startsWith('2.95');
+
   /// What `GET /version` names to a signed-in caller.
   String version = '2.104.0';
+
+  /// The number of each connected calendar something came in from.
+  final _calendarRefs = <String, int>{};
+
+  /// Whether the request at hand came without a body, which the documented
+  /// schema names differently from an empty one.
+  var _bodyless = false;
+
+  /// The highest number a calendar had: one that is gone is not reused.
+  var _lastCalendar = 0;
 
   /// `POST`, `PUT`, `DELETE /calendar/calendars[/:id]` and `PATCH
   /// /calendar/calendars/reorder`, as measured on 13.12.2026.
@@ -28244,6 +31083,19 @@ class FakeServer {
       'reason': 'calendar_calendar_not_found',
     });
     final hex = RegExp(r'^#[0-9A-Fa-f]{6}$');
+    http.Response? strangers() {
+      if (!calendarSince104) return null;
+      final unknown = _idsIn(body['default_assignee_user_ids'])
+          .where((id) => !members.any((m) => m['id'] == id));
+      return unknown.isEmpty
+          ? null
+          : _json(400, {
+              'error': 'Unknown user ID: ${unknown.join(', ')}.',
+              'code': 400,
+              'reason': 'calendar_assignee_unknown',
+            });
+    }
+
     Map<String, dynamic> shown(Map<String, dynamic> c) => {
       ...c,
       'feed_token': null,
@@ -28280,20 +31132,23 @@ class FakeServer {
       if (name is! String || name.trim().isEmpty || name.trim().length > 80) {
         return badName();
       }
+      if (strangers() case final refused?) return refused;
+      int highest(String key) => localCalendars.fold(
+        -1,
+        (top, c) => math.max(top, c[key] as int? ?? -1),
+      );
       final calendar = {
         // Numbered on their own, as in the database of the server.
-        'id':
-            localCalendars.fold<int>(
-              0,
-              (top, c) => c['id'] as int > top ? c['id'] as int : top,
-            ) +
-            1,
+        'id': _lastCalendar = math.max(_lastCalendar, highest('id')) + 1,
         'name': name.trim(),
         'color': ((color as String?) ?? '#007AFF').toUpperCase(),
         'is_default': false,
-        'sort_order': localCalendars.length,
-        'default_visibility': 'all',
-        'default_assignee_user_ids': <int>[],
+        'sort_order': highest('sort_order') + 1,
+        if (calendarSince104) ...{
+          'default_visibility': body['default_visibility'] ?? 'all',
+          'default_assignee_user_ids':
+              body['default_assignee_user_ids'] ?? <int>[],
+        },
       };
       localCalendars.add(calendar);
       return _json(201, {'data': shown(calendar)});
@@ -28313,8 +31168,17 @@ class FakeServer {
         return badName();
       }
       if (calendar == null) return gone();
+      if (strangers() case final refused?) return refused;
       if (name is String) calendar['name'] = name.trim();
       if (color is String) calendar['color'] = color.toUpperCase();
+      if (calendarSince104) {
+        for (final key in const [
+          'default_visibility',
+          'default_assignee_user_ids',
+        ]) {
+          if (body.containsKey(key)) calendar[key] = body[key];
+        }
+      }
       for (final e in events) {
         if ((e['local_calendar_id'] ?? _defaultCalendar) == id) {
           e['local_calendar_name'] = calendar['name'];
@@ -28670,6 +31534,12 @@ class FakeServer {
       {'created_by': userId},
     );
     _apply(row, body);
+    // A new appointment keeps the name as it was sent, with or without a
+    // file to it.
+    final attached = body['attachment_name'];
+    row['attachment_name'] = attached is String && attached.isNotEmpty
+        ? attached
+        : null;
     final early = _endRefusal(row['start_datetime'], row['end_datetime']);
     if (early != null) return early;
     final rule = body['recurrence_rule'];
@@ -28765,7 +31635,8 @@ class FakeServer {
       if (file == null) {
         return says('attachment_data must be a base64 data URL.');
       }
-      if (!_attachmentTypes.contains(file.type)) {
+      if (!_attachmentTypes.contains(file.type) ||
+          (!calendarSince104 && file.type.contains('opendocument'))) {
         return says('attachment_data: this file type is not allowed.');
       }
       if (file.bytes.isEmpty) {
@@ -28800,6 +31671,9 @@ class FakeServer {
     }
     if (body.containsKey('countdown') && body['countdown'] is! bool) {
       return _schema('body/countdown', 'type');
+    }
+    if (body.containsKey('is_marker') && body['is_marker'] is! bool) {
+      return _schema('body/is_marker', 'type');
     }
     if (body.containsKey('title')) {
       final title = body['title'];
@@ -28840,6 +31714,17 @@ class FakeServer {
     if (rule is String && rule.isNotEmpty) {
       final parts = _ruleParts(rule);
       if (parts == null) {
+        // Measured: a weekday of the month and its last day at once are a
+        // rule, but one that is never met.
+        if (calendarSince104 && _numberedAndLast.hasMatch(rule)) {
+          return _json(400, {
+            'error':
+                'recurrence_rule: the rule has no occurrence on or after the '
+                'start date.',
+            'code': 400,
+            'reason': 'calendar_series_no_occurrence',
+          });
+        }
         return _json(400, {
           'error': 'recurrence_rule: invalid recurrence rule.',
           'code': 400,
@@ -29004,6 +31889,9 @@ class FakeServer {
     if (body.containsKey('countdown')) {
       row['countdown'] = body['countdown'] == true ? 1 : 0;
     }
+    if (calendarSince104 && body.containsKey('is_marker')) {
+      row['is_marker'] = body['is_marker'] == true ? 1 : 0;
+    }
     if (body.containsKey('assigned_to')) {
       final ids = _idsIn(body['assigned_to']);
       row['assigned_to'] = ids.isEmpty ? null : ids.first;
@@ -29116,7 +32004,14 @@ class FakeServer {
     final days = parts['BYDAY'];
     // Measured: the server also takes weekdays on a daily rule and keeps to
     // them; the app reads such a rule as foreign.
+    final numbered =
+        calendarSince104 &&
+        freq == 'MONTHLY' &&
+        days != null &&
+        _numbered.hasMatch(days) &&
+        !parts.containsKey('BYMONTHDAY');
     if (days != null &&
+        !numbered &&
         (!const ['DAILY', 'WEEKLY'].contains(freq) ||
             !days.split(',').every(_weekdays.contains))) {
       return null;
@@ -29133,6 +32028,12 @@ class FakeServer {
   }
 
   static const _weekdays = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+
+  /// One weekday of a month: the first to the fourth or the last.
+  static final _numbered = RegExp(r'^(-1|[1-4])(MO|TU|WE|TH|FR|SA|SU)$');
+  static final _numberedAndLast = RegExp(
+    r'^FREQ=MONTHLY;BYDAY=(-1|[1-4])(MO|TU|WE|TH|FR|SA|SU);BYMONTHDAY=-1',
+  );
 
   /// The starts a rule comes to from [first] on, as the clock of the
   /// household shows them, up to a year and a half past today.
@@ -29191,6 +32092,28 @@ class FakeServer {
         }
       case 'MONTHLY':
         final lastDay = parts['BYMONTHDAY'] == '-1';
+        final nth = _numbered.firstMatch(parts['BYDAY'] ?? '');
+        if (nth != null) {
+          final weekday = _weekdays.indexOf(nth[2]!) + 1;
+          final ordinal = int.parse(nth[1]!);
+          for (var k = 0; !full(); k += interval) {
+            final DateTime t;
+            if (ordinal == -1) {
+              final end = at(first.year, first.month + k + 1, 0);
+              t = end.subtract(Duration(days: (end.weekday - weekday + 7) % 7));
+            } else {
+              final start = at(first.year, first.month + k, 1);
+              t = start.add(
+                Duration(
+                  days: (weekday - start.weekday + 7) % 7 + (ordinal - 1) * 7,
+                ),
+              );
+            }
+            if (!within(t)) break;
+            if (!t.isBefore(first)) starts.add(t);
+          }
+          break;
+        }
         for (var k = 0; !full(); k += interval) {
           final t = lastDay
               ? at(first.year, first.month + k + 1, 0)
@@ -29237,7 +32160,8 @@ class FakeServer {
         'end_datetime': length == null
             ? null
             : _stamp(at.add(length), day: allDay),
-        'is_recurring_instance': index == 0 ? 0 : 1,
+        // A rule may first be met after the start.
+        'is_recurring_instance': at == first ? 0 : 1,
         'is_series_start': index == 0 ? 1 : 0,
         ..._occurrenceFields(seriesId, slot, start, own: false),
       });
@@ -29740,6 +32664,10 @@ class FakeServer {
   /// only the occurrence a reminder belongs to has it: the first that
   /// starts at or after it.
   bool _eventReminds(Map<String, dynamic> row) {
+    for (final birthday in birthdays) {
+      if (_birthdayEventIds[birthday['id']] != row['id']) continue;
+      return _birthdayReminds(birthday, row['recurrence_id'] as String);
+    }
     final owner = (row['reminder_owner_id'] ?? row['id']) as int;
     final own = _ownEventReminders(owner);
     if (own.isEmpty) return false;
@@ -30210,11 +33138,23 @@ class FakeServer {
   int? wallExpiringCount;
   Map<String, Object?> wallHelp = {};
 
+  /// The day it is in the household, which the server reckons with: shortly
+  /// after midnight another one than in UTC.
+  String _householdDay() => _dayIn(clock());
+
+  /// The day [at] falls on in the household.
+  String _dayIn(DateTime at) {
+    final zone = zoneNamed(timezone);
+    return _dayOf(zone == null ? at : tz.TZDateTime.from(at, zone));
+  }
+
   /// What the pantry has that runs out within a week; a wall is told only
   /// what does so today.
   Map<String, dynamic> _pantryExpiring(DateTime now, {required bool wall}) {
-    final today = _dayOf(now);
-    final until = _dayOf(now.add(const Duration(days: 7)));
+    final today = _dayIn(now);
+    final until = _dayOf(
+      DateTime.parse('${today}T00:00:00Z').add(const Duration(days: 7)),
+    );
     final rows = [
       for (final item in pantryItems)
         if (item['expires_on'] case final String day)
@@ -30445,8 +33385,8 @@ class FakeServer {
     return _json(404, {'error': 'unknown'});
   }
 
-  /// Reading, setting and removing the caller's reminder of one task. The
-  /// reminders of an event are a set and have a method of their own.
+  /// Reading, setting and removing the caller's reminder of one task or one
+  /// meal. The reminders of an event are a set and have a method of their own.
   http.Response _reminderOfEntity(
     String method,
     Map<String, String> query,
@@ -30454,8 +33394,9 @@ class FakeServer {
   ) {
     if (method == 'POST') {
       final taskId = body['entity_id'];
+      final kind = body['entity_type'];
       final at = _instant(body['remind_at']);
-      if (body['entity_type'] != 'task' || taskId is! int || at == null) {
+      if (!_remindable(kind) || taskId is! int || at == null) {
         return _json(400, {
           'error': 'The request does not match the documented schema.',
           'code': 400,
@@ -30468,31 +33409,55 @@ class FakeServer {
           'code': 400,
         });
       }
-      if (!tasks.containsKey(taskId)) {
+      if (kind == 'task'
+          ? !tasks.containsKey(taskId)
+          : !meals.any((m) => m['id'] == taskId)) {
         return _json(404, {'error': 'Entity not found.', 'code': 404});
       }
-      _dropOwnReminders(taskId);
-      final id = addReminder('task', taskId, at, {'created_by': userId});
+      _dropOwnReminders(kind as String, taskId);
+      final note = body['note'];
+      final id = addReminder(kind, taskId, at, {
+        'created_by': userId,
+        if (kind == 'meal' && note is String && note.trim().isNotEmpty)
+          'note': note.trim(),
+      });
       return _json(201, {'data': reminders[id]});
     }
     final taskId = int.tryParse(query['entity_id'] ?? '');
-    if (query['entity_type'] != 'task' || taskId == null) {
+    final kind = query['entity_type'];
+    if (!_remindable(kind) || taskId == null) {
       return _json(400, {
         'error': 'entity_type and entity_id are required.',
         'code': 400,
       });
     }
     if (method == 'DELETE') {
-      _dropOwnReminders(taskId);
+      _dropOwnReminders(kind!, taskId);
       return http.Response('', 204);
     }
-    return _json(200, {'data': reminderOfTask(taskId)});
+    return _json(200, {
+      'data': kind == 'task' ? reminderOfTask(taskId) : reminderOfMeal(taskId),
+    });
   }
 
-  void _dropOwnReminders(int taskId) => reminders.removeWhere(
+  bool _remindable(Object? kind) =>
+      kind == 'task' || kind == 'meal' && mealTimes;
+
+  /// The caller's reminder of a meal that is not dismissed.
+  Map<String, dynamic>? reminderOfMeal(int meal) => reminders.values
+      .where(
+        (r) =>
+            r['entity_type'] == 'meal' &&
+            r['entity_id'] == meal &&
+            r['created_by'] == userId &&
+            r['dismissed'] == 0,
+      )
+      .lastOrNull;
+
+  void _dropOwnReminders(String kind, int id) => reminders.removeWhere(
     (_, r) =>
-        r['entity_type'] == 'task' &&
-        r['entity_id'] == taskId &&
+        r['entity_type'] == kind &&
+        r['entity_id'] == id &&
         r['created_by'] == userId,
   );
 
@@ -30513,13 +33478,22 @@ class FakeServer {
     return rows;
   }
 
-  Map<String, dynamic> _withTitle(Map<String, dynamic> r) => {
-    ...r,
-    'entity_title': r['entity_type'] == 'task'
-        ? tasks[r['entity_id']]!['title']
-        : r['entity_title'],
-    'cycle_anchor_kind': r['cycle_anchor_kind'],
-  };
+  Map<String, dynamic> _withTitle(Map<String, dynamic> r) {
+    final meal = r['entity_type'] == 'meal'
+        ? meals.where((m) => m['id'] == r['entity_id']).firstOrNull
+        : null;
+    return {
+      ...r,
+      'entity_title': r['entity_type'] == 'task'
+          ? tasks[r['entity_id']]!['title']
+          : meal != null
+          ? meal['title']
+          : r['entity_title'],
+      'cycle_anchor_kind': r['cycle_anchor_kind'],
+      if (meal != null)
+        'target_url': '/meals?open=${meal['id']}&date=${meal['date']}',
+    };
+  }
 
   DateTime _remindAt(Map<String, dynamic> r) =>
       DateTime.parse('${r['remind_at']}Z');
@@ -32039,6 +35013,9 @@ class FakeServer {
     }
     if (s.first == 'categories') return _shoppingCategoryRoute(method, s, body);
     if (s.first == 'stores') return _shoppingStoreRoute(method, s, body);
+    if (s.first == 'usual-ingredients' && calendarSince104) {
+      return _usualIngredients(method, s, body);
+    }
     if (s.first == 'send-recipients') {
       return _json(200, {
         'data': [
@@ -32118,14 +35095,7 @@ class FakeServer {
           'reason': 'validation',
         });
       }
-      final store = body['store_id'];
-      if (store != null && !stores.any((s) => s['id'] == store)) {
-        return _json(400, {
-          'error': 'Unknown store.',
-          'code': 400,
-          'reason': 'shopping_store_not_found',
-        });
-      }
+      if (_unknownStore(body) case final refused?) return refused;
       // The list it moves to, as measured on 19.12.2026: the same row, at
       // the end of its category there; `list_change` names where it came
       // from, the version of the target moves as well.
@@ -32290,6 +35260,10 @@ class FakeServer {
     if (wrong.isNotEmpty) {
       return _json(400, {'error': wrong.join(' '), 'code': 400});
     }
+    if (_unknownStore({'planned_store_id': body['planned_store_id']})
+        case final refused?) {
+      return refused;
+    }
     final last = items.values
         .where((i) => i['list_id'] == listId && i['category'] == category)
         .fold<int>(
@@ -32334,6 +35308,12 @@ class FakeServer {
               if (listed(t) && _seesTask(t) && !_waits(t, query))
                 {
                   ...t,
+                  if (calendarSince104) 'synced_list': _syncedList(t),
+                  // Not on a turn that is done or filed away.
+                  if (_isRoutine(t) &&
+                      t['status'] != 'done' &&
+                      t['archived_at'] == null)
+                    'last_completion': _lastCompletion(t),
                   'document_count': _accessTo('documents') == 'none'
                       ? null
                       : _taskDocumentsOf(t['id'] as int).length,
@@ -32353,6 +35333,7 @@ class FakeServer {
         });
       }
       if (_badTaskFields(body) case final refused?) return refused;
+      if (_badRoutine(body, null) case final refused?) return refused;
       final parent = switch (body['parent_task_id']) {
         final int id when id != 0 => id,
         _ => null,
@@ -32374,7 +35355,9 @@ class FakeServer {
       if (points == null) return _schema('body/points', 'type');
       if (_badVisibility(body)) return _schema('body/visibility', 'enum');
       if (_badCountdown(body)) return _schema('body/countdown', 'type');
-      final targetRefused = parent == null ? _badSyncTarget(body) : null;
+      final targetRefused = parent == null && !_wantsRoutine(body, null)
+          ? _badSyncTarget(body)
+          : null;
       if (targetRefused != null) return targetRefused;
       if (_badRule(body['recurrence_rule'])) return _badRuleAnswer();
       final rotationRefused = _badRotation(body, null);
@@ -32391,6 +35374,7 @@ class FakeServer {
             : 0,
       });
       tasks[id]!['created_at'] = tasks[id]!['updated_at'] = _now();
+      _settleRoutine(tasks[id]!, _wantsRoutine(body, null));
       _settleRotation(tasks[id]!, body);
       _mirror(tasks[id]!);
       return _json(201, {'data': tasks[id]});
@@ -32406,6 +35390,13 @@ class FakeServer {
     if (s.first == 'categories') return _taskCategoryRoute(method, s, body);
     if (s.first == 'completions' && s.length == 1) {
       return _taskCompletions(query);
+    }
+    if (s.first == 'templates' && calendarSince104) {
+      return _taskTemplates(method, s, body);
+    }
+    if (s.first == 'stats' && calendarSince104) {
+      if (statsBroken) return _json(500, {'error': 'Broken.', 'code': 500});
+      return _taskStats(query);
     }
     if (s.first == 'sync-targets') {
       return _json(200, {
@@ -32464,7 +35455,8 @@ class FakeServer {
       if (line >= lines.length) return stale('out_of_range');
       if (expect != null && lines[line].raw != expect) return stale('stale');
       final ticked = noteWithCheck(text, line, body['checked'] == true);
-      if (ticked == null) return stale('not_a_checklist_line');
+      final deep = deepChecklistLine(lines[line].raw) && !calendarSince104;
+      if (ticked == null || deep) return stale('not_a_checklist_line');
       task['description'] = ticked;
       taskChecks.add((id, line, body['checked'] == true));
       return _json(200, {
@@ -32589,13 +35581,16 @@ class FakeServer {
       return _json(200, {'ok': true});
     }
     if (_badTaskFields(body, task) case final refused?) return refused;
+    if (_badRoutine(body, task) case final refused?) return refused;
     final points = _points(body);
     if (points == null) return _schema('body/points', 'type');
     if (_badVisibility(body)) return _schema('body/visibility', 'enum');
     if (_badCountdown(body)) return _schema('body/countdown', 'type');
     // Measured: passed over once the task is mirrored.
     final targetRefused =
-        task['external_source'] != 'caldav' && task['parent_task_id'] == null
+        task['external_source'] != 'caldav' &&
+            task['parent_task_id'] == null &&
+            !_wantsRoutine(body, task)
         ? _badSyncTarget(body)
         : null;
     if (targetRefused != null) return targetRefused;
@@ -32623,14 +35618,22 @@ class FakeServer {
         task['due_date'] != null &&
         body.containsKey('due_date') &&
         body['due_date'] == null;
+    final routine = _wantsRoutine(body, task);
+    final due = task['due_date'] as String?;
     _applyTaskFields(task, {
       ...body,
       if (body.containsKey('points')) 'points': points,
     });
+    _settleRoutine(
+      task,
+      routine,
+      before: due,
+      startSent: body.containsKey('start_date'),
+    );
     _settleRotation(task, body);
     _mirror(task);
     task['updated_at'] = _now();
-    final page = _taskPage(task)['data'] as Map<String, dynamic>
+    final page = _taskPage(task, reading: false)['data'] as Map<String, dynamic>
       ..remove('documents')
       ..remove('document_count')
       ..['next_due_date'] = null;
@@ -32845,7 +35848,7 @@ class FakeServer {
   bool _waits(Map<String, dynamic> task, Map<String, String> query) {
     final start = task['start_date'];
     if (query['include_future'] == '1' || start is! String) return false;
-    return start.compareTo(_dayOf(clock())) > 0;
+    return start.compareTo(_householdDay()) > 0;
   }
 
   /// The tasks as the list has them: the done ones last, then by priority,
@@ -32877,9 +35880,15 @@ class FakeServer {
   }
 
   /// `GET /tasks/:id`: the task with its whole subtasks and its documents.
-  Map<String, dynamic> _taskPage(Map<String, dynamic> task) => {
+  /// Only [reading] it names the reminder list.
+  Map<String, dynamic> _taskPage(
+    Map<String, dynamic> task, {
+    bool reading = true,
+  }) => {
     'data': {
       ...task,
+      if (reading && calendarSince104) 'synced_list': _syncedList(task),
+      if (reading && _isRoutine(task)) 'last_completion': _lastCompletion(task),
       'subtasks': [
         for (final sub in tasks.values)
           if (sub['parent_task_id'] == task['id']) sub,
@@ -32890,6 +35899,259 @@ class FakeServer {
       'documents': _taskDocumentsOf(task['id'] as int),
     },
   };
+
+  static String _dayBefore(String day) => _dayOf(
+    DateTime.parse('${day}T00:00:00Z').subtract(const Duration(days: 1)),
+  );
+
+  bool _isRoutine(Map<String, dynamic> task) =>
+      calendarSince104 && task['is_routine'] == 1;
+
+  static bool _set(Object? value) => value == true || value == 1;
+
+  /// Whether [task] is a routine after a request with [body]: as named, or
+  /// as it stood while it still repeats.
+  bool _wantsRoutine(Map<String, dynamic> body, Map<String, dynamic>? task) {
+    if (!calendarSince104) return false;
+    if (body.containsKey('is_routine')) return _set(body['is_routine']);
+    Object? after(String field) =>
+        body.containsKey(field) ? body[field] : task?[field];
+    return task?['is_routine'] == 1 &&
+        _set(after('is_recurring')) &&
+        keptText(after('recurrence_rule')) != null;
+  }
+
+  http.Response? _badRoutine(
+    Map<String, dynamic> body,
+    Map<String, dynamic>? task,
+  ) {
+    if (!_wantsRoutine(body, task)) return null;
+    Object? after(String field) =>
+        body.containsKey(field) ? body[field] : task?[field];
+    final parent = task == null
+        ? body['parent_task_id']
+        : task['parent_task_id'];
+    final (String, String)? refusal = parent != null && parent != 0
+        ? ('A subtask cannot be a routine.', 'tasks_routine_subtask')
+        : !_set(after('is_recurring')) ||
+              keptText(after('recurrence_rule')) == null
+        ? ('A routine needs an interval.', 'tasks_routine_needs_interval')
+        : task?['external_source'] == 'caldav'
+        ? (
+            'A task kept in a CalDAV list cannot be a routine.',
+            'tasks_routine_synced',
+          )
+        : null;
+    return refusal == null
+        ? null
+        : _json(400, {'error': refusal.$1, 'code': 400, 'reason': refusal.$2});
+  }
+
+  /// Writes down whether [task] is a routine now, with what one fills by
+  /// itself: due today without a day, and no reminder list.
+  /// Without a [startSent] the start stays where another due day is named;
+  /// a turn left as it stood in [before] moves on whole.
+  void _settleRoutine(
+    Map<String, dynamic> task,
+    bool routine, {
+    String? before,
+    bool startSent = true,
+  }) {
+    if (!calendarSince104) {
+      task.remove('is_routine');
+      return;
+    }
+    task['is_routine'] = routine ? 1 : 0;
+    if (!routine) return;
+    task['due_date'] ??= _householdDay();
+    task['target_caldav_account_id'] = null;
+    task['target_caldav_list_url'] = null;
+    final start = task['start_date'];
+    final moved = task['due_date'] != before;
+    _moveRoutineOn(task);
+    if (moved && !startSent) task['start_date'] = start;
+  }
+
+  /// As the server before every request: open routines whose turn has
+  /// passed stand on their current one, where they come round weekly or
+  /// more often.
+  void _moveRoutinesOn() =>
+      tasks.values.where(_isRoutine).forEach(_moveRoutineOn);
+
+  void _moveRoutineOn(Map<String, dynamic> task) {
+    final today = _householdDay();
+    final due = task['due_date'];
+    final rule = task['recurrence_rule'];
+    if (task['status'] == 'done' ||
+        task['archived_at'] != null ||
+        due is! String ||
+        rule is! String ||
+        due.compareTo(today) >= 0 ||
+        !routineMovesOn(rule)) {
+      return;
+    }
+    final next = nextByRule(rule, due, after: _dayBefore(today));
+    if (next == null) return;
+    final shift = DateTime.parse('${next}T00:00:00Z')
+        .difference(DateTime.parse('${due}T00:00:00Z'));
+    String? later(Object? day) => day is String
+        ? _dayOf(DateTime.parse('${day}T00:00:00Z').add(shift))
+        : null;
+    task
+      ..['due_date'] = next
+      ..['start_date'] = later(task['start_date'])
+      ..['status'] = 'open';
+    for (final step in tasks.values) {
+      if (step['parent_task_id'] != task['id']) continue;
+      step
+        ..['status'] = 'open'
+        ..['due_date'] = later(step['due_date'])
+        ..['start_date'] = later(step['start_date']);
+    }
+  }
+
+  /// When the series of a routine was last done, and by whom, as far as the
+  /// account may see it.
+  Map<String, Object?>? _lastCompletion(Map<String, dynamic> task) {
+    final series = task['recurrence_series_id'] ?? task['id'];
+    final last = _completionsNewestFirst()
+        .where(
+          (c) =>
+              c['series_id'] == series &&
+              (c['visibility'] != 'private' || c['_owner'] == userId),
+        )
+        .firstOrNull;
+    return last == null
+        ? null
+        : {
+            'completed_at': last['completed_at'],
+            'person_name': last['person_name'],
+            'source': last['source'],
+          };
+  }
+
+  /// The templates for tasks (since v2.104.0), by their id.
+  final taskTemplates = <int, Map<String, dynamic>>{};
+
+  int addTaskTemplate(
+    String name, {
+    String? title,
+    List<String> steps = const [],
+    String visibility = 'all',
+    int by = 1,
+  }) {
+    final id = _id();
+    taskTemplates[id] = {
+      'id': id,
+      'name': name,
+      'title': title ?? name,
+      'steps': steps,
+      'visibility': visibility,
+      'created_by': by,
+    };
+    return id;
+  }
+
+  http.Response _taskTemplates(
+    String method,
+    List<String> s,
+    Map<String, dynamic> body,
+  ) {
+    bool sees(Map<String, dynamic> t) =>
+        t['visibility'] == 'all' || t['created_by'] == userId;
+    if (s.length == 1 && method == 'GET') {
+      return _json(200, {
+        'data': taskTemplates.values.where(sees).toList()
+          ..sort((a, b) {
+            final byName = '${a['name']}'.toLowerCase().compareTo(
+              '${b['name']}'.toLowerCase(),
+            );
+            return byName != 0
+                ? byName
+                : (a['id'] as int).compareTo(b['id'] as int);
+          }),
+      });
+    }
+    http.Response? badName() => switch (textRefusal('name', body['name'])) {
+      final why? => _json(400, {'error': why, 'code': 400}),
+      _ => null,
+    };
+    if (s.length == 1) {
+      if (badName() case final refused?) return refused;
+      final task = tasks[body['task_id']];
+      if (task == null || !_seesTask(task)) return _notFoundTask();
+      if (task['parent_task_id'] != null) {
+        return _json(400, {
+          'error': 'A sub-step cannot be saved as a template.',
+          'code': 400,
+        });
+      }
+      final steps = [
+        for (final t in tasks.values)
+          if (t['parent_task_id'] == task['id'] && _seesTask(t)) t,
+      ];
+      if (steps.length > 100) {
+        return _json(400, {
+          'error':
+              'A template holds at most 100 sub-steps, with titles of at most '
+              '200 characters.',
+          'code': 400,
+          'reason': 'task_template_too_large',
+        });
+      }
+      final id = addTaskTemplate(
+        '${body['name']}'.trim(),
+        title: '${task['title']}',
+        steps: [for (final step in steps) '${step['title']}'],
+        visibility:
+            [task, ...steps].every((t) => (t['visibility'] ?? 'all') == 'all')
+            ? 'all'
+            : 'private',
+        by: userId,
+      );
+      return _json(201, {'data': taskTemplates[id]});
+    }
+    final template = taskTemplates[int.tryParse(s[1])];
+    if (template == null || !sees(template)) {
+      return _json(404, {
+        'error': 'Template not found.',
+        'code': 404,
+        'reason': 'task_template_not_found',
+      });
+    }
+    if (s.length == 3) {
+      final targetRefused = _badSyncTarget(body);
+      if (targetRefused != null) return targetRefused;
+      final id = addTask('${template['title']}', by: userId);
+      final category = taskCategories.any((c) => c['key'] == 'misc')
+          ? 'misc'
+          : _orderedTaskCategories().first['key'];
+      _applyTaskFields(tasks[id]!, {
+        'category': category,
+        'points': defaultPoints,
+        'visibility': template['visibility'] == 'private'
+            ? 'private'
+            : body['visibility'] ?? 'all',
+        'locked': body['locked'] ?? false,
+        'sync_target': body['sync_target'],
+      });
+      for (final step in template['steps'] as List) {
+        final made = addTask('$step', parent: id, by: userId);
+        tasks[made]!['category'] = category;
+      }
+      _mirror(tasks[id]!);
+      return _json(201, {
+        'data': {'id': id},
+      });
+    }
+    if (method == 'DELETE') {
+      taskTemplates.remove(template['id']);
+      return http.Response('', 204);
+    }
+    if (badName() case final refused?) return refused;
+    template['name'] = '${body['name']}'.trim();
+    return _json(200, {'data': template});
+  }
 
   /// What a change of status does to a series: done, the next task is
   /// made; not done any more, the next one goes while nobody has begun it.
@@ -32903,7 +36165,9 @@ class FakeServer {
         .firstOrNull;
     if (task['status'] != 'done') {
       if (before == 'done' && next != null && next['status'] == 'open') {
-        tasks.remove(next['id']);
+        tasks
+          ..remove(next['id'])
+          ..removeWhere((_, t) => t['parent_task_id'] == next['id']);
       }
       return null;
     }
@@ -32911,9 +36175,14 @@ class FakeServer {
     final due = task['due_date'];
     final rule = task['recurrence_rule'];
     if (due is! String || rule is! String) return null;
-    final today = _dayOf(clock());
-    final from = task['recurrence_from_completion'] == 1 ? today : due;
-    final day = nextByRule(rule, from, after: today);
+    final today = _householdDay();
+    // A routine goes by its interval, whatever the switch says.
+    final fromCompletion = _isRoutine(task)
+        ? !routineMovesOn(rule)
+        : task['recurrence_from_completion'] == 1;
+    final from = fromCompletion ? today : due;
+    // The next turn may be today's, where the one done was overdue.
+    final day = nextByRule(rule, from, after: _dayBefore(today));
     if (day == null) return null;
     final id = _id();
     tasks[id] = {
@@ -32929,6 +36198,18 @@ class FakeServer {
       'created_at': _now(),
       'updated_at': _now(),
     };
+    for (final step in [
+      for (final t in tasks.values)
+        if (t['parent_task_id'] == task['id']) t,
+    ]) {
+      final copy = _id();
+      tasks[copy] = {
+        ...step,
+        'id': copy,
+        'parent_task_id': id,
+        'status': 'open',
+      };
+    }
     final pool = (task['rotation_pool'] as List?)?.cast<int>();
     if (task['rotation_mode'] != null && pool != null) {
       final whose = task['rotation_next_user'] as int;
@@ -32964,6 +36245,9 @@ class FakeServer {
         if (weeks % step != 0 || !days.contains(names[day.weekday - 1])) {
           continue;
         }
+      } else if (parts['FREQ'] == 'DAILY' && days.first.isNotEmpty) {
+        day = start.add(Duration(days: i));
+        if (!days.contains(names[day.weekday - 1])) continue;
       } else {
         final n = i * step;
         day = switch (parts['FREQ']) {
@@ -33359,11 +36643,47 @@ class FakeServer {
     Map<String, dynamic> task,
     String? commentId,
     Map<String, dynamic> body,
+  ) => task['visibility'] == 'private' && task['created_by'] != userId
+      ? _notFoundTask()
+      : _comment(
+          method,
+          taskComments.putIfAbsent(id, () => []),
+          commentId,
+          body,
+          add: (text) => addTaskComment(id, text, by: userId),
+          gone: 'tasks_comment_not_found',
+        );
+
+  /// The comments of an appointment, as measured against Yuvomi 2.104.0:
+  /// whoever sees it reads and writes them; those of a series share one
+  /// thread under the id of the series.
+  http.Response _eventComment(
+    String method,
+    int id,
+    String? commentId,
+    Map<String, dynamic> body,
   ) {
-    if (task['visibility'] == 'private' && task['created_by'] != userId) {
-      return _notFoundTask();
-    }
-    final list = taskComments.putIfAbsent(id, () => []);
+    final row = _master(id) ?? eventRow(id);
+    if (row == null || !_seesEvent(row)) return _eventGone();
+    final root = row['series_id'] as int? ?? id;
+    return _comment(
+      method,
+      eventComments.putIfAbsent(root, () => []),
+      commentId,
+      body,
+      add: (text) => addEventComment(root, text, by: userId),
+      gone: 'calendar_comment_not_found',
+    );
+  }
+
+  http.Response _comment(
+    String method,
+    List<Map<String, dynamic>> list,
+    String? commentId,
+    Map<String, dynamic> body, {
+    required int Function(String text) add,
+    required String gone,
+  }) {
     if (commentId == null && method == 'GET') {
       return _json(200, {'data': list});
     }
@@ -33372,16 +36692,28 @@ class FakeServer {
       return text is String && text.trim().isNotEmpty ? text.trim() : null;
     }
 
-    http.Response empty() => body.containsKey('comment')
-        ? _json(400, {
-            'error': missingText('comment', body['comment']),
-            'code': 400,
-          })
-        : _schema('body/comment', 'required');
+    // An appointment's comments are checked against the documented schema, a
+    // task's by the route itself.
+    final checked = gone == 'calendar_comment_not_found';
+    http.Response empty() => switch (body['comment']) {
+      _ when checked && _bodyless => _schema('body', 'required'),
+      _ when !body.containsKey('comment') => _schema(
+        'body/comment',
+        'required',
+      ),
+      final text when checked && text is! String => _schema(
+        'body/comment',
+        'type',
+      ),
+      final text => _json(400, {
+        'error': missingText('comment', text),
+        'code': 400,
+      }),
+    };
     if (commentId == null && method == 'POST') {
       final text = textOf();
       if (text == null) return empty();
-      final made = addTaskComment(id, text, by: userId);
+      final made = add(text);
       return _json(201, {'data': list.firstWhere((c) => c['id'] == made)});
     }
     final comment = list
@@ -33391,7 +36723,7 @@ class FakeServer {
       return _json(404, {
         'error': 'Comment not found.',
         'code': 404,
-        'reason': 'tasks_comment_not_found',
+        'reason': gone,
       });
     }
     if (comment['user_id'] != userId) {
@@ -33484,10 +36816,38 @@ class FakeServer {
   /// then on it is `caldav` and its target is gone.
   void _mirror(Map<String, dynamic> task) {
     if (!mirrorTasks || task['target_caldav_list_url'] == null) return;
+    _writeOut(task);
+  }
+
+  void _writeOut(Map<String, dynamic> task) {
+    _keepIn(
+      task,
+      task['target_caldav_account_id'],
+      task['target_caldav_list_url'],
+    );
     task['external_source'] = 'caldav';
     task['external_uid'] = 'yuvomi-task-${task['id']}@yuvomi.local';
     task['target_caldav_account_id'] = null;
     task['target_caldav_list_url'] = null;
+  }
+
+  /// Notes that [task] is kept in the list at [url] of [account].
+  void _keepIn(Map<String, dynamic> task, Object? account, Object? url) {
+    final list = _taskLists
+        .where((l) => l['accountId'] == account && l['listUrl'] == url)
+        .firstOrNull;
+    if (list == null) return;
+    var known = reminderLists.where((l) => l['url'] == url).firstOrNull;
+    if (known == null) {
+      known = {
+        'id': reminderLists.length + 1,
+        'name': list['listName'],
+        'account': list['accountName'],
+        'url': url,
+      };
+      reminderLists.add(known);
+    }
+    reminderListOf[task['id'] as int] = known['id'] as int;
   }
 
   /// Measured: a flag of a task is `true`, `false`, 1 or 0; the server
@@ -33617,7 +36977,10 @@ class FakeServer {
       {
         'id': categoryIds[index],
         'name': name,
-        'icon': _categoryIcons[name] ?? 'tag',
+        'icon':
+            shoppingCategoryIcons[categoryIds[index]] ??
+            _categoryIcons[name] ??
+            'tag',
         'sort_order': index,
         'created_at': '2026-12-01T08:00:00Z',
       },
@@ -33650,6 +37013,91 @@ class FakeServer {
 
   /// An item as every answer has it: with its tags and the last price paid
   /// for one of its name (#1003); 2.95.0 does not say the price.
+  /// The refusal of a store the household does not have (any more), the one
+  /// an item was bought at or the one it is to be bought at.
+  http.Response? _unknownStore(Map<String, dynamic> body) {
+    for (final key in const ['store_id', 'planned_store_id']) {
+      final store = body[key];
+      if (store == null || stores.any((s) => s['id'] == store)) continue;
+      return _json(400, {
+        'error': 'Unknown store.',
+        'code': 400,
+        'reason': 'shopping_store_not_found',
+      });
+    }
+    return null;
+  }
+
+  /// What the household usually has at home, as `id`, `ingredient_key`,
+  /// `name`; left off a list by default since v2.104.0.
+  final usualIngredients = <Map<String, dynamic>>[];
+
+  /// The name as the kitchen compares it.
+  static String _ingredientKey(Object? name) =>
+      '$name'.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+  int addUsual(String name) {
+    final id = _id();
+    usualIngredients.add({
+      'id': id,
+      'ingredient_key': _ingredientKey(name),
+      'name': name,
+      'created_by': 2,
+      'created_at': _now(),
+    });
+    return id;
+  }
+
+  bool _isUsual(Object? name) =>
+      usualIngredients.any((u) => u['ingredient_key'] == _ingredientKey(name));
+
+  /// How many names of [left] are none of [kept].
+  static int _namesOnlyIn(Iterable<Object?> left, Iterable<Object?> kept) =>
+      {for (final name in left) _ingredientKey(name)}
+          .difference({for (final name in kept) _ingredientKey(name)})
+          .length;
+
+  http.Response _usualIngredients(
+    String method,
+    List<String> s,
+    Map<String, dynamic> body,
+  ) {
+    if (method == 'GET') {
+      return _json(200, {
+        'data': [...usualIngredients]
+          ..sort((a, b) {
+            final byName = '${a['name']}'.toLowerCase().compareTo(
+              '${b['name']}'.toLowerCase(),
+            );
+            return byName != 0 ? byName : (a['id'] as int) - (b['id'] as int);
+          }),
+      });
+    }
+    if (method == 'POST') {
+      if (textRefusal('name', body['name'], max: 100) case final why?) {
+        return _json(400, {'error': why, 'code': 400});
+      }
+      final key = _ingredientKey(body['name']);
+      final held = usualIngredients
+          .where((u) => u['ingredient_key'] == key)
+          .firstOrNull;
+      if (held != null) return _json(200, {'data': held});
+      addUsual((body['name'] as String).trim());
+      return _json(201, {'data': usualIngredients.last});
+    }
+    final id = int.tryParse(s[1]);
+    final before = usualIngredients.length;
+    usualIngredients.removeWhere((u) => u['id'] == id);
+    if (usualIngredients.length == before) {
+      return _json(404, {
+        'error': 'Usual ingredient not found.',
+        'code': 404,
+        'reason': 'shopping_usual_ingredient_not_found',
+      });
+    }
+    return http.Response('', 204);
+  }
+
   Map<String, dynamic> _itemOut(Map<String, dynamic> item) => {
     ...item,
     'tags': <String>[],
@@ -33688,6 +37136,35 @@ class FakeServer {
     }
     return _json(200, {'data': found.values.take(8).toList()});
   }
+
+  /// The icon the body of a category names since v2.104.0, or what is
+  /// refused; nothing in it is no choice. [stored] may come back as it is.
+  (String?, http.Response?) _categoryIcon(
+    Map<String, dynamic> body, [
+    String? stored,
+  ]) {
+    if (body['icon'] != null && body['icon'] is! String) {
+      return (null, _schema('body/icon', 'type'));
+    }
+    final icon = (body['icon'] as String?)?.trim() ?? '';
+    if (icon.isEmpty) return (null, null);
+    if (icon == stored) return (icon, null);
+    final wrong = icon.length > 48
+        ? 'Icon name is too long.'
+        : !RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$').hasMatch(icon)
+        ? 'Icon name must contain only lowercase letters, digits, and hyphens.'
+        : null;
+    return wrong == null
+        ? (icon, null)
+        : (null, _json(400, {'error': wrong, 'code': 400}));
+  }
+
+  /// Whether [body] changes nothing but the icon, which v2.104.0 takes.
+  bool _onlyIcon(Map<String, dynamic> body) =>
+      calendarSince104 && !body.containsKey('name') && body.containsKey('icon');
+
+  /// The icons of the shopping categories somebody chose, by id.
+  final shoppingCategoryIcons = <int, String>{};
 
   /// `/shopping/categories` as measured against Yuvomi 2.95.0: a name in
   /// use (case aside) is refused; renaming renames the items of every
@@ -33741,9 +37218,14 @@ class FakeServer {
     if (s.length == 1 && method == 'POST') {
       final refused = badName();
       if (refused != null) return refused;
+      final (icon, badIcon) = calendarSince104
+          ? _categoryIcon(body)
+          : (null, null);
+      if (badIcon != null) return badIcon;
       if (taken(body['name'] as String)) return exists();
       categories.add((body['name'] as String).trim());
       categoryIds.add(categoryIds.fold(0, (a, b) => a > b ? a : b) + 1);
+      shoppingCategoryIcons[categoryIds.last] = icon ?? 'tag';
       return _json(201, {'data': _categories().last});
     }
     if (s.length == 2 && s[1] == 'reorder' && method == 'PATCH') {
@@ -33773,10 +37255,21 @@ class FakeServer {
       });
     }
     if (method == 'PUT') {
+      final (icon, badIcon) = calendarSince104
+          ? _categoryIcon(body, _categories()[index]['icon'] as String)
+          : (null, null);
+      if (badIcon != null) return badIcon;
+      if (_onlyIcon(body)) {
+        if (icon != null) shoppingCategoryIcons[id] = icon;
+        return _json(200, {'data': _categories()[index]});
+      }
       final refused = badName();
       if (refused != null) return refused;
       final name = (body['name'] as String).trim();
       if (taken(name, id)) return exists();
+      // A new name keeps the icon.
+      shoppingCategoryIcons[id] =
+          icon ?? _categories()[index]['icon'] as String;
       final from = categories[index];
       categories[index] = name;
       for (final item in items.values) {
@@ -33832,6 +37325,9 @@ class FakeServer {
         'notes': keepNotes ? item['notes'] : null,
         'url': keepNotes ? item['url'] : null,
         'is_checked': resetChecked ? 0 : item['is_checked'],
+        // The shop it is planned for goes along; what it cost and where it
+        // was bought does not.
+        'planned_store_id': item['planned_store_id'],
       });
     }
     return _json(201, {'data': _listRow(copy)});
@@ -33949,9 +37445,12 @@ class FakeServer {
     }
     stores.remove(store);
     for (final item in items.values) {
-      if (item['store_id'] != id) continue;
-      item['store_id'] = null;
-      _bump(item['list_id'] as int);
+      // Each of the two emptied counts as a change of its own.
+      for (final key in const ['store_id', 'planned_store_id']) {
+        if (item[key] != id) continue;
+        item[key] = null;
+        _bump(item['list_id'] as int);
+      }
     }
     for (final p in purchases) {
       if (p['store_id'] == id) p['store_id'] = null;

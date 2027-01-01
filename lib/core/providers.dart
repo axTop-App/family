@@ -110,12 +110,23 @@ final backgroundJobsProvider = Provider<BackgroundJobs>(
 );
 
 final reminderServiceProvider = Provider<ReminderService>((ref) {
+  final (me, name, decides) = ref.watch(
+    authProvider.select(
+      (session) => switch (session.value?.account.user) {
+        final user? => (user.id, user.displayName, user.isAdmin),
+        null => (null, '', false),
+      },
+    ),
+  );
   return ReminderService(
     db: ref.watch(databaseProvider),
     queue: ref.watch(outboxProvider),
     notifier: ref.watch(reminderNotifierProvider),
     settings: ref.watch(sessionStoreProvider),
     api: ref.watch(apiClientProvider),
+    me: me,
+    name: name,
+    decides: decides,
   );
 });
 

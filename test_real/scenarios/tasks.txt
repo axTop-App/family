@@ -31,6 +31,10 @@ ben GET /tasks/{flowers}/completions
 ben GET /tasks/{bin}/completions?limit=10
 ben GET /tasks/completions
 ben GET /tasks/completions?user_id=2&limit=1
+ben GET /tasks/stats?days=7
+ben GET /tasks/stats?days=30
+ben GET /tasks/stats?days=90
+ben GET /tasks/stats?days=8 !
 ben PATCH /tasks/{bin}/status {"status":"open"}
 ben GET /tasks/completions
 ben POST /tasks/{tax}/comments {"comment":"Bescheid ist da"} > comment
@@ -68,3 +72,65 @@ ben GET /tasks/{tax}
 ben DELETE /tasks/{bin}
 ben DELETE /tasks/{tax}
 ben GET /tasks?include_future=1
+# A series behind its day: the next turn may be today's.
+ben POST /tasks {"title":"Tabletten","due_date":"{today-1}","is_recurring":true,"recurrence_rule":"FREQ=DAILY"} > pills
+ben POST /tasks {"title":"Früh","parent_task_id":"{pills}"} > early
+ben PATCH /tasks/{early}/status {"status":"done"}
+ben PATCH /tasks/{pills}/status {"status":"done"}
+ben GET /tasks?include_future=1
+# Routines: a turn that has passed moves on, a longer interval waits.
+ben POST /tasks {"title":"Lüften","is_routine":true,"is_recurring":true,"recurrence_rule":"FREQ=DAILY"} > air
+ben POST /tasks {"title":"Betten","is_routine":true,"is_recurring":true,"recurrence_rule":"FREQ=DAILY;INTERVAL=2","due_date":"{today-3}","start_date":"{today-4}"} > beds
+ben POST /tasks {"title":"Filter","is_routine":true,"is_recurring":true,"recurrence_rule":"FREQ=MONTHLY","due_date":"{today-9}","visibility":"private"} > filter
+ada POST /tasks {"title":"Bad","is_routine":true,"is_recurring":true,"recurrence_rule":"FREQ=DAILY","sync_target":"","locked":true} > bath
+ben POST /tasks {"title":"Ohne Takt","is_routine":true} !
+ben POST /tasks {"title":"Schritt","is_routine":true,"is_recurring":true,"recurrence_rule":"FREQ=DAILY","parent_task_id":"{air}"} !
+ben POST /tasks {"title":"Fenster auf","parent_task_id":"{air}"} > window
+ben GET /tasks
+ada GET /tasks
+ben GET /tasks/{air}
+ben PATCH /tasks/{window}/status {"status":"done"}
+ben PATCH /tasks/{air}/status {"status":"done"}
+ben PATCH /tasks/{filter}/status {"status":"done"}
+ben GET /tasks
+ben GET /tasks?include_future=1
+ben GET /tasks/{air}
+ben GET /tasks/stats?days=7
+ben PATCH /tasks/{air}/status {"status":"open"}
+ben GET /tasks/{air}
+ben PUT /tasks/{beds} {"title":"Betten machen"}
+ben GET /tasks/{beds}
+ben PUT /tasks/{beds} {"due_date":"{today-1}"}
+ben PUT /tasks/{beds} {"is_recurring":false,"recurrence_rule":null}
+ben GET /tasks/{beds}
+ben PUT /tasks/{beds} {"is_routine":true} !
+ben PUT /tasks/{beds} {"is_routine":true,"is_recurring":true,"recurrence_rule":"FREQ=WEEKLY"}
+ben GET /tasks/{beds}
+ben PUT /tasks/{window} {"is_routine":true,"is_recurring":true,"recurrence_rule":"FREQ=DAILY"} !
+ben PUT /tasks/{bath} {"title":"Meins"} !403
+# Templates of a task and its sub-steps.
+ben GET /tasks/templates
+ben POST /tasks {"title":"Koffer packen","category":"household","points":10} > trip
+ben POST /tasks {"title":"Zahnbürste","parent_task_id":"{trip}"} > brush
+ben POST /tasks {"title":"Ladekabel","parent_task_id":"{trip}"}
+ben POST /tasks/templates {"task_id":"{trip}","name":" Urlaub "} > holiday
+ben POST /tasks/templates {"task_id":"{filter}","name":"Eigene"} > own
+ben POST /tasks/templates {"task_id":"{brush}","name":"Schritt"} !
+ben POST /tasks/templates {"task_id":"{trip}","name":"  "} !
+ben POST /tasks/templates {"task_id":999999,"name":"Nichts"} !404
+ada POST /tasks/templates {"task_id":"{filter}","name":"Fremd"} !404
+ben GET /tasks/templates
+ada GET /tasks/templates
+ada PUT /tasks/templates/{holiday} {"name":"Alle Ferien"}
+ada PUT /tasks/templates/{own} {"name":"Fremd"} !404
+ben PUT /tasks/templates/{holiday} {"name":""} !
+ben POST /tasks/templates/{holiday}/tasks {} > made
+ben GET /tasks/{made}
+ben POST /tasks/templates/{own}/tasks {"visibility":"all","locked":true} > owned
+ben GET /tasks/{owned}
+ben POST /tasks/templates/{holiday}/tasks {"sync_target":"caldav:1|x"} !
+ada POST /tasks/templates/{own}/tasks {} !404
+ada DELETE /tasks/templates/{own} !404
+ben DELETE /tasks/templates/{own}
+ben DELETE /tasks/templates/{own} !404
+ben GET /tasks/templates

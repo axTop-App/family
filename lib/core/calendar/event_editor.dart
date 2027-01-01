@@ -1,8 +1,11 @@
 import 'dart:io';
 
+import 'package:collection/collection.dart';
+
 import '../account/own_defaults.dart';
 import '../api/api_exception.dart';
 import '../db/database.dart';
+import '../places/place.dart';
 import '../reminders/reminder_choice.dart';
 import '../time/household_time.dart';
 import 'event_attachment.dart';
@@ -11,6 +14,7 @@ import 'event_form_loader.dart';
 import 'event_reminders.dart';
 import 'event_rights.dart';
 import 'event_scope.dart';
+import 'event_time.dart';
 import 'event_writer.dart';
 import 'repeat.dart';
 import 'write_failure.dart';
@@ -34,8 +38,10 @@ class EventEditor {
     required this.loader,
     required this.writer,
     this.held,
+    this.copyOf,
     this.scope = EventScope.single,
     this.day,
+    this.people,
     this.zone,
     this.device = const Device(),
     this.defaults = const EventDefaults(),
@@ -50,12 +56,20 @@ class EventEditor {
   /// `null` for a new one.
   final CalendarEventRow? held;
 
+  /// For a new appointment that is a copy: its original.
+  final CalendarEventRow? copyOf;
+
   /// How far the change reaches. A new appointment and one that does not
   /// repeat are [EventScope.single].
   final EventScope scope;
 
   /// For a new appointment: the day chosen in the calendar (`YYYY-MM-DD`).
   final String? day;
+
+  /// For a new appointment opened for somebody: the people it starts with,
+  /// which count as chosen. `null` leaves it to the calendar and the own
+  /// defaults.
+  final List<int>? people;
 
   /// The household's time zone as far as the device knows it. The page
   /// keeps it up to date.
@@ -103,7 +117,12 @@ class EventEditor {
   /// Reads what the form needs and fills it. Never fails: what cannot be
   /// read is replaced by what the device knows.
   Future<void> open() async {
-    final loaded = await loader.load(held: held, scope: scope, zone: zone);
+    final loaded = await loader.load(
+      held: held,
+      copyOf: copyOf,
+      scope: scope,
+      zone: zone,
+    );
     data = loaded;
     if (loaded.signedOut) await writer.sessionEnded();
     if (loaded.rightsStale) await writer.refreshRights();
@@ -112,8 +131,13 @@ class EventEditor {
       writer.calendarChanged?.call();
     }
 
+    _peopleChosen = false;
+    _visibilityChosen = false;
     final row = loaded.row;
-    if (row == null) {
+    final copied = loaded.copy;
+    if (row == null && copied != null) {
+      _openCopy(copied, loaded);
+    } else if (row == null) {
       final proposed = newEventDraft(
         day: day ?? '',
         now: device.wallAt(_clock()),
@@ -129,14 +153,24 @@ class EventEditor {
                 )
                 .id
           : null;
-      final mine = me;
-      draft = proposed
-          .withCalendar(preset)
-          .copyWith(
-            assignees: defaults.assignMe && mine != null ? [mine] : null,
-          );
+      draft = proposed.withCalendar(preset);
+      if (people case final people?) {
+        final members = {for (final m in loaded.members) m.id};
+        draft = draft.copyWith(
+          assignees: [
+            for (final id in people)
+              if (members.contains(id)) id,
+          ],
+        );
+        _peopleChosen = true;
+      }
       before = null;
       targetByHand = false;
+      // An own default that takes it out of the household's calendars
+      // takes it out of what they say about new appointments, too.
+      _preset(
+        _offeredDefault?.leavesOwnCalendar ?? false ? null : _calendarOfDraft,
+      );
       // Where the appointment is written to follows its people from the
       // start; that is where it begins, not a change.
       followPeople();
@@ -159,7 +193,12 @@ class EventEditor {
     _opened = draft;
 
     final stored = loaded.reminders.stored;
-    reminders = stored == null
+    reminders = copied != null
+        ? [
+            for (final minutes in copied.leads.take(maxEventReminders))
+              LeadReminder(Duration(minutes: minutes)),
+          ]
+        : stored == null
         ? const []
         : row == null
         // A new appointment starts with the own reminders; saving sends
@@ -171,6 +210,146 @@ class EventEditor {
         : reminderChoices(stored, loaded.reminders.anchor);
     remindersTouched = false;
   }
+
+  /// The form as a copy of an appointment: everything that says what, when,
+  /// where and who, but no repetition, no countdown and no attachment.
+  void _openCopy(EventCopy copy, EventFormData loaded) {
+    final read =
+        draftOf(
+          copy.row,
+          zone: zone,
+          device: device,
+          primaryAssignee: copy.primaryAssignee,
+          calendarId: copy.calendarId,
+        ) ??
+        EventDraft(title: copy.row.title, start: device.wallAt(_clock()));
+    // Only people of the household can be put on a new appointment.
+    final members = {for (final m in loaded.members) m.id};
+    draft = read
+        .copyWith(
+          repeat: const NoRepeat(),
+          countdown: false,
+          // The field has one line.
+          location: placeToCopy(read.location)
+              .replaceAll(RegExp(r'\s*\n\s*'), ' '),
+          marker: loaded.offersMarker && read.marker,
+          visibility: copy.private ? 'private' : null,
+          assignees: [
+            for (final id in read.assignees)
+              if (members.contains(id)) id,
+          ],
+        )
+        .withCalendar(
+          loaded.calendars.length > 1
+              ? (loaded.calendars.any((c) => c.id == copy.calendarId)
+                    ? copy.calendarId
+                    : _defaultCalendar?.id)
+              : null,
+        );
+    before = null;
+    // What the original had counts as chosen.
+    _peopleChosen = true;
+    _visibilityChosen = true;
+    targetByHand = false;
+    if (copy.target case final target?) {
+      chooseTarget(target);
+    } else {
+      followPeople();
+    }
+  }
+
+  // ------------------------------------------------- what a calendar says
+
+  /// Whether the person chose the people and who sees it; until then a new
+  /// appointment takes both from its calendar.
+  bool _peopleChosen = false;
+  bool _visibilityChosen = false;
+
+  LocalCalendar? get _defaultCalendar {
+    final calendars = data?.calendars ?? const <LocalCalendar>[];
+    return calendars.where((c) => c.isDefault).firstOrNull ??
+        calendars.firstOrNull;
+  }
+
+  /// The household's calendar the form files into; `null` where the
+  /// appointment leaves for a connected one.
+  LocalCalendar? get _calendarOfDraft {
+    if (draft.target.leavesOwnCalendar) return null;
+    final id = draft.calendarId;
+    if (id == null) return _defaultCalendar;
+    return data?.calendars.where((c) => c.id == id).firstOrNull;
+  }
+
+  /// The people [calendar] names, as far as they are in the household.
+  List<int> _peopleOf(LocalCalendar? calendar) {
+    final members = {
+      for (final m in data?.members ?? const <MemberRow>[]) m.id,
+    };
+    return [
+      for (final id in calendar?.people ?? const <int>[])
+        if (members.contains(id)) id,
+    ];
+  }
+
+  /// Fills what the person has not chosen: the people [calendar] names,
+  /// otherwise, where the own defaults say so, the person; and who sees it.
+  void _preset(LocalCalendar? calendar) {
+    final named = _peopleOf(calendar);
+    final mine = me;
+    draft = draft.copyWith(
+      assignees: _peopleChosen
+          ? null
+          : named.isNotEmpty
+          ? named
+          : [if (defaults.assignMe && mine != null) mine],
+      visibility: _visibilityChosen ? null : calendar?.visibility ?? 'all',
+    );
+  }
+
+  /// Takes what the person entered into the form, and what follows from it:
+  /// another calendar brings its people, other people choose the sync
+  /// target, and a weekday of the month moves along with the start.
+  void edit(EventDraft Function(EventDraft draft) change) {
+    final was = draft;
+    draft = change(was);
+    final people = !const ListEquality<int>().equals(
+      was.assignees,
+      draft.assignees,
+    );
+    if (people) _peopleChosen = true;
+    if (was.visibility != draft.visibility) _visibilityChosen = true;
+    if (isNew && was.calendarId != draft.calendarId) {
+      _preset(_calendarOfDraft);
+      followPeople();
+    }
+    // Until the person chooses a sync target, it follows the people.
+    if (people) followPeople();
+    final repeat = draft.repeat;
+    if (repeat is RuleRepeat &&
+        repeat.nth != null &&
+        was.repeat == repeat &&
+        !foreignRepeat) {
+      draft = draft.copyWith(
+        repeat: repeat.copyWith(
+          nth: () => followedMonthWeekday(
+            repeat.nth!,
+            _ruleDayOf(was),
+            _ruleDayOf(draft),
+          ),
+        ),
+      );
+    }
+  }
+
+  /// The day of the start on the clock of the household, where the server
+  /// counts the weekdays of a rule.
+  String get ruleDay => _ruleDayOf(draft);
+
+  String _ruleDayOf(EventDraft draft) => dayOfClock(
+    draft.allDay
+        ? draft.start
+        : householdWall(draft.start, zone: zone, device: device),
+  );
 
   /// Reads the people and the calendars again, after the server refused
   /// what was entered: one of them may be gone. A person who is no longer
@@ -202,6 +381,9 @@ class EventEditor {
       ownCalendar: loaded.ownCalendar,
       currentTarget: loaded.currentTarget,
       retargetable: loaded.retargetable,
+      copy: loaded.copy,
+      offersMarker: loaded.offersMarker,
+      offersMonthWeekday: loaded.offersMonthWeekday,
     );
     if (dropped.isNotEmpty) {
       draft = draft.copyWith(
@@ -234,6 +416,15 @@ class EventEditor {
     targetByHand = true;
     targetHint = null;
     draft = draft.withTarget(target);
+    // A calendar elsewhere never widens who sees the appointment.
+    if (isNew && !target.leavesOwnCalendar) _preset(_calendarOfDraft);
+  }
+
+  /// The own default target, where the server offers it.
+  SyncTarget? get _offeredDefault {
+    final own = SyncTarget.parse(defaults.target);
+    final offered = data?.targets.any((c) => c.target == own) ?? false;
+    return offered ? own : null;
   }
 
   /// Sets the sync target of a new appointment after its people (#1060):
@@ -243,10 +434,14 @@ class EventEditor {
   void followPeople() {
     final targets = data?.targets ?? const <SyncTargetChoice>[];
     if (!isNew || targetByHand || targets.isEmpty) return;
-    final routed = assigneeTarget(targets, draft.assignees);
-    final own = SyncTarget.parse(defaults.target);
-    final offered = targets.any((c) => c.target == own) ? own : null;
-    final target = routed.target ?? offered ?? const LocalTarget();
+    // A calendar made for its people keeps the appointment: they do not
+    // pull it out again.
+    final calendar = _calendarOfDraft;
+    final kept =
+        calendar != null &&
+        (_peopleOf(calendar).isNotEmpty || calendar.visibility != 'all');
+    final routed = assigneeTarget(targets, kept ? const [] : draft.assignees);
+    final target = routed.target ?? _offeredDefault ?? const LocalTarget();
     draft = draft.withTarget(target);
     targetHint = routed.ambiguous
         ? TargetHint.ambiguous
@@ -313,8 +508,13 @@ class EventEditor {
   /// One occurrence takes no repetition.
   bool get showsRepeat => scope != EventScope.thisOnly;
 
-  /// A rule of the web app is shown and not changed.
-  bool get foreignRepeat => (before?.repeat ?? draft.repeat) is ForeignRepeat;
+  /// A rule of the web app is shown and not changed; so is a weekday of the
+  /// month where the server takes none.
+  bool get foreignRepeat => switch (before?.repeat) {
+    ForeignRepeat() => true,
+    RuleRepeat(nth: _?) => !(data?.offersMonthWeekday ?? false),
+    _ => false,
+  };
 
   /// This and all following are a series; they cannot be told to take place
   /// once.
@@ -463,7 +663,9 @@ class EventEditor {
       if (scope == EventScope.all &&
           seriesStart == null &&
           target != null &&
-          (timeChanged || remindersTouched)) {
+          (timeChanged ||
+              remindersTouched ||
+              movesSeriesStart(before, draft))) {
         seriesStart = await loader.readSeriesStart(target);
       }
       // Reminders the form could not read when it opened are read now, so

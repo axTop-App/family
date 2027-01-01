@@ -140,6 +140,22 @@ void main() {
       expect(hasDmsThumb(doc()), isFalse);
     });
 
+    test('a Google Drive has thumbnails of pictures and PDFs, of any '
+        'size', () {
+      HouseholdDocument kept(String mime) =>
+          doc(backend: 'google_drive', mime: mime, size: previewMaxBytes * 2);
+      for (final mime in ['image/png', 'image/webp', 'application/pdf']) {
+        expect(hasServerThumb(kept(mime)), isTrue);
+        expect(hasThumb(kept(mime)), isTrue);
+        // The file itself is not fetched for it.
+        expect(thumbKindOf(kept(mime)), isNull);
+      }
+      expect(hasThumb(kept('text/plain')), isFalse);
+      expect(hasThumb(kept('application/zip')), isFalse);
+      expect(hasServerThumb(doc()), isFalse);
+      expect(hasServerThumb(doc(backend: 'webdav')), isFalse);
+    });
+
     test('a replaced file is another one to the thumbnails', () {
       final before = doc(updated: DateTime.utc(2026, 12, 1));
       final after = doc(updated: DateTime.utc(2026, 12, 20));
@@ -470,6 +486,39 @@ void main() {
         expect(await all.load(document_), thumb);
         expect(calls('preview'), 1);
         expect(await files.heldIds(), isEmpty);
+      });
+
+      test('from a Google Drive it is the one the server passes on; where '
+          'there is none, that stands', () async {
+        for (final d in server.documents) {
+          if (d['id'] == photo || d['id'] == pdf) {
+            d['storage_backend'] = 'google_drive';
+            d['storage_provider'] = 'external';
+          }
+        }
+        server.documentThumbnails[photo] = [1, 2];
+        await pull();
+        final all = thumbs();
+
+        expect(await all.load(await document(photo)), [1, 1, 2]);
+        final none = await document(pdf);
+        expect(await all.load(none), isNull);
+        expect(all.knows(none), isTrue);
+        expect(calls('thumbnail'), 2);
+        expect(calls('preview'), 0);
+      });
+
+      test('an older server has none of a Google Drive', () async {
+        server.version = '2.95.0';
+        server.documents.firstWhere((d) => d['id'] == photo)
+          ..['storage_backend'] = 'google_drive'
+          ..['storage_provider'] = 'external';
+        server.documentThumbnails[photo] = [1, 2];
+        await pull();
+        final all = thumbs();
+        final document_ = await document(photo);
+        expect(await all.load(document_), isNull);
+        expect(all.knows(document_), isTrue);
       });
 
       test('who asks twice at once gets one answer', () async {

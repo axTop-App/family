@@ -367,7 +367,7 @@ void main() {
       final part = (stored()['splits'] as List).first as Map;
       expect(
         (part['user_id'], part['amount'], part['currency']),
-        (2, '5.00', 'EUR'),
+        (1, '4.00', 'EUR'),
       );
     });
 

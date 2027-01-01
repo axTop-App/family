@@ -7,7 +7,7 @@ import 'package:yuvomi_mobile/core/auth/auth_controller.dart';
 import 'package:yuvomi_mobile/core/auth/session.dart';
 import 'package:yuvomi_mobile/core/db/database.dart';
 import 'package:yuvomi_mobile/core/providers.dart';
-import 'package:yuvomi_mobile/core/tasks/task_comments.dart';
+import 'package:yuvomi_mobile/core/comments/comments.dart';
 
 import '../support/fake_jobs.dart';
 import '../support/fake_notifier.dart';
@@ -119,7 +119,7 @@ void main() {
       await db.close();
     });
 
-    TaskComments comments() => c.read(taskCommentsProvider);
+    Comments comments() => c.read(taskCommentsProvider);
 
     test('reads them oldest first, with author and change', () async {
       final task = server.addTask('Fenster');
@@ -162,16 +162,16 @@ void main() {
       await expectLater(
         comments().edit(task, id, 'Doch nicht'),
         throwsA(
-          isA<TaskCommentException>().having(
+          isA<CommentException>().having(
             (e) => e.failure,
             'failure',
-            TaskCommentFailure.notAllowed,
+            CommentFailure.notAllowed,
           ),
         ),
       );
       await expectLater(
         comments().remove(task, id),
-        throwsA(isA<TaskCommentException>()),
+        throwsA(isA<CommentException>()),
       );
       expect(server.taskComments[task], hasLength(1));
     });
@@ -188,10 +188,10 @@ void main() {
       await expectLater(
         comments().list(private),
         throwsA(
-          isA<TaskCommentException>().having(
+          isA<CommentException>().having(
             (e) => e.failure,
             'failure',
-            TaskCommentFailure.taskGone,
+            CommentFailure.recordGone,
           ),
         ),
       );
@@ -199,8 +199,8 @@ void main() {
       await expectLater(
         comments().add(task, '   '),
         throwsA(
-          isA<TaskCommentException>()
-              .having((e) => e.failure, 'failure', TaskCommentFailure.refused)
+          isA<CommentException>()
+              .having((e) => e.failure, 'failure', CommentFailure.refused)
               .having((e) => e.detail, 'detail', 'comment is required.'),
         ),
       );
@@ -213,10 +213,10 @@ void main() {
       await expectLater(
         comments().add(task, 'Hallo'),
         throwsA(
-          isA<TaskCommentException>().having(
+          isA<CommentException>().having(
             (e) => e.failure,
             'failure',
-            TaskCommentFailure.offline,
+            CommentFailure.offline,
           ),
         ),
       );

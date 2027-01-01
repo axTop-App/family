@@ -76,6 +76,7 @@ TaskRow _row({String status = 'open', bool locked = false, int by = 1}) =>
       visibility: 'all',
       locked: locked,
       countdown: false,
+      isRoutine: false,
       tags: '[]',
       externalSource: 'local',
       pendingDelete: false,

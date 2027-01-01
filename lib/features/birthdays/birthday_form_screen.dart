@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,7 @@ import '../../core/birthdays/birthday_draft.dart';
 import '../../core/birthdays/birthday_writer.dart';
 import '../../core/birthdays/birthdays.dart';
 import '../../core/birthdays/birthdays_held.dart';
+import '../../core/db/database.dart' show MemberRow;
 import '../../core/contacts/contacts.dart';
 import '../../core/contacts/contacts_held.dart';
 import '../../core/members/member_pictures.dart' show pictureBytes;
@@ -20,7 +22,8 @@ import '../../core/widgets/square_photo_flow.dart';
 import '../documents/documents_providers.dart';
 import '../../core/widgets/common.dart';
 import 'birthdays_providers.dart';
-import 'birthdays_screen.dart' show yearlyDayIcon;
+import '../tasks/tasks_screen.dart' show MemberAvatar, membersProvider;
+import 'birthdays_screen.dart' show yearlyDayIcon, yearlyDayName;
 
 /// The longest name and notes the server takes.
 const _nameMax = 200;
@@ -48,8 +51,8 @@ class _BirthdayFormScreenState extends ConsumerState<BirthdayFormScreen> {
   /// What the birthday was when the form opened: a member's has no contact,
   /// and a linked contact keeps its name where the device holds no row.
   bool _member = false;
-  YearlyDayKind _kind = YearlyDayKind.birthday;
   String? _linkedName;
+  List<BirthdayPerson> _people = const [];
 
   @override
   Widget build(BuildContext context) {
@@ -76,25 +79,29 @@ class _BirthdayFormScreenState extends ConsumerState<BirthdayFormScreen> {
           ? const BirthdayDraft()
           : BirthdayDraft.of(birthday);
       _member = birthday?.memberId != null;
-      _kind = birthday?.kind ?? YearlyDayKind.birthday;
       _linkedName = birthday?.contactName;
+      _people = birthday?.people ?? const [];
     }
     final session = ref.watch(authProvider).value;
     final contactsHeld = ref.watch(contactsHeldProvider);
     // Linking needs the contacts; a member's birthday follows the profile.
-    final contacts =
+    final linkable =
         (session?.canRead(contactsArea) ?? false) &&
-            contactsHeld != null &&
-            !_member
-        ? held.freeContacts(id, contactsHeld)
-        : null;
+        contactsHeld != null &&
+        !_member;
+    List<Contact>? contacts({required bool shared}) =>
+        linkable ? held.freeContacts(id, contactsHeld, shared: shared) : null;
+    final named = ref.watch(yearlyDayKindsProvider).value ?? false;
     return BirthdayForm(
-      title: _kind == YearlyDayKind.birthday ? title : l.yearlyDayEditTitle,
       birthdayId: id,
       initial: initial,
-      contacts: contacts,
+      contacts: contacts(shared: false),
+      sharedContacts: contacts(shared: true),
       linkedName: _linkedName,
-      kind: _kind,
+      // A member's birthday follows the profile and stays one.
+      choosesKind: named && !_member,
+      choosesPeople: named,
+      people: _people,
       pickPhoto: widget.pickPhoto,
       onSaved: () {
         if (context.canPop()) context.pop();
@@ -107,13 +114,15 @@ class _BirthdayFormScreenState extends ConsumerState<BirthdayFormScreen> {
 class BirthdayForm extends ConsumerStatefulWidget {
   const BirthdayForm({
     super.key,
-    required this.title,
     required this.birthdayId,
     required this.initial,
     required this.onSaved,
     this.contacts,
+    this.sharedContacts,
     this.linkedName,
-    this.kind = YearlyDayKind.birthday,
+    this.choosesKind = false,
+    this.choosesPeople = false,
+    this.people = const [],
     this.pickPhoto,
   });
 
@@ -126,14 +135,21 @@ class BirthdayForm extends ConsumerStatefulWidget {
   /// not offered.
   final List<Contact>? contacts;
 
+  /// The same for an anniversary or a memorial day, which may share a
+  /// contact with a birthday.
+  final List<Contact>? sharedContacts;
+
   /// The name of the contact linked when the form opened.
   final String? linkedName;
 
-  /// What the day is. The server refuses a name day for an anniversary or
-  /// a memorial day, so the form leaves it out there.
-  final YearlyDayKind kind;
+  /// Whether the server keeps other days than birthdays, and whom a day
+  /// concerns.
+  final bool choosesKind;
+  final bool choosesPeople;
 
-  final String title;
+  /// Whom the day concerned when the form opened: somebody who left the
+  /// household keeps the name.
+  final List<BirthdayPerson> people;
 
   /// `null` for a new birthday.
   final int? birthdayId;
@@ -150,6 +166,8 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
   late final _amount = TextEditingController(
     text: widget.initial.reminderAmount,
   );
+  late YearlyDayKind _kind = widget.initial.kind;
+  late List<int> _personIds = widget.initial.personIds;
   late DateTime? _birthDate = widget.initial.birthDate;
   late bool _yearUnknown = widget.initial.yearUnknown;
   late int? _nameMonth = widget.initial.nameDay?.month;
@@ -174,13 +192,31 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
   bool _showFault = false;
   BirthdayFailure? _failure;
 
-  bool get _nameDayIncomplete => (_nameMonth == null) != (_nameDay == null);
+  bool get _ofBirthday => _kind == YearlyDayKind.birthday;
+
+  /// Only a birthday has a name day: the server refuses it for the others.
+  bool get _nameDayIncomplete =>
+      _ofBirthday && (_nameMonth == null) != (_nameDay == null);
+
+  /// The contacts to link to, as the kind allows.
+  List<Contact>? get _contacts =>
+      _ofBirthday ? widget.contacts : widget.sharedContacts;
+
+  void _setKind(YearlyDayKind? kind) => setState(() {
+    _kind = kind ?? _kind;
+    // A contact another birthday carries is none for a birthday.
+    if (_contact != widget.initial.contactId &&
+        !(_contacts?.any((c) => c.id == _contact) ?? false)) {
+      _contact = null;
+    }
+  });
 
   BirthdayDraft get _draft => BirthdayDraft(
     name: _name.text,
+    kind: _kind,
     birthDate: _birthDate,
     yearUnknown: _birthDate != null && _yearUnknown,
-    nameDay: _nameMonth != null && _nameDay != null
+    nameDay: _ofBirthday && _nameMonth != null && _nameDay != null
         ? MonthDay(_nameMonth!, _nameDay!)
         : null,
     notes: _notes.text,
@@ -189,6 +225,7 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
     reminderUnit: _unit,
     contactId: _contact,
     photo: _photo,
+    personIds: _personIds,
   );
 
   bool get _dirty =>
@@ -254,9 +291,7 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
     } else {
       final body = birthdayBody(draft, null);
       final sent = _sent;
-      if (sent != null &&
-          (sent.length != body.length ||
-              sent.keys.any((key) => sent[key] != body[key]))) {
+      if (sent != null && jsonEncode(sent) != jsonEncode(body)) {
         _key = const Uuid().v4();
       }
       _sent = body;
@@ -274,8 +309,8 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
               gone
                   ? birthdayFailureText(l, failure!)
                   : id == null
-                  ? l.birthdayCreated
-                  : widget.kind == YearlyDayKind.birthday
+                  ? (_ofBirthday ? l.birthdayCreated : l.yearlyDayCreated)
+                  : _ofBirthday
                   ? l.birthdayUpdated
                   : l.yearlyDayUpdated,
             ),
@@ -309,7 +344,8 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
     final picked = await showDatePicker(
       context: context,
       initialDate: held == null
-          ? DateTime(now.year - 30)
+          // A person is mostly older than an anniversary.
+          ? DateTime(_ofBirthday ? now.year - 30 : now.year)
           : DateTime(_yearUnknown ? now.year : held.year, held.month, held.day),
       firstDate: DateTime(1900),
       lastDate: DateTime(now.year, 12, 31),
@@ -338,7 +374,7 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
         backgroundColor: scheme.secondaryContainer,
         foregroundColor: scheme.onSecondaryContainer,
         child: name.isEmpty
-            ? Icon(yearlyDayIcon(widget.kind), size: 36)
+            ? Icon(yearlyDayIcon(_kind), size: 36)
             : Text(
                 name.characters.first.toUpperCase(),
                 style: const TextStyle(fontSize: 32),
@@ -412,7 +448,11 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.title),
+          title: Text(
+            widget.birthdayId == null
+                ? (_ofBirthday ? l.birthdayNewTitle : l.yearlyDayNewTitle)
+                : (_ofBirthday ? l.birthdayEditTitle : l.yearlyDayEditTitle),
+          ),
           actions: [
             if (_saving)
               const Padding(
@@ -443,8 +483,8 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
                   ),
                 ),
               ..._photoNameDate(draft: draft, birthDate: birthDate),
-              if (widget.kind == YearlyDayKind.birthday)
-                ..._nameDayFields(months: months),
+              if (_ofBirthday) ..._nameDayFields(months: months),
+              if (widget.choosesPeople) ..._peopleFields(),
               ..._reminderContactNotes(draft: draft),
             ],
           ),
@@ -476,16 +516,29 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
               : null,
         ),
       ),
+      if (widget.choosesKind) ...[
+        const SizedBox(height: 16),
+        DropdownButtonFormField<YearlyDayKind>(
+          key: const Key('birthday kind'),
+          initialValue: _kind,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: l.yearlyDayKind),
+          items: [
+            for (final kind in YearlyDayKind.values)
+              DropdownMenuItem(
+                value: kind,
+                child: Text(yearlyDayName(l, kind) ?? l.yearlyDayBirthday),
+              ),
+          ],
+          onChanged: _setKind,
+        ),
+      ],
       const SizedBox(height: 8),
       ListTile(
         key: const Key('birthday date'),
         contentPadding: EdgeInsets.zero,
-        leading: Icon(yearlyDayIcon(widget.kind)),
-        title: Text(
-          widget.kind == YearlyDayKind.birthday
-              ? l.birthdayDate
-              : l.yearlyDayDate,
-        ),
+        leading: Icon(yearlyDayIcon(_kind)),
+        title: Text(_ofBirthday ? l.birthdayDate : l.yearlyDayDate),
         subtitle: Text(
           birthDate == null
               ? (_showFault ? l.birthdayDateMissing : l.birthdayDatePick)
@@ -587,6 +640,58 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
     ];
   }
 
+  /// Whom the day concerns; nobody chosen means everybody.
+  List<Widget> _peopleFields() {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final members = ref.watch(membersProvider).value ?? const <MemberRow>[];
+    final people = [
+      ...members,
+      // Named before, and no longer among the members.
+      for (final person in widget.people)
+        if (!members.any((member) => member.id == person.id))
+          MemberRow(
+            id: person.id,
+            displayName: person.name,
+            avatarColor: person.color,
+          ),
+    ];
+    if (people.isEmpty) return const [];
+    return [
+      const SizedBox(height: 16),
+      Text(l.yearlyDayPeople, style: theme.textTheme.titleSmall),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final member in people)
+            FilterChip(
+              avatar: MemberAvatar(member: member, radius: 10),
+              showCheckmark: false,
+              label: Text(member.displayName),
+              selected: _personIds.contains(member.id),
+              onSelected: (selected) => setState(
+                () => _personIds = [
+                  for (final id in _personIds)
+                    if (id != member.id) id,
+                  if (selected) member.id,
+                ],
+              ),
+            ),
+        ],
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(
+          _ofBirthday ? l.birthdayPeopleHint : l.yearlyDayPeopleHint,
+          style: theme.textTheme.bodySmall?.copyWith(color: muted),
+        ),
+      ),
+    ];
+  }
+
   /// When the household is reminded, the contact the birthday belongs to, and the notes.
   List<Widget> _reminderContactNotes({required BirthdayDraft draft}) {
     final l = context.l10n;
@@ -659,23 +764,24 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
       Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Text(
-          widget.kind == YearlyDayKind.birthday
-              ? l.birthdayReminderTime
-              : l.yearlyDayReminderTime,
+          _ofBirthday ? l.birthdayReminderTime : l.yearlyDayReminderTime,
           style: theme.textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
           ),
         ),
       ),
-      if (widget.contacts case final contacts?) ...[
+      if (_contacts case final contacts?) ...[
         const SizedBox(height: 16),
         DropdownButtonFormField<int?>(
-          key: const Key('birthday contact'),
+          // A new list of contacts for every kind.
+          key: Key('birthday contact${_ofBirthday ? '' : ' shared'}'),
           initialValue: _contact,
           isExpanded: true,
           decoration: InputDecoration(
             labelText: l.birthdayContactLink,
-            helperText: l.birthdayContactHint,
+            helperText: _ofBirthday
+                ? l.birthdayContactHint
+                : l.yearlyDayContactHint,
             helperMaxLines: 3,
           ),
           items: [
@@ -708,7 +814,7 @@ class _BirthdayFormState extends ConsumerState<BirthdayForm> {
         inputFormatters: [LengthLimitingTextInputFormatter(_notesMax)],
         decoration: InputDecoration(
           labelText: l.birthdayNotes,
-          hintText: l.birthdayNotesHint,
+          hintText: _ofBirthday ? l.birthdayNotesHint : null,
           alignLabelWithHint: true,
         ),
       ),

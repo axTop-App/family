@@ -1,8 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:yuvomi_mobile/core/documents/document_files.dart';
 import 'package:yuvomi_mobile/core/documents/documents.dart';
+import 'package:yuvomi_mobile/features/documents/documents_screen.dart'
+    show documentIcon;
 
 /// Reading the rows of the documents, the paths of folders, the order, the
 /// search and what runs out.
@@ -62,6 +65,13 @@ void main() {
     'expires_at': expires,
     ...more,
   };
+
+  test('the files of an office have their own signs', () {
+    const open = 'application/vnd.oasis.opendocument';
+    expect(documentIcon('$open.spreadsheet'), Icons.table_chart_outlined);
+    expect(documentIcon('$open.presentation'), Icons.slideshow_outlined);
+    expect(documentIcon('$open.text'), Icons.insert_drive_file_outlined);
+  });
 
   group('rows', () {
     test('a folder and a document are told apart, also where their numbers '

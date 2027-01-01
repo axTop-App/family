@@ -39,6 +39,11 @@ admin PATCH /calendar/caldav/accounts/{dav}/calendars {"calendarUrl":"http://hos
 admin GET /calendar/caldav/accounts/{dav}/reminder-lists > list=data.0.listUrl
 admin PATCH /calendar/caldav/accounts/{dav}/reminder-lists {"listUrl":"{list}","enabled":true,"targetModule":"shopping","defaultAssigneeUserIds":[2]} !400
 admin PATCH /calendar/caldav/accounts/{dav}/reminder-lists {"listUrl":"http://host.docker.internal:5232/anna/weg/","enabled":true} !404
+admin PUT /calendar/caldav/accounts/{dav} {"name":"Radicale","caldavUrl":"http://host.docker.internal:5232","username":"otto"} !400
+admin PUT /calendar/caldav/accounts/{dav} {"name":"Radicale","caldavUrl":"http://host.docker.internal:8099","username":"anna"} !400
+admin PUT /calendar/caldav/accounts/{dav} {"name":"Radicale","caldavUrl":"http://host.docker.internal:5232","username":"anna","password":"falsch"} !
+admin PUT /calendar/caldav/accounts/{dav} {} !400
+admin PUT /calendar/caldav/accounts/987654 {"name":"Weg"} !404
 admin DELETE /calendar/caldav/accounts/987654 !
 admin POST /calendar/apple/sync !
 admin POST /calendar/apple/connect {"url":"http://host.docker.internal:5232","username":"anna","password":"falsch"} !
@@ -55,6 +60,7 @@ admin GET /contacts/cardav/accounts/987654/addressbooks !
 admin PUT /contacts/cardav/addressbooks/987654 {"enabled":true} !404
 admin POST /calendar/caldav/accounts {"name":"Otto","caldavUrl":"http://host.docker.internal:5232","username":"otto","password":"otto-pass-123"} > otto=data.accountId
 admin GET /calendar/caldav/accounts/{otto}/reminder-lists > series=data.0.listUrl
+admin PUT /calendar/caldav/accounts/{otto} {"name":"Otto","caldavUrl":"http://host.docker.internal:5232","username":"anna","password":"anna-pass-123"} !409
 admin PATCH /calendar/caldav/accounts/{otto}/reminder-lists {"listUrl":"{series}","enabled":true,"targetModule":"tasks"} !
 admin POST /calendar/caldav/reminders/sync
 ben GET /tasks > filter=data.0.id
@@ -108,7 +114,8 @@ ben POST /waste/import/preview {"ics":"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:
 ben POST /waste/import/commit {"name":"Stadt","ics":"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//DE\r\nBEGIN:VEVENT\r\nUID:a1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;VALUE=DATE:20270105\r\nSUMMARY:Bioabfall\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n","preview_digest":"falsch","mappings":[]} !
 # The household help.
 admin POST /housekeeping/worker {"display_name":"Maria","daily_rate":80,"rate_type":"daily","payment_schedule":"daily"}
-ben GET /housekeeping/workers > maria=data.0.id
+ben GET /housekeeping/workers > maria=data.0.id,helper=data.0.user_id
+ben POST /birthdays {"name":"Nein","birth_date":"2020-01-01","person_ids":["{helper}"]} !400
 admin POST /housekeeping/worker {"display_name":"Jan","daily_rate":80,"rate_type":"daily","payment_schedule":"daily","username":"ben","password":"jan-passwort-123"} !
 admin POST /housekeeping/worker {"display_name":"Jan","daily_rate":80,"rate_type":"daily","payment_schedule":"daily","username":"?","password":"jan-passwort-123"} !
 ben POST /housekeeping/work-sessions/check-out {"worker_id":"{maria}"} !

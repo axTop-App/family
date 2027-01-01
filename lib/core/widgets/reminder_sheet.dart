@@ -20,6 +20,7 @@ class ReminderSheet extends StatelessWidget {
     required this.now,
     this.offerNone = true,
     this.taken = const {},
+    this.shorterThan,
     this.note,
   });
 
@@ -38,6 +39,10 @@ class ReminderSheet extends StatelessWidget {
 
   /// Lead times that are chosen already and cannot be chosen a second time.
   final Set<Duration> taken;
+
+  /// Leads of this long or longer are left out but for the chosen one: they
+  /// would be over before they can ring. `null` for all.
+  final Duration? shorterThan;
 
   /// Something to say below the choices, for example why none can be made.
   final String? note;
@@ -85,17 +90,19 @@ class ReminderSheet extends StatelessWidget {
                 answer: const NoReminder(),
               ),
             for (final lead in reminderLeads)
-              option(
-                title: leadLabel(lead),
-                selected: current == LeadReminder(lead),
-                answer: LeadReminder(lead),
-                moment: anchor?.subtract(lead),
-                // What is over can no longer be chosen, nor what is chosen
-                // already.
-                enabled:
-                    isStillAhead(anchor?.subtract(lead), now) &&
-                    (current == LeadReminder(lead) || !taken.contains(lead)),
-              ),
+              if (current == LeadReminder(lead) ||
+                  lead < (shorterThan ?? const Duration(days: 366)))
+                option(
+                  title: leadLabel(lead),
+                  selected: current == LeadReminder(lead),
+                  answer: LeadReminder(lead),
+                  moment: anchor?.subtract(lead),
+                  // What is over can no longer be chosen, nor what is chosen
+                  // already.
+                  enabled:
+                      isStillAhead(anchor?.subtract(lead), now) &&
+                      (current == LeadReminder(lead) || !taken.contains(lead)),
+                ),
             option(
               title: l.taskReminderOwnMomentChoose,
               selected: current is MomentReminder,

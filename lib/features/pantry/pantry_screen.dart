@@ -5,10 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../kitchen/kitchen_parts.dart' show kitchenPartsBar;
+import '../../core/icons/category_icon.dart';
+import '../../core/icons/lucide.dart';
+import '../../core/api/server_since.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/health/medication_draft.dart' show parseAmount;
 import '../../core/look/clock.dart';
 import '../../core/pantry/pantry.dart';
+import '../../core/pantry/pantry_search.dart';
 import '../../core/pantry/pantry_writer.dart';
 import '../../core/widgets/area_scaffold.dart';
 import '../../core/widgets/common.dart';
@@ -16,6 +20,7 @@ import '../../l10n/app_localizations.dart';
 import '../recipes/recipes_providers.dart' show recipeListsProvider;
 import 'pantry_form_screen.dart';
 import 'pantry_locations_screen.dart';
+import 'pantry_product_screen.dart';
 import 'pantry_providers.dart';
 import '../../core/widgets/search_field.dart';
 
@@ -301,15 +306,6 @@ class PantryAt extends PantryFilter {
   final int location;
 }
 
-/// Whether [item] has to do with [query]: its name, note or place.
-bool pantryItemMatches(PantryItem item, String query) {
-  final q = query.trim().toLowerCase();
-  if (q.isEmpty) return true;
-  return item.name.toLowerCase().contains(q) ||
-      (item.notes?.toLowerCase().contains(q) ?? false) ||
-      (item.locationName?.toLowerCase().contains(q) ?? false);
-}
-
 /// The content of the page: search, filters, then the products by
 /// category, or what the filter picked.
 class PantryList extends ConsumerStatefulWidget {
@@ -347,20 +343,24 @@ class _PantryListState extends ConsumerState<PantryList> {
       );
     }
     final query = _search.text;
+    final search = PantrySearch(
+      stock,
+      query,
+      placeName: (name) => pantryLocationName(l, name),
+    );
     final items = stock.items;
     final expired = [
       for (final item in items)
-        if (pantryExpired(item, today) && pantryItemMatches(item, query)) item,
+        if (pantryExpired(item, today) && search.item(item)) item,
     ]..sort((a, b) => a.expiresOn!.compareTo(b.expiresOn!));
     final soon = [
       for (final item in items)
-        if (pantrySoon(item, today) && pantryItemMatches(item, query)) item,
+        if (pantrySoon(item, today) && search.item(item)) item,
     ]..sort((a, b) => a.expiresOn!.compareTo(b.expiresOn!));
     final low =
         [
           for (final product in stock.products)
-            if ((product.low || product.out) &&
-                product.name.toLowerCase().contains(query.trim().toLowerCase()))
+            if ((product.low || product.out) && search.name(product.name))
               product,
         ]..sort((a, b) {
           if (a.out != b.out) return a.out ? -1 : 1;
@@ -389,6 +389,7 @@ class _PantryListState extends ConsumerState<PantryList> {
       String label,
       PantryFilter value, {
       IconData? icon,
+      String? lucide,
     }) {
       final selected = switch ((filter, value)) {
         (PantryAt(location: final a), PantryAt(location: final b)) => a == b,
@@ -398,7 +399,13 @@ class _PantryListState extends ConsumerState<PantryList> {
         padding: const EdgeInsets.only(right: 8),
         child: ChoiceChip(
           key: ValueKey('pantry filter $key'),
-          avatar: icon == null || selected ? null : Icon(icon, size: 18),
+          avatar: selected
+              ? null
+              : lucide != null
+              ? LucideIcon(lucide, size: 18)
+              : icon == null
+              ? null
+              : Icon(icon, size: 18),
           label: Text(label),
           selected: selected,
           onSelected: (_) => setState(() => _filter = value),
@@ -416,7 +423,7 @@ class _PantryListState extends ConsumerState<PantryList> {
         children.addAll([
           for (final product in stock.products)
             for (final item in product.batches)
-              if (item.locationId == location && pantryItemMatches(item, query))
+              if (item.locationId == location && search.item(item))
                 _batch(item, showPlace: false),
         ]);
       case PantryLow():
@@ -449,23 +456,18 @@ class _PantryListState extends ConsumerState<PantryList> {
               ),
         ]);
       case PantryAll():
-        final shown = <PantryProduct>[
+        // A product found by its name shows whole, one found by a note or a
+        // place with the batches that hold it.
+        final shown = {
           for (final product in stock.products)
-            if (product.name.toLowerCase().contains(query.trim().toLowerCase()))
-              product
-            else if (product.batches.where((b) => pantryItemMatches(b, query))
+            if (search.name(product.name))
+              product: product.batches
+            else if (product.batches.where(search.item).toList()
                 case final found when found.isNotEmpty)
-              PantryProduct(
-                id: product.id,
-                name: product.name,
-                unit: product.unit,
-                category: product.category,
-                minQuantity: product.minQuantity,
-                batches: found.toList(),
-              ),
-        ];
+              product: found,
+        };
         final order = stock.categories;
-        final categories = {for (final p in shown) p.category}.toList()
+        final categories = {for (final p in shown.keys) p.category}.toList()
           ..sort((a, b) {
             int at(String c) {
               final i = order.indexOf(c);
@@ -475,17 +477,18 @@ class _PantryListState extends ConsumerState<PantryList> {
             return at(a).compareTo(at(b));
           });
         for (final category in categories) {
-          final inside = [
-            for (final p in shown)
+          final inside = search.closestFirst([
+            for (final p in shown.keys)
               if (p.category == category) p,
-          ];
+          ]);
           children.add(SectionHeader('$category (${inside.length})'));
           for (final product in inside) {
-            children.add(switch (product.batches.length) {
-              1 => _batch(product.batches.single),
-              _ => PantryProductTile(
+            children.add(switch (shown[product]!) {
+              [final only] => _batch(only),
+              final batches => PantryProductTile(
                 key: ValueKey('pantry product ${product.id}'),
                 product: product,
+                batches: batches,
                 today: today,
                 canWrite: canWrite,
                 canShop: canShop,
@@ -495,7 +498,8 @@ class _PantryListState extends ConsumerState<PantryList> {
           }
         }
     }
-    if (children.isEmpty) {
+    final nothing = children.isEmpty;
+    if (nothing) {
       children.add(
         Padding(
           padding: const EdgeInsets.only(top: 32),
@@ -566,12 +570,21 @@ class _PantryListState extends ConsumerState<PantryList> {
                   'location ${location.id}',
                   '${pantryLocationName(l, location.name)} $count',
                   PantryAt(location.id),
-                  icon: pantryLocationIcon(location.icon),
+                  lucide: iconOr(location.icon, 'map-pin'),
                 ),
             ],
           ),
         ),
         const SizedBox(height: 8),
+        if (search.similar && !nothing)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              l.pantrySimilarOnly,
+              key: const ValueKey('pantry similar'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         ...children,
       ],
     );
@@ -785,6 +798,8 @@ class _PantryBatchTileState extends ConsumerState<PantryBatchTile> {
             Text(l.pantryBestBefore(numericDate(date, formats))),
           if (widget.showPlace && item.locationName != null)
             Text(pantryLocationName(l, item.locationName!)),
+          if (pantryBoughtText(l, item, widget.today) case final bought?)
+            Text(bought),
         ],
       ),
       onTap: () => widget.canWrite
@@ -825,16 +840,20 @@ class _PantryBatchTileState extends ConsumerState<PantryBatchTile> {
 /// A product with several batches, or none: its stock as a whole, the
 /// batches below.
 class PantryProductTile extends ConsumerWidget {
-  const PantryProductTile({
+  PantryProductTile({
     super.key,
     required this.product,
     required this.today,
     required this.batchTile,
+    List<PantryItem>? batches,
     this.canWrite = false,
     this.canShop = false,
-  });
+  }) : shown = batches ?? product.batches;
 
   final PantryProduct product;
+
+  /// The batches to list: all, or those a search found.
+  final List<PantryItem> shown;
   final DateTime today;
   final bool canWrite;
   final bool canShop;
@@ -889,54 +908,26 @@ class PantryProductTile extends ConsumerWidget {
         if (batches.isNotEmpty) Text(where),
       ],
     );
+    final menu = canWrite ? _menu(context, ref, l) : null;
     if (batches.isEmpty) {
       return ListTile(
         title: Text(product.name),
         subtitle: subtitle,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ?cart,
-            if (canWrite)
-              PopupMenuButton<void>(
-                key: ValueKey('pantry product menu ${product.id}'),
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    key: ValueKey('pantry product delete ${product.id}'),
-                    onTap: () => deletePantryLater(
-                      ProviderScope.containerOf(context, listen: false),
-                      ScaffoldMessenger.of(context),
-                      l,
-                      product: product.id,
-                      // The links in the recipes go along; said while
-                      // it can still be taken back.
-                      message: product.matchCount > 0
-                          ? l.pantryProductDeletedWithLinks(
-                              product.matchCount,
-                              product.name,
-                            )
-                          : null,
-                    ),
-                    child: Text(l.delete),
-                  ),
-                ],
-              ),
-          ],
-        ),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [?cart, ?menu]),
       );
     }
     return ExpansionTile(
       title: Text(product.name),
       subtitle: subtitle,
-      trailing: cart == null
+      trailing: cart == null && menu == null
           ? null
           : Row(
               mainAxisSize: MainAxisSize.min,
-              children: [cart, const Icon(Icons.expand_more)],
+              children: [?cart, ?menu, const Icon(Icons.expand_more)],
             ),
       childrenPadding: const EdgeInsets.only(left: 16),
       children: [
-        for (final b in batches)
+        for (final b in shown)
           batchTile(
             b,
             title: onePlace
@@ -948,6 +939,39 @@ class PantryProductTile extends ConsumerWidget {
                 : pantryLocationName(l, b.locationName ?? l.pantryUnlocated),
             showPlace: false,
           ),
+      ],
+    );
+  }
+
+  /// What can be done with the product as a whole. Servers before v2.104.0
+  /// only delete one that has no batches left.
+  Widget? _menu(BuildContext context, WidgetRef ref, AppLocalizations l) {
+    final whole = ref.watch(serverSinceProvider((2, 104))).value ?? false;
+    // A batch without a product stands here under a number of its own.
+    if (product.id <= 0 || (!whole && product.batches.isNotEmpty)) return null;
+    final outer = context;
+    return PopupMenuButton<void Function()>(
+      key: ValueKey('pantry product menu ${product.id}'),
+      onSelected: (act) => act(),
+      itemBuilder: (context) => [
+        if (whole)
+          PopupMenuItem(
+            key: ValueKey('pantry product edit ${product.id}'),
+            value: () => editPantryProduct(outer, ref, product),
+            child: Text(l.pantryEditProduct),
+          ),
+        if (whole &&
+            product.mergeTargets(ref.read(pantryStockProvider)).isNotEmpty)
+          PopupMenuItem(
+            key: ValueKey('pantry product merge ${product.id}'),
+            value: () => mergePantryProduct(outer, ref, product),
+            child: Text(l.pantryMergeProduct),
+          ),
+        PopupMenuItem(
+          key: ValueKey('pantry product delete ${product.id}'),
+          value: () => deletePantryProduct(outer, ref, product),
+          child: Text(l.delete),
+        ),
       ],
     );
   }
@@ -996,6 +1020,11 @@ Future<void> showPantryDetails(
                 ? null
                 : numericDate(DateTime.parse(item.expiresOn!), formats),
           ),
+          if (item.purchasedOn case final bought?)
+            line(
+              l.pantryPurchased,
+              numericDate(DateTime.parse(bought), formats),
+            ),
           line(
             l.pantryMinQuantity,
             item.minQuantity == null

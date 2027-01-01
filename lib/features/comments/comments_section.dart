@@ -4,53 +4,62 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/db/database.dart';
 import '../../core/look/clock.dart';
-import '../../core/tasks/task_comments.dart';
+import '../../core/comments/comments.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
-import 'tasks_screen.dart' show membersProvider;
+import '../tasks/tasks_screen.dart' show membersProvider;
 
 /// What to tell the person when a comment could not be read or written.
-String taskCommentErrorText(AppLocalizations l, TaskCommentException e) =>
-    switch (e.failure) {
-      TaskCommentFailure.offline => l.adminErrorOffline,
-      TaskCommentFailure.taskGone => l.taskCommentTaskGone,
-      TaskCommentFailure.commentGone => l.taskCommentGone,
-      TaskCommentFailure.notAllowed => l.taskCommentNotAllowed,
-      TaskCommentFailure.ended => l.taskCommentSignedOut,
-      TaskCommentFailure.refused => switch (e.detail) {
-        final detail? => l.accountErrorRefusedDetail(detail),
-        null => l.accountErrorRefused,
-      },
-    };
+String commentErrorText(
+  AppLocalizations l,
+  CommentException e, [
+  CommentPlace place = CommentPlace.task,
+]) => switch (e.failure) {
+  CommentFailure.offline => l.adminErrorOffline,
+  CommentFailure.recordGone => switch (place) {
+    CommentPlace.task => l.taskCommentTaskGone,
+    CommentPlace.event => l.eventCommentEventGone,
+  },
+  CommentFailure.commentGone => l.taskCommentGone,
+  CommentFailure.notAllowed => l.taskCommentNotAllowed,
+  CommentFailure.ended => l.taskCommentSignedOut,
+  CommentFailure.refused => switch (e.detail) {
+    final detail? => l.accountErrorRefusedDetail(detail),
+    null => l.accountErrorRefused,
+  },
+};
 
-/// The comments of a task the server knows, read when the form opens and
+/// The comments of a record the server knows, read when the page opens and
 /// after each change made here. Only with a connection.
-class TaskCommentsSection extends ConsumerStatefulWidget {
-  const TaskCommentsSection({
+class CommentsSection extends ConsumerStatefulWidget {
+  const CommentsSection({
     super.key,
-    required this.taskId,
+    this.place = CommentPlace.task,
+    required this.recordId,
     required this.canWrite,
     required this.me,
   });
 
-  /// The task's id on the server.
-  final int taskId;
+  final CommentPlace place;
 
-  /// Whether the person may write tasks; then also comments, locked or not.
+  /// The record's id on the server.
+  final int recordId;
+
+  /// Whether the person may write in the area; then also comments, whoever
+  /// the record belongs to.
   final bool canWrite;
 
   /// The signed-in person: their own comments can be changed and removed.
   final int? me;
 
   @override
-  ConsumerState<TaskCommentsSection> createState() =>
-      _TaskCommentsSectionState();
+  ConsumerState<CommentsSection> createState() => _CommentsSectionState();
 }
 
-class _TaskCommentsSectionState extends ConsumerState<TaskCommentsSection> {
+class _CommentsSectionState extends ConsumerState<CommentsSection> {
   final _field = TextEditingController();
-  List<TaskComment>? _comments;
-  TaskCommentException? _loadError;
+  List<Comment>? _comments;
+  CommentException? _loadError;
   var _loading = false;
   var _sending = false;
   String? _sendError;
@@ -59,7 +68,10 @@ class _TaskCommentsSectionState extends ConsumerState<TaskCommentsSection> {
   /// again after no answer does not write it twice.
   ({String text, String key})? _pending;
 
-  TaskComments get _service => ref.read(taskCommentsProvider);
+  Comments get _service => ref.read(switch (widget.place) {
+    CommentPlace.task => taskCommentsProvider,
+    CommentPlace.event => eventCommentsProvider,
+  });
 
   @override
   void initState() {
@@ -77,13 +89,13 @@ class _TaskCommentsSectionState extends ConsumerState<TaskCommentsSection> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final comments = await _service.list(widget.taskId);
+      final comments = await _service.list(widget.recordId);
       if (!mounted) return;
       setState(() {
         _comments = comments;
         _loadError = null;
       });
-    } on TaskCommentException catch (e) {
+    } on CommentException catch (e) {
       if (!mounted) return;
       setState(() => _loadError = e);
     } finally {
@@ -103,14 +115,16 @@ class _TaskCommentsSectionState extends ConsumerState<TaskCommentsSection> {
       _sendError = null;
     });
     try {
-      await _service.add(widget.taskId, text, key: pending.key);
+      await _service.add(widget.recordId, text, key: pending.key);
       if (!mounted) return;
       _field.clear();
       _pending = null;
       await _load();
-    } on TaskCommentException catch (e) {
+    } on CommentException catch (e) {
       if (!mounted) return;
-      setState(() => _sendError = taskCommentErrorText(context.l10n, e));
+      setState(
+        () => _sendError = commentErrorText(context.l10n, e, widget.place),
+      );
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -119,7 +133,7 @@ class _TaskCommentsSectionState extends ConsumerState<TaskCommentsSection> {
   void _tell(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
-  Future<void> _edit(TaskComment comment) async {
+  Future<void> _edit(Comment comment) async {
     final l = context.l10n;
     final text = await showDialog<String>(
       context: context,
@@ -129,14 +143,14 @@ class _TaskCommentsSectionState extends ConsumerState<TaskCommentsSection> {
       return;
     }
     try {
-      await _service.edit(widget.taskId, comment.id, text);
-    } on TaskCommentException catch (e) {
-      if (mounted) _tell(taskCommentErrorText(l, e));
+      await _service.edit(widget.recordId, comment.id, text);
+    } on CommentException catch (e) {
+      if (mounted) _tell(commentErrorText(l, e, widget.place));
     }
     if (mounted) await _load();
   }
 
-  Future<void> _remove(TaskComment comment) async {
+  Future<void> _remove(Comment comment) async {
     final l = context.l10n;
     final sure = await showDialog<bool>(
       context: context,
@@ -156,10 +170,10 @@ class _TaskCommentsSectionState extends ConsumerState<TaskCommentsSection> {
     );
     if (sure != true) return;
     try {
-      await _service.remove(widget.taskId, comment.id);
+      await _service.remove(widget.recordId, comment.id);
       if (mounted) _tell(l.taskCommentDeleted);
-    } on TaskCommentException catch (e) {
-      if (mounted) _tell(taskCommentErrorText(l, e));
+    } on CommentException catch (e) {
+      if (mounted) _tell(commentErrorText(l, e, widget.place));
     }
     if (mounted) await _load();
   }
@@ -201,11 +215,11 @@ class _TaskCommentsSectionState extends ConsumerState<TaskCommentsSection> {
           )
         else if (loadError != null && (comments == null || !_loading)) ...[
           Text(
-            loadError.failure == TaskCommentFailure.offline
+            loadError.failure == CommentFailure.offline
                 ? l.adminErrorOffline
                 : comments == null
                 ? l.taskCommentsLoadError
-                : taskCommentErrorText(l, loadError),
+                : commentErrorText(l, loadError, widget.place),
             style: TextStyle(color: theme.colorScheme.error),
           ),
           Align(
@@ -263,7 +277,7 @@ class _TaskCommentsSectionState extends ConsumerState<TaskCommentsSection> {
 
   Widget _comment(
     AppLocalizations l,
-    TaskComment comment,
+    Comment comment,
     List<MemberRow> members,
   ) {
     final theme = Theme.of(context);

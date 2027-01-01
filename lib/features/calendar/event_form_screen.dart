@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:collection/collection.dart';
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/server_since.dart';
 import '../../core/calendar/event_attachment.dart';
 import '../../core/calendar/event_draft.dart';
 import '../../core/calendar/event_editor.dart';
@@ -39,6 +39,9 @@ import 'calendar_providers.dart';
 import 'event_icon_sheet.dart';
 import 'event_repeat_sheet.dart';
 import '../../core/calendar/sync_targets.dart';
+import '../../core/quick_add/quick_add.dart';
+import '../../core/time/clock.dart';
+import '../quick_add/quick_title.dart';
 
 /// Creates an appointment or changes one. Saving needs a connection; without
 /// one the form keeps what was entered and says why it cannot save.
@@ -49,14 +52,23 @@ class EventFormScreen extends ConsumerStatefulWidget {
   const EventFormScreen({
     super.key,
     this.day,
+    this.people,
     this.eventId,
     this.occurrence = '',
     this.scope = EventScope.single,
     this.opened,
+    this.copyId,
   });
 
   /// For a new appointment: the day chosen in the calendar.
   final String? day;
+
+  /// For a new appointment opened for somebody: the people it starts with.
+  final List<int>? people;
+
+  /// For a new one that is a copy: the original, with [occurrence] and
+  /// [opened] as for an existing one.
+  final int? copyId;
 
   /// For an existing one: its row, as the page of the appointment knows it.
   final int? eventId;
@@ -83,6 +95,17 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
 
   /// What went wrong at the last try, said above the form until the next.
   String? _notice;
+
+  late final _quick = QuickTitle(
+    title: _title,
+    read: (text) => parseQuickDateTime(
+      text,
+      locale: context.l10n.localeName,
+      today: ref.read(clockProvider),
+      dayFirst: householdFormats.date.startsWith('dmy'),
+    ),
+    fill: (found) => _change((draft) => withQuickTitle(draft, found)),
+  );
 
   bool get _isNew => widget.eventId == null;
 
@@ -132,9 +155,15 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     );
     if (source == null || !mounted) return;
     final device = ref.read(documentSourceProvider);
+    final types = attachmentTypes(
+      openDocument: await ref
+          .read(serverSinceProvider((2, 104)).future)
+          .catchError((Object _) => false),
+    );
+    if (!mounted) return;
     final got = source == ReceiptSource.photo
         ? await device.photo()
-        : await device.pick(eventAttachmentTypes.toList(), max: 1);
+        : await device.pick(types.toList(), max: 1);
     _dropped.addAll(got.files);
     if (!mounted) return;
     if (got.failure case final failure?) {
@@ -150,7 +179,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       maxSize = null;
     }
     if (!mounted) return;
-    final fault = attachmentFault(file, maxSize: maxSize);
+    final fault = attachmentFault(file, types: types, maxSize: maxSize);
     setState(() {
       _attachmentNote = switch (fault) {
         AttachmentFault.type => l.eventAttachmentWrongType,
@@ -244,7 +273,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   }
 
   Future<CalendarEventRow?> _heldRow() async {
-    final id = widget.eventId;
+    final id = widget.eventId ?? widget.copyId;
     if (id == null) return null;
     final db = ref.read(databaseProvider);
     final row =
@@ -260,7 +289,9 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     final loader = ref.read(eventFormLoaderProvider);
     final writer = ref.read(eventWriterProvider);
     if (loader == null || writer == null) return;
-    final held = await _heldRow();
+    final row = await _heldRow();
+    final held = _isNew ? null : row;
+    final original = _isNew ? row : null;
     // Times in the form are worked out with the household's zone, so the
     // form waits until the device has said whether it knows one.
     String? zone;
@@ -277,14 +308,16 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       loader: loader,
       writer: writer,
       held: held,
+      copyOf: original,
       scope: held == null ? EventScope.single : widget.scope,
       day: widget.day,
+      people: widget.people,
       zone: zone,
       defaults: defaults,
       me: ref.read(authProvider).value?.account.user.id,
     );
     // An appointment the device knows nothing of cannot be edited.
-    if (!_isNew && held == null) {
+    if (row == null && (!_isNew || widget.copyId != null)) {
       if (mounted) setState(() => _closing = true);
       return;
     }
@@ -305,14 +338,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   void _change(EventDraft Function(EventDraft draft) change) {
     final editor = _editor;
     if (editor == null) return;
-    setState(() {
-      final people = editor.draft.assignees;
-      editor.draft = change(editor.draft);
-      // Until the person chooses a sync target, it follows the people.
-      if (!const ListEquality<int>().equals(people, editor.draft.assignees)) {
-        editor.followPeople();
-      }
-    });
+    setState(() => editor.edit(change));
   }
 
   // ---------------------------------------------------------------- saving
@@ -340,6 +366,8 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       setState(() => _showProblems = true);
       return;
     }
+    // What the title says goes into the fields first, to be seen.
+    if (_isNew && editor.pending == null && _quick.takeBeforeSaving()) return;
 
     // An own series that only goes as a whole asks first, as the web app
     // does; one of a connected calendar is saved as before.
@@ -476,11 +504,13 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
 
   Future<void> _pickStartDay() async {
     final picked = await _pickDay(_editor!.draft.start);
+    if (picked != null) _quick.touched();
     if (picked != null) _change((draft) => withStart(draft, picked));
   }
 
   Future<void> _pickStartTime() async {
     final picked = await _pickTime(_editor!.draft.start);
+    if (picked != null) _quick.touched();
     if (picked != null) _change((draft) => withStart(draft, picked));
   }
 
@@ -494,12 +524,14 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       draft.end ?? _proposedEnd(draft),
       notBefore: draft.start,
     );
+    if (picked != null) _quick.touched();
     if (picked != null) _change((draft) => draft.withEnd(picked));
   }
 
   Future<void> _pickEndTime() async {
     final draft = _editor!.draft;
     final picked = await _pickTime(draft.end ?? _proposedEnd(draft));
+    if (picked != null) _quick.touched();
     if (picked != null) _change((draft) => draft.withEnd(picked));
   }
 
@@ -515,6 +547,8 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       builder: (context) => EventRepeatSheet(
         repeat: editor.draft.repeat,
         startDay: dayOfClock(editor.draft.start),
+        ruleDay: editor.ruleDay,
+        offersMonthWeekday: editor.data?.offersMonthWeekday ?? false,
         offersNone: editor.offersNoRepeat,
       ),
     );
@@ -711,15 +745,27 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
           counterText: '',
           border: const OutlineInputBorder(),
         ),
-        onChanged: (text) => _change((draft) => draft.copyWith(title: text)),
+        onChanged: (text) {
+          _quick.typed();
+          _change((draft) => draft.copyWith(title: text));
+        },
       ),
+      if (_isNew)
+        QuickTitleLine(
+          quick: _quick,
+          hint: l.quickAddEventHint,
+          onTake: _quick.take,
+        ),
       const SizedBox(height: 4),
       SwitchListTile(
         contentPadding: const EdgeInsets.only(left: 4),
         secondary: const Icon(Icons.wb_sunny_outlined),
         title: Text(l.eventAllDay),
         value: draft.allDay,
-        onChanged: (value) => _change((draft) => withAllDay(draft, value)),
+        onChanged: (value) {
+          _quick.touched();
+          _change((draft) => withAllDay(draft, value));
+        },
       ),
       _WhenRow(
         icon: Icons.schedule,
@@ -801,7 +847,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
         ),
       ),
       const SizedBox(height: 16),
-      ..._look(draft, note),
+      ..._look(editor, note),
       ..._attachment(editor),
       if (editor.showsCalendar && !editor.draft.target.leavesOwnCalendar) ...[
         const SizedBox(height: 16),
@@ -829,13 +875,14 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     _change((draft) => draft.copyWith(icon: chosen));
   }
 
-  /// Colour, icon and countdown, as the web app offers them.
+  /// Colour, icon, countdown and thin band, as the web app offers them.
   List<Widget> _look(
-    EventDraft draft,
+    EventEditor editor,
     Widget Function(String text, {Color? color}) note,
   ) {
     final l = context.l10n;
     final theme = Theme.of(context);
+    final draft = editor.draft;
     final icon = eventIconName(draft.icon);
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -877,6 +924,16 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
         value: draft.countdown,
         onChanged: (on) => _change((draft) => draft.copyWith(countdown: on)),
       ),
+      if (editor.data?.offersMarker ?? false)
+        SwitchListTile(
+          key: const ValueKey('event marker'),
+          contentPadding: const EdgeInsets.only(left: 4),
+          secondary: const Icon(Icons.horizontal_rule),
+          title: Text(l.eventMarkerToggle),
+          subtitle: Text(l.eventMarkerHint),
+          value: draft.marker,
+          onChanged: (on) => _change((draft) => draft.copyWith(marker: on)),
+        ),
     ];
   }
 

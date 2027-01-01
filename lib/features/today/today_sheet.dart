@@ -103,8 +103,7 @@ TodaySheet composeToday({
               task,
         ]
       : <TaskRow>[];
-  // Earlier dates sort first, so what is overdue leads.
-  due.sort(compareTasksByDue);
+  due.sort(tasksByDueOn(today));
 
   final open = canReadShopping
       ? [

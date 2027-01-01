@@ -27,15 +27,16 @@ The pictures show the German version. The family in them is made up.
 ## What it does
 
 - **Today at a glance.** Appointments, tasks that are due, waste collection and open shopping on one page. The section “Family” shows what everyone is up to today.
-- **Shared calendar.** Month, week, day or list, with a colour for each person. Single appointments and series, with public and school holidays.
-- **Tasks for everyone.** Assign people, set due dates, repeat tasks and add subtasks. Tasks that take turns. Points and rewards for children.
-- **Shopping and kitchen.** Shared shopping lists, sorted by category. Meal plan, recipes and pantry. Ingredients go from the meal plan to the shopping list.
-- **Everything else.** Notes, contacts, birthdays, documents, waste collection, shift schedule, budget, inventory, housekeeping and health. The app shows the areas your household uses in Yuvomi.
+- **Shared calendar.** Month, week, day or list, with a colour for each person. See the week with a column for each person too. Single appointments and series, with public holidays, school holidays and anniversaries, plus comments.
+- **Tasks for everyone.** Type “Pay taxes tomorrow at 9”, and day and time are filled in. Assign people, set due dates, repeat tasks and add subtasks. Routines and templates. Tasks that take turns. Points and rewards for children.
+- **Shopping and kitchen.** Shared shopping lists, sorted by category. Meal plan, recipes, from a website too, and pantry. Ingredients go from the meal plan to the shopping list.
+- **Budget.** Expenses, subscriptions and loans, shared expenses and your bank’s CSV file.
+- **Everything else.** Notes, contacts, birthdays, documents, waste collection, shift schedule, inventory, housekeeping and health. The app shows the areas your household uses in Yuvomi.
 - **Works without a connection.** Read and change shopping lists and tasks offline. The calendar and much more can be read. Once you are back online, the app syncs.
 - **Reminders from your phone.** Reminders for appointments and tasks come straight from the device, even offline and with the app closed.
 - **On your home screen.** On Android the widget “Today” shows the day, and the app icon opens a new task, appointment or the shopping list directly.
 
-axTop Family is available in English and German, for phones and tablets, with a light and a dark design. It runs on Android 7 or later and on iOS 15 or later.
+axTop Family is available in English and German, for phones and tablets, with a light and a dark design. It runs on Android 7 or later and on iOS 15 or later. Some features need a recent Yuvomi server.
 
 ## Your data stays with you
 

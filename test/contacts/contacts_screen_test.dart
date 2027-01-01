@@ -27,6 +27,7 @@ import 'package:yuvomi_mobile/features/documents/documents_providers.dart';
 import 'package:yuvomi_mobile/l10n/app_localizations.dart';
 import 'package:yuvomi_mobile/core/members/member_pictures.dart';
 
+import '../support/clipboard.dart';
 import '../support/memory_session_store.dart';
 
 /// Keeps which contacts were handed out, and answers as it is told.
@@ -556,6 +557,40 @@ void main() {
           'geo:0,0?q=Parkstra%C3%9Fe%2012%2C%2050667%20K%C3%B6ln',
         ],
       );
+      expect(find.textContaining('nichts öffnen'), findsNothing);
+    });
+
+    testWidgets('an address is copied as it stands; one with a link opens '
+        'no maps app', (tester) async {
+      final copied = copiedIn(tester);
+      final opened = <Uri>[];
+      await show(
+        tester,
+        ContactView(
+          contact: Contact.fromRow({
+            'id': 30,
+            'name': 'Büro',
+            'category': 'misc',
+            'addresses': [
+              {'street': 'Parkstraße 12', 'city': 'Köln'},
+              {'street': 'https://meet.example/a'},
+            ],
+          })!,
+          open: (uri) async {
+            opened.add(uri);
+            return true;
+          },
+        ),
+      );
+
+      await tester.tap(find.byTooltip('Adresse Parkstraße 12, Köln kopieren'));
+      await tester.pump();
+      expect(copied, ['Parkstraße 12\nKöln']);
+      expect(find.text('Adresse kopiert'), findsOneWidget);
+
+      await tester.tap(find.text('https://meet.example/a'));
+      await tester.pump();
+      expect(opened, isEmpty);
       expect(find.textContaining('nichts öffnen'), findsNothing);
     });
 

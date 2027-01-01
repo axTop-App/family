@@ -148,7 +148,7 @@ void main() {
                 builder: (context) => ContactCategorySheet(
                   category: category,
                   label: label,
-                  onSave: (name, color) async {
+                  onSave: (name, color, _) async {
                     saved?.add((name, color));
                     return answer;
                   },

@@ -31,6 +31,20 @@ class WallTimer extends AsyncNotifier<DateTime?> {
         .setWallTimer(ends.millisecondsSinceEpoch);
   }
 
+  /// A minute more: 6 minutes are 5 and one tap. Where the time is up just
+  /// as the tap comes, the minute counts from [now].
+  Future<DateTime?> extend(DateTime now) async {
+    final ends = state.value;
+    if (ends == null) return null;
+    final from = ends.isAfter(now) ? ends : now.toUtc();
+    final later = from.add(const Duration(minutes: 1));
+    state = AsyncData(later);
+    await ref
+        .read(sessionStoreProvider)
+        .setWallTimer(later.millisecondsSinceEpoch);
+    return later;
+  }
+
   /// Ends it: cancelled and turned off go the same way.
   Future<void> clear() async {
     state = const AsyncData(null);
@@ -41,6 +55,10 @@ class WallTimer extends AsyncNotifier<DateTime?> {
 final wallTimerProvider = AsyncNotifierProvider<WallTimer, DateTime?>(
   WallTimer.new,
 );
+
+/// How often it rings once the time is up, until somebody turns it off:
+/// three tones are easily missed across the kitchen.
+const chimeEvery = 10;
 
 /// What the timer shows.
 sealed class WallTimerState {

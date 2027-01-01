@@ -342,6 +342,39 @@ String? labFlag(num? value, num? low, num? high) {
   return 'normal';
 }
 
+/// Where a value stands to its reference, as shares (0 to 1) of a bar.
+typedef LabPosition = ({double from, double to, double point});
+
+/// The reference takes the same place in every bar, so that the values of a
+/// report read against each other: the middle half with two ends, all up to
+/// three quarters with only an upper one, all from one quarter with only a
+/// lower one. A value far outside stays at the edge. `null` without a value,
+/// without a reference, or with one that spans nothing.
+LabPosition? labPosition(num? value, num? low, num? high) {
+  if (value == null) return null;
+  // The point keeps its whole circle inside the bar.
+  double at(double share) => share.clamp(0.04, 0.96);
+  return switch ((low, high)) {
+    (final low?, final high?) when high > low => (
+      from: 0.25,
+      to: 0.75,
+      point: at(0.25 + (value - low) / (high - low) / 2),
+    ),
+    // One end has no width of its own: the scale starts at zero.
+    (null, final high?) when high > 0 => (
+      from: 0,
+      to: 0.75,
+      point: at(value / high * 0.75),
+    ),
+    (final low?, null) when low > 0 => (
+      from: 0.25,
+      to: 1,
+      point: at(value / low * 0.25),
+    ),
+    _ => null,
+  };
+}
+
 /// One point of the course of an analyte.
 class LabPoint {
   const LabPoint({

@@ -115,15 +115,41 @@ void main() {
       );
       // What the form cannot show stays word for word, with its name.
       expect(
-        repeatOf('RRULE:FREQ=MONTHLY;BYDAY=2TU'),
-        const ForeignRepeat('RRULE:FREQ=MONTHLY;BYDAY=2TU'),
+        repeatOf('RRULE:FREQ=MONTHLY;BYDAY=2TU,3TU'),
+        const ForeignRepeat('RRULE:FREQ=MONTHLY;BYDAY=2TU,3TU'),
       );
+    });
+
+    test('names a weekday of the month, in either way of writing', () {
+      const third = RuleRepeat(RepeatFreq.monthly, nth: MonthWeekday(3, 'SU'));
+      expect(ruleOf(third), 'FREQ=MONTHLY;BYDAY=3SU');
+      for (final rule in [
+        'FREQ=MONTHLY;BYDAY=3SU',
+        'FREQ=MONTHLY;BYDAY=+3SU',
+        'FREQ=MONTHLY;BYDAY=SU;BYSETPOS=3',
+      ]) {
+        expect(repeatOf(rule), third, reason: rule);
+      }
+      const last = RuleRepeat(
+        RepeatFreq.monthly,
+        interval: 2,
+        nth: MonthWeekday(-1, 'FR'),
+        count: 4,
+      );
+      expect(ruleOf(last), 'FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR;COUNT=4');
+      expect(repeatOf(ruleOf(last)), last);
     });
 
     test('the form cannot show is foreign and stays as it is', () {
       for (final rule in [
         'FREQ=MONTHLY;BYDAY=MO',
-        'FREQ=MONTHLY;BYDAY=1MO',
+        'FREQ=MONTHLY;BYDAY=5MO',
+        'FREQ=MONTHLY;BYDAY=-2MO',
+        'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=5',
+        'FREQ=MONTHLY;BYDAY=2MO;BYSETPOS=1',
+        'FREQ=MONTHLY;BYDAY=2MO;BYMONTHDAY=-1',
+        'FREQ=WEEKLY;BYDAY=2MO',
+        'FREQ=WEEKLY;BYDAY=MO;BYSETPOS=1',
         'FREQ=MONTHLY;BYMONTHDAY=15',
         'FREQ=WEEKLY;BYMONTHDAY=-1',
         'FREQ=WEEKLY;BYDAY=MO,MO',
@@ -141,6 +167,65 @@ void main() {
         expect(repeatOf(rule), ForeignRepeat(rule), reason: rule);
         expect(ruleOf(repeatOf(rule)), rule, reason: rule);
       }
+    });
+  });
+
+  group('a weekday of the month', () {
+    test('is proposed by the day; a fifth is the last', () {
+      expect(monthWeekdayOf('2026-12-17'), const MonthWeekday(3, 'TH'));
+      expect(monthWeekdayOf('2026-12-31'), const MonthWeekday(-1, 'TH'));
+      expect(monthWeekdayOf('2026-12-25'), const MonthWeekday(4, 'FR'));
+      expect(
+        monthWeekdayOf('2026-12-25', preferLast: true),
+        const MonthWeekday(-1, 'FR'),
+      );
+      expect(monthWeekdayOf('2026-02-30'), isNull);
+    });
+
+    test('falls on a day of every month, past the end of the year too', () {
+      expect(
+        monthWeekdayIn(2027, 2, const MonthWeekday(1, 'MO')),
+        '2027-02-01',
+      );
+      expect(
+        monthWeekdayIn(2027, 2, const MonthWeekday(-1, 'SU')),
+        '2027-02-28',
+      );
+      expect(
+        monthWeekdayIn(2026, 14, const MonthWeekday(4, 'SA')),
+        '2027-02-27',
+      );
+      expect(
+        monthWeekdayIn(2026, 12, const MonthWeekday(-1, 'TH')),
+        '2026-12-31',
+      );
+    });
+
+    test('begins in the month of the start, else an interval later', () {
+      const third = MonthWeekday(3, 'TH');
+      expect(firstMonthWeekday('2027-01-01', third), '2027-01-21');
+      expect(firstMonthWeekday('2027-01-21', third), '2027-01-21');
+      expect(firstMonthWeekday('2027-01-22', third), '2027-02-18');
+      expect(firstMonthWeekday('2027-01-22', third, 3), '2027-04-15');
+    });
+
+    test('moves along with a start that met it, and only then', () {
+      const third = MonthWeekday(3, 'TH');
+      expect(
+        followedMonthWeekday(third, '2026-12-17', '2026-12-08'),
+        const MonthWeekday(2, 'TU'),
+      );
+      // Meant differently from the start: stays.
+      expect(followedMonthWeekday(third, '2026-12-16', '2026-12-08'), third);
+      // The last stays the last where the new day is one.
+      expect(
+        followedMonthWeekday(
+          const MonthWeekday(-1, 'TH'),
+          '2026-12-31',
+          '2026-12-25',
+        ),
+        const MonthWeekday(-1, 'FR'),
+      );
     });
   });
 

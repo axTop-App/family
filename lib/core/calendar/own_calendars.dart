@@ -3,6 +3,8 @@
 
 import 'dart:async';
 
+import 'package:collection/collection.dart';
+
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../api/server_version.dart';
@@ -13,6 +15,46 @@ const ownCalendarNameMax = 80;
 /// The colour the web app gives a new calendar (`USER_COLOR_DEFAULT`).
 const ownCalendarColorDefault = '#0891B2';
 
+/// What a new appointment in a calendar starts with: its people and who
+/// sees it. It changes nothing about those there are.
+class NewEventPresets {
+  const NewEventPresets({this.people = const [], this.visibility = 'all'});
+
+  /// Ids of household members, in the order they were chosen.
+  final List<int> people;
+
+  /// `all`, `assignees` or `private`.
+  final String visibility;
+
+  static NewEventPresets? of(Map<String, dynamic> row) {
+    final visibility = row['default_visibility'];
+    if (visibility is! String) return null;
+    final people = row['default_assignee_user_ids'];
+    return NewEventPresets(
+      people: [if (people is List) ...people.whereType<int>()],
+      visibility: visibility,
+    );
+  }
+
+  /// Without people who are not among [members].
+  NewEventPresets among(Set<int> members) => NewEventPresets(
+    people: [
+      for (final id in people)
+        if (members.contains(id)) id,
+    ],
+    visibility: visibility,
+  );
+
+  /// What a change from [shown] to this sends. Compared is with what the
+  /// person saw: somebody no longer in the household does not fall out by
+  /// a change of the name.
+  Map<String, Object> changeFrom(NewEventPresets shown) => {
+    if (!const SetEquality<int>().equals(people.toSet(), shown.people.toSet()))
+      'default_assignee_user_ids': people,
+    if (visibility != shown.visibility) 'default_visibility': visibility,
+  };
+}
+
 /// One of the household's own calendars.
 class OwnCalendar {
   const OwnCalendar({
@@ -21,6 +63,7 @@ class OwnCalendar {
     required this.color,
     this.isDefault = false,
     this.eventCount = 0,
+    this.newEvents,
   });
 
   final int id;
@@ -36,6 +79,10 @@ class OwnCalendar {
   /// How many appointments stand in it, a series once.
   final int eventCount;
 
+  /// What new appointments in it start with; `null` where the server keeps
+  /// none (before v2.104.0).
+  final NewEventPresets? newEvents;
+
   static OwnCalendar? of(Object? row) {
     if (row is! Map<String, dynamic>) return null;
     final id = row['id'];
@@ -49,6 +96,7 @@ class OwnCalendar {
       color: color is String ? color : '#007AFF',
       isDefault: row['is_default'] == true || row['is_default'] == 1,
       eventCount: count is int ? count : 0,
+      newEvents: NewEventPresets.of(row),
     );
   }
 }
@@ -134,24 +182,32 @@ class OwnCalendarWriter {
     String name,
     String color, {
     required String key,
+    NewEventPresets newEvents = const NewEventPresets(),
   }) => _send(
     () => api.post(
       '/calendar/calendars',
-      body: {'name': name.trim(), 'color': color},
+      body: {
+        'name': name.trim(),
+        'color': color,
+        ...newEvents.changeFrom(const NewEventPresets()),
+      },
       idempotencyKey: key,
     ),
   );
 
-  /// Gives [calendar] another [name] or [color]; sends only what changed,
+  /// Gives [calendar] another [name] or [color], and new appointments what
+  /// [newEvents] says; sends only what changed,
   /// and nothing where nothing did.
   Future<OwnCalendarFailure?> change(
     OwnCalendar calendar, {
     required String name,
     required String color,
+    Map<String, Object> newEvents = const {},
   }) async {
     final body = {
       if (name.trim() != calendar.name) 'name': name.trim(),
       if (color.toUpperCase() != calendar.color.toUpperCase()) 'color': color,
+      ...newEvents,
     };
     if (body.isEmpty) return null;
     return _send(

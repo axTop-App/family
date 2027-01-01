@@ -38,7 +38,7 @@ class SearchHit {
     this.allDay = false,
     this.birthdayName,
     this.birthdayDate,
-    this.nameDay = false,
+    this.birthdayKind,
     this.listId,
     this.dosage,
     this.performedAt,
@@ -70,7 +70,7 @@ class SearchHit {
       },
       birthdayName: text('birthday_name'),
       birthdayDate: text('birthday_date'),
-      nameDay: json['birthday_event_kind'] == 'name_day',
+      birthdayKind: text('birthday_event_kind'),
       listId: switch (json['list_id']) {
         final int list => list,
         _ => null,
@@ -103,7 +103,10 @@ class SearchHit {
   final bool allDay;
   final String? birthdayName;
   final String? birthdayDate;
-  final bool nameDay;
+
+  /// As the server writes it into the appointment: a birthday, a name day
+  /// or another yearly day.
+  final String? birthdayKind;
 
   /// Shopping: the list of the item.
   final int? listId;

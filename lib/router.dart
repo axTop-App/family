@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/tasks/task_filter.dart';
 import 'core/widgets/bar_labels.dart';
 import 'core/widgets/keyboard_rest.dart';
 import 'core/account/area_order.dart' show areaName, kitchen;
@@ -49,10 +50,12 @@ import 'core/budget/budget.dart';
 import 'features/budget/budget_account_form_screen.dart';
 import 'features/budget/budget_accounts_screen.dart';
 import 'features/budget/budget_form_screen.dart';
+import 'features/budget/budget_import_screen.dart';
 import 'features/budget/budget_categories_screen.dart';
 import 'features/budget/budget_loan_form_screen.dart';
 import 'features/budget/budget_loans_screen.dart';
 import 'features/budget/budget_subscription_form_screen.dart';
+import 'features/budget/budget_subscription_history_screen.dart';
 import 'features/budget/budget_subscription_meta_screen.dart';
 import 'features/budget/split_expense_form_screen.dart';
 import 'features/budget/split_group_form_screen.dart';
@@ -157,12 +160,14 @@ import 'features/waste/waste_types_screen.dart';
 import 'features/shopping/shopping_categories_screen.dart';
 import 'features/shopping/shopping_list_screen.dart';
 import 'features/shopping/shopping_stores_screen.dart';
+import 'features/shopping/usual_ingredients_screen.dart';
 import 'features/shopping/shopping_lists_screen.dart';
 import 'features/tasks/task_archive_screen.dart';
 import 'features/tasks/task_categories_screen.dart';
 import 'features/tasks/task_history_screen.dart';
 import 'features/tasks/task_screen.dart';
 import 'features/tasks/task_tags_screen.dart';
+import 'features/tasks/task_templates_screen.dart';
 import 'features/tasks/tasks_screen.dart';
 import 'features/today/today_screen.dart';
 import 'features/today/wall_surface.dart' show leaveWall;
@@ -249,8 +254,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'new',
                     parentNavigatorKey: _rootKey,
-                    builder: (context, state) =>
-                        EventFormScreen(day: state.uri.queryParameters['day']),
+                    builder: (context, state) => EventFormScreen(
+                      day: state.uri.queryParameters['day'],
+                      people: peopleOfRoute(state.uri.queryParameters['for']),
+                      copyId: int.tryParse(
+                        state.uri.queryParameters['copy'] ?? '',
+                      ),
+                      occurrence: state.uri.queryParameters['occ'] ?? '',
+                      opened: switch (state.extra) {
+                        final CalendarEventRow row => row,
+                        _ => null,
+                      },
+                    ),
                   ),
                   GoRoute(
                     path: 'search',
@@ -321,7 +336,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'new',
                     parentNavigatorKey: _rootKey,
-                    builder: (context, state) => const TaskScreen(),
+                    builder: (context, state) => TaskScreen(
+                      startsAsRoutine:
+                          state.uri.queryParameters['routine'] == '1',
+                    ),
                   ),
                   GoRoute(
                     path: 'archive',
@@ -331,12 +349,22 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'history',
                     parentNavigatorKey: _rootKey,
-                    builder: (context, state) => const TaskHistoryScreen(),
+                    builder: (context, state) => TaskHistoryScreen(
+                      selection: switch (state.extra) {
+                        final TaskSelection selection => selection,
+                        _ => const TaskSelection(),
+                      },
+                    ),
                   ),
                   GoRoute(
                     path: 'tags',
                     parentNavigatorKey: _rootKey,
                     builder: (context, state) => const TaskTagsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'templates',
+                    parentNavigatorKey: _rootKey,
+                    builder: (context, state) => const TaskTemplatesScreen(),
                   ),
                   GoRoute(
                     path: 'categories',
@@ -374,6 +402,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'stores',
                     parentNavigatorKey: _rootKey,
                     builder: (context, state) => const ShoppingStoresScreen(),
+                  ),
+                  GoRoute(
+                    path: 'usual',
+                    parentNavigatorKey: _rootKey,
+                    builder: (context, state) => const UsualIngredientsScreen(),
                   ),
                   GoRoute(
                     path: 'categories',
@@ -1031,6 +1064,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ),
                   ),
                   GoRoute(
+                    path: 'budget/import',
+                    parentNavigatorKey: _rootKey,
+                    builder: (context, state) => const BudgetImportScreen(),
+                  ),
+                  GoRoute(
                     path: 'budget/search',
                     parentNavigatorKey: _rootKey,
                     builder: (context, state) => const BudgetSearchScreen(),
@@ -1155,6 +1193,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                         state.pathParameters['subscriptionId']!,
                       ),
                     ),
+                  ),
+                  GoRoute(
+                    path: 'budget/subscriptions/:subscriptionId/history',
+                    parentNavigatorKey: _rootKey,
+                    builder: (context, state) =>
+                        BudgetSubscriptionHistoryScreen(
+                          subscriptionId: int.parse(
+                            state.pathParameters['subscriptionId']!,
+                          ),
+                        ),
                   ),
                   GoRoute(
                     path: 'budget/stats',

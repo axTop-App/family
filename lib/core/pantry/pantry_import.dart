@@ -58,6 +58,9 @@ const _unitWords = {
   'portionen': 'portion',
 };
 
+/// Whether [word], in lower case and without its dot, names a unit.
+bool isUnitWord(String word) => _unitWords.containsKey(word);
+
 /// The amount and unit in the free text of a shopping item: "500 g",
 /// "1,5 kg", "3 Dosen". Where it says no amount, or one that cannot be
 /// read for certain, it is one piece. [decimal] is the separator of the

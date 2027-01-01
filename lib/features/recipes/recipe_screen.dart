@@ -10,13 +10,17 @@ import 'package:uuid/uuid.dart';
 import '../../core/recipes/recipes_held.dart';
 import '../../core/widgets/pull_to_sync.dart';
 import '../../core/auth/auth_controller.dart';
+import '../../core/health/health.dart' show healthArea;
+import '../../core/health/nutrition.dart' show nutrients;
 import '../../core/pantry/pantry.dart' show pantryModule;
 import '../../core/recipes/recipe_scaling.dart';
 import '../../core/recipes/recipes.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/widgets/common.dart';
 import 'recipe_image.dart';
+import '../health/nutrition_pane.dart' show nutrientLabel, nutrientUnit;
 import '../meals/plan_recipe.dart';
+import 'ate_recipe.dart';
 import 'recipe_pantry_link.dart';
 import 'recipes_providers.dart';
 
@@ -206,7 +210,12 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
     if (result.added.isEmpty) {
       _say(
         messenger,
-        result.skipped > 0 ? l.recipeTransferAllPresent : l.recipeNoIngredients,
+        nothingTransferredText(
+          l,
+          skipped: result.skipped,
+          usual: result.usual,
+          none: l.recipeNoIngredients,
+        ),
       );
       return;
     }
@@ -222,6 +231,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
             [
               l.recipeTransferred(result.added.length, list.name),
               if (result.skipped > 0) l.recipeTransferSkipped(result.skipped),
+              if (result.usual > 0) l.kitchenTransferUsualSkipped(result.usual),
             ].join(' '),
           ),
           action: SnackBarAction(
@@ -254,6 +264,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
       title: l.recipeCopyTitle(recipe.title),
       notes: recipe.notes,
       preparation: recipe.preparation,
+      preparationChanged: false,
       url: recipe.url,
       servings: recipe.servings,
       mealTypes: recipeMealTypes,
@@ -263,6 +274,7 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
       ],
       image: null,
       imageChanged: false,
+      nutrition: recipe.nutrition,
     ));
     if (mounted) setState(() => _busy = false);
     _say(
@@ -386,6 +398,12 @@ class _RecipeScreenState extends ConsumerState<RecipeScreen> {
                         recipe.ingredients.any((i) => i.pantryProductId != null)
                     ? (factor) => _takeFromPantry(recipe, factor)
                     : null,
+                // Goes into the nutrition diary, not into the kitchen.
+                onAte:
+                    recipe.nutrition.isNotEmpty &&
+                        (session?.canWrite(healthArea) ?? false)
+                    ? () => logEatenRecipe(context, ref, recipe)
+                    : null,
               ),
             ),
     );
@@ -405,6 +423,7 @@ class RecipeView extends StatelessWidget {
     this.onLinkAll,
     this.onToShopping,
     this.onTake,
+    this.onAte,
   });
 
   final Recipe recipe;
@@ -430,6 +449,10 @@ class RecipeView extends StatelessWidget {
   /// Takes what was cooked out of the pantry, where the account may.
   final void Function(double factor)? onTake;
 
+  /// Files the recipe as eaten, where it states values and the account may
+  /// write the health area.
+  final VoidCallback? onAte;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -442,6 +465,11 @@ class RecipeView extends StatelessWidget {
     final showMeals =
         readOnly || recipe.mealTypes.length < recipeMealTypes.length;
     final unlinked = recipe.unlinked.length;
+    final stock = pantryShown && (recipe.cookability?.confirmed ?? false)
+        ? recipe.cookability
+        : null;
+    final stated = NumberFormat.decimalPattern(l.localeName)
+      ..maximumFractionDigits = 2;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
@@ -490,7 +518,29 @@ class RecipeView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        for (final (index, ingredient) in recipe.ingredients.indexed)
+        if (stock != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              [
+                if (stock.inStock > 0) l.recipeStockIn(stock.inStock),
+                if (stock.outOfStock > 0) l.recipeStockOut(stock.outOfStock),
+                if (stock.unknown > 0) l.recipeStockUnknown(stock.unknown),
+              ].join(' · '),
+              key: const ValueKey('recipe stock'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+            ),
+          ),
+        for (final (index, ingredient) in recipe.ingredients.indexed) ...[
+          if (ingredient.groupTitle case final group?)
+            Padding(
+              key: ValueKey('recipe group $index'),
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Semantics(
+                header: true,
+                child: Text(group, style: theme.textTheme.titleSmall),
+              ),
+            ),
           Padding(
             key: ValueKey('recipe ingredient $index'),
             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -530,12 +580,14 @@ class RecipeView extends StatelessWidget {
                     _PantryLink(
                       key: ValueKey('recipe pantry $index'),
                       name: linked,
+                      stock: ingredient.stock,
                       label: l.recipeLinkAction(ingredient.name),
                       onTap: onLink == null ? null : () => onLink!(ingredient),
                     ),
               ],
             ),
           ),
+        ],
         if (onLinkAll != null && unlinked > 0)
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -551,6 +603,36 @@ class RecipeView extends StatelessWidget {
           Text(l.recipePreparation, style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           SelectableText(preparation, style: theme.textTheme.bodyLarge),
+        ],
+        if (recipe.nutrition.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(l.recipeNutrition, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          for (final key in nutrients)
+            if (recipe.nutrition[key] case final value?)
+              Padding(
+                key: ValueKey('recipe nutrient $key'),
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: MergeSemantics(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          nutrientLabel(l, key),
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        '${stated.format(value)} ${nutrientUnit(l, key)}',
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
         ],
         if (recipe.notes case final notes?) ...[
           const SizedBox(height: 16),
@@ -577,6 +659,13 @@ class RecipeView extends StatelessWidget {
                 icon: const Icon(Icons.output_outlined),
                 label: Text(l.recipeTakeFromPantry),
               ),
+            if (onAte case final ate?)
+              OutlinedButton.icon(
+                key: const ValueKey('recipe ate'),
+                onPressed: ate,
+                icon: const Icon(Icons.restaurant_outlined),
+                label: Text(l.recipeAte),
+              ),
             if (link != null)
               OutlinedButton.icon(
                 key: const ValueKey('recipe link'),
@@ -599,16 +688,27 @@ class _PantryLink extends StatelessWidget {
     super.key,
     required this.name,
     required this.label,
+    this.stock,
     this.onTap,
   });
 
   final String name;
+
+  /// What the pantry has of it, where the server says so.
+  final IngredientStock? stock;
   final String label;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final stockText = switch (stock) {
+      IngredientStock.inStock => l.recipeStockBadgeIn,
+      IngredientStock.outOfStock => l.recipeStockBadgeOut,
+      null => null,
+    };
     final content = ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 140),
       child: Row(
@@ -617,11 +717,25 @@ class _PantryLink extends StatelessWidget {
           Icon(Icons.kitchen_outlined, size: 16, color: muted),
           const SizedBox(width: 4),
           Flexible(
-            child: Text(
-              name,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: muted),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+                if (stockText != null)
+                  Text(
+                    stockText,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: stock == IngredientStock.outOfStock
+                          ? theme.colorScheme.error
+                          : muted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
@@ -631,7 +745,7 @@ class _PantryLink extends StatelessWidget {
     if (tap == null) return content;
     return Semantics(
       button: true,
-      label: label,
+      label: stockText == null ? label : '$label, $stockText',
       excludeSemantics: true,
       child: InkWell(
         onTap: tap,

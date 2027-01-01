@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/areas/day_keys.dart' show parseDayKey;
 import '../../core/auth/auth_controller.dart';
+import '../../core/db/database.dart' show MemberRow;
 import '../../core/health/health.dart';
 import '../../core/health/health_held.dart';
 import '../../core/health/health_overview.dart';
@@ -15,6 +16,7 @@ import '../health/cycle_parts.dart';
 import '../health/fasting_pane.dart';
 import '../health/health_overview.dart';
 import '../health/nutrition_pane.dart';
+import '../tasks/tasks_screen.dart' show membersProvider;
 import 'today_screen.dart' show TodayHintTile;
 
 /// What "Today" says of the own health beside the doses: nutrition,
@@ -32,9 +34,8 @@ final todayHealthProvider = FutureProvider.autoDispose
     );
 
 /// The doses of [medications] that [userId] still has to take on the day
-/// of [now]: neither taken nor skipped. The overview is the person's own;
-/// what somebody else takes is not on it.
-List<Dose> openOwnDoses(
+/// of [now]: neither taken nor skipped.
+List<Dose> openDosesOf(
   List<Medication> medications,
   int userId,
   DateTime now,
@@ -46,14 +47,16 @@ List<Dose> openOwnDoses(
     if (dose.state == DoseState.open || dose.state == DoseState.overdue) dose,
 ];
 
-/// The rows of "Today" about the own health: the doses still open today
-/// from what the device holds, so also without a connection, and one row
-/// each for cycle, fasting and nutrition where the server has something
-/// to say. Nothing for an account that may not read health.
+/// The rows of "Today" about health: the own doses still open today and,
+/// unless [onlyMine], those of whom the account cares for, from what the
+/// device holds, so also without a connection; and one row each for the own
+/// cycle, fasting and nutrition where the server has something to say.
+/// Nothing for an account that may not read health.
 List<Widget> todayHealthTiles(
   BuildContext context,
   WidgetRef ref, {
   required DateTime clock,
+  required bool onlyMine,
 }) {
   final session = ref.watch(authProvider).value;
   if (session == null ||
@@ -66,11 +69,20 @@ List<Widget> todayHealthTiles(
   final zone = ref.watch(householdZoneProvider).value;
   final now = householdToday(zone, clock);
   final me = session.account.user.id;
-  final open = openOwnDoses(
-    ref.watch(healthHeldProvider)?.medications ?? const [],
-    me,
-    now,
-  );
+  final held = ref.watch(healthHeldProvider) ?? HealthHeld.empty;
+  final open = openDosesOf(held.medications, me, now);
+  // Those the account cares for, in the order of the household.
+  final cared = [
+    if (!onlyMine)
+      for (final member
+          in ref.watch(membersProvider).value ?? const <MemberRow>[])
+        if (held.cared.contains(member.id))
+          (
+            id: member.id,
+            name: member.displayName,
+            doses: openDosesOf(held.medications, member.id, now),
+          ),
+  ];
   final statuses = ref
       .watch(
         todayHealthProvider((
@@ -101,6 +113,27 @@ List<Widget> todayHealthTiles(
         trailing: arrow,
         onTap: openHealth,
       ),
+    for (final person in cared)
+      if (person.doses.firstOrNull case final next?)
+        TodayHintTile(
+          key: ValueKey('today doses of ${person.id}'),
+          icon: Icons.medication_outlined,
+          color: next.state == DoseState.overdue
+              ? scheme.error
+              : scheme.primary,
+          title: l.todayDosesOf(person.name, person.doses.length),
+          detail: next.state == DoseState.overdue
+              ? l.todayDoseOfOverdue(
+                  next.medication.name,
+                  clockText(next.at, l.localeName),
+                )
+              : l.todayDoseOfAt(
+                  next.medication.name,
+                  clockText(next.at, l.localeName),
+                ),
+          trailing: arrow,
+          onTap: openHealth,
+        ),
     if (healthCycleStatus(l, statuses?.cycle) case final line?)
       TodayHintTile(
         key: const ValueKey('today cycle'),

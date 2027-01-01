@@ -11,6 +11,7 @@ import '../../core/contacts/contacts_held.dart';
 import '../../core/contacts/vcard.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/area_scaffold.dart';
+import '../../core/icons/category_icon.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/member_circle.dart';
 import '../../l10n/app_localizations.dart';
@@ -33,15 +34,9 @@ String contactCategoryLabel(AppLocalizations l, ContactCategory category) =>
       final key => key,
     };
 
-IconData contactCategoryIcon(String key) => switch (key) {
-  'doctor' => Icons.medical_services_outlined,
-  'school' => Icons.school_outlined,
-  'authority' => Icons.account_balance_outlined,
-  'insurance' => Icons.shield_outlined,
-  'craftsman' => Icons.handyman_outlined,
-  'emergency' => Icons.emergency_outlined,
-  _ => Icons.label_outline,
-};
+/// The icon the household chose for a category.
+String contactCategoryIcon(ContactCategory category) =>
+    iconOr(category.icon, tagIcon);
 
 /// The tone of a category in the colours of the app, or `null` for none.
 /// The server names its tones by the variables of the web app's styles.
@@ -355,7 +350,7 @@ class _ContactsListState extends State<ContactsList> {
         for (final group in groups) ...[
           SectionHeader(
             contactCategoryLabel(l, group.category),
-            icon: contactCategoryIcon(group.category.key),
+            lucide: contactCategoryIcon(group.category),
             color: contactCategoryTone(theme.colorScheme, group.category.color),
           ),
           for (final contact in group.contacts)

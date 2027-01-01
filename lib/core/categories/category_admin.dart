@@ -63,6 +63,15 @@ abstract interface class CategoryAdmin {
   Future<void> remove(String key);
 }
 
+/// The admin of an area whose categories carry an icon of the household's
+/// choice (Yuvomi 2.104.0).
+abstract interface class CategoryIconAdmin implements CategoryAdmin {
+  Future<void> addWithIcon(String name, String icon);
+
+  /// Gives a category another icon; its name does not go along.
+  Future<void> chooseIcon(String key, String icon);
+}
+
 /// Sends [send] for a category admin and turns what the server refuses
 /// into a [CategoryException]; [goneReason] is the area's "not found",
 /// [existsReason] its "name taken".

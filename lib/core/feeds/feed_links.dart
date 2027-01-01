@@ -1,5 +1,6 @@
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import '../api/server_version.dart';
 import '../auth/session.dart';
 
 /// A personal feed of the web app: a calendar link a calendar app
@@ -7,12 +8,13 @@ import '../auth/session.dart';
 enum FeedKind {
   calendar('/calendar/feed', 'calendar'),
   birthdays('/birthdays/feed', 'calendar', switchName: 'birthdays'),
+  meals('/meals/feed', 'meals', since: (2, 104)),
   inventory('/inventory/deadlines-feed', 'inventory'),
   schedule('/schedule/feed', 'schedule'),
   waste('/waste/feed', 'waste'),
   cycle('/health/cycle/feed', 'health');
 
-  const FeedKind(this.path, this.module, {this.switchName});
+  const FeedKind(this.path, this.module, {this.switchName, this.since});
 
   /// Where the feed is managed, below `/api/v1`.
   final String path;
@@ -22,6 +24,10 @@ enum FeedKind {
 
   /// The household's switch for an area within [module].
   final String? switchName;
+
+  /// The first version of the server that has the feed, where that is later
+  /// than the oldest one the app works with.
+  final (int, int)? since;
 }
 
 /// The feeds whose areas the app shows to [session], in the order of the
@@ -163,6 +169,12 @@ class FeedWriter {
       throw failure;
     }
   }
+
+  /// Whether the server has the feed.
+  Future<bool> offers(FeedKind kind) async => switch (kind.since) {
+    null => true,
+    (final major, final minor) => await serverAtLeast(api, major, minor),
+  };
 
   Future<FeedState> read(FeedKind kind) =>
       _call(() async => FeedState.of(await api.get(kind.path)));

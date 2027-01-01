@@ -38,14 +38,13 @@ class CalendarPersonFilter {
       (mine ? 1 : 0) + (choosing ? 1 : 0) + (hidden.isEmpty ? 0 : 1);
 
   /// Whether [event] stays, as the web app's `passesSourceFilter` and
-  /// `passesPersonFilters`: not one of a hidden calendar; a birthday
-  /// whoever is chosen, as it belongs to a contact and not to a member.
+  /// `passesPersonFilters`: not one of a hidden calendar; a birthday that
+  /// names nobody whoever is chosen, as it concerns everybody.
   bool matches(CalendarEventRow event, {required int? me}) {
     if (hidden.containsKey(event.sourceKey)) return false;
-    if (event.birthdayName != null) return true;
-    return matchesPeople([
-      for (final person in assigneesOf(event)) person.id,
-    ], me: me);
+    final people = peopleOf(event).toList();
+    if (isYearlyDay(event) && people.isEmpty) return true;
+    return matchesPeople(people, me: me);
   }
 
   /// Whether something [assigned] to these people stays; a shift is
@@ -56,6 +55,18 @@ class CalendarPersonFilter {
     if (!choosing) return true;
     if (assigned.isEmpty) return unassigned;
     return assigned.any(people.contains);
+  }
+
+  /// Whether the week by person has a column for the person with [id], or
+  /// for what is assigned to nobody (`null`), as the web app's
+  /// `showsPerson`: the people chosen are the columns, and "assigned to me"
+  /// only narrows what stands in them; alone it leaves the own column.
+  bool showsColumn(int? id, {required int? me}) {
+    if (choosing && !(id == null ? unassigned : people.contains(id))) {
+      return false;
+    }
+    if (!mine || me == null) return true;
+    return choosing ? id != null : id == me;
   }
 
   List<PlacedEvent> apply(Iterable<PlacedEvent> events, {required int? me}) => [

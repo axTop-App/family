@@ -20,6 +20,7 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/icon_tile.dart';
 import '../../l10n/app_localizations.dart';
 import '../calendar/calendar_providers.dart';
+import '../calendar/event_look.dart' show occasionTitle;
 import 'search_places.dart';
 
 /// The magnifier in the head of "Today" and "More" that opens the search.
@@ -206,11 +207,13 @@ String searchTitle(AppLocalizations l, SearchHit hit) {
   if (hit.kind == SearchKind.events) {
     final name = hit.birthdayName;
     if (name == null) return hit.title;
-    if (hit.nameDay) return l.eventNameDayOf(name);
-    final born = int.tryParse((hit.birthdayDate ?? '').split('-').first);
-    final year = int.tryParse((hit.startDay ?? '').split('-').first);
-    final age = born == null || year == null ? 0 : year - born;
-    return age > 0 ? l.eventBirthdayTurns(name, age) : l.eventBirthdayOf(name);
+    return occasionTitle(
+      l,
+      name: name,
+      kind: hit.birthdayKind,
+      date: hit.birthdayDate,
+      day: hit.startDay,
+    );
   }
   if (hit.kind == SearchKind.activities) {
     return switch (hit.title) {

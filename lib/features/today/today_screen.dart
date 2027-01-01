@@ -146,7 +146,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final expiring = ref.watch(pantryTodayItemsProvider);
     // The own health: doses still open, cycle, fasting, nutrition.
     final healthTiles = [
-      ...todayHealthTiles(context, ref, clock: now),
+      ...todayHealthTiles(context, ref, clock: now, onlyMine: _onlyMine),
       // Redemptions to confirm, the month of the budget, the others' shifts.
       ...todayOverviewTiles(context, ref, clock: now, onlyMine: _onlyMine),
     ];

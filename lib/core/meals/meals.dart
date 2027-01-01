@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../api/api_client.dart';
+import 'meal_time.dart';
 
 // The meal plan of the household: what is eaten on which day, at which
 // meal, who cooks, from which recipe. The device keeps the week the sync
@@ -28,6 +29,8 @@ String? _text(Object? value) =>
     value is String && value.trim().isNotEmpty ? value.trim() : null;
 
 bool _flag(Object? value) => value == true || value == 1;
+
+int? _minutes(Object? value) => value is int && value > 0 ? value : null;
 
 /// One ingredient of a meal.
 class MealIngredient {
@@ -84,6 +87,11 @@ class Meal {
     this.recipeOwnImage = false,
     this.recipeServiceImage = false,
     this.recipeImageVersion,
+    this.startTime,
+    this.durationMinutes,
+    this.seriesTimes = (start: null, minutes: null),
+    this.hasReminder = false,
+    this.namesTimes = false,
   });
 
   final int id;
@@ -120,6 +128,20 @@ class Meal {
   /// Tells one image of the recipe service from another.
   final String? recipeImageVersion;
 
+  /// A time of its own, `HH:MM` on the household's clock, and a duration;
+  /// `null` for the usual ones (see `MealTime`).
+  final String? startTime;
+  final int? durationMinutes;
+
+  /// What the weekly series has, which this one meal may differ from.
+  final MealTimes seriesTimes;
+
+  /// Whether the signed-in person set a reminder of this meal.
+  final bool hasReminder;
+
+  /// Whether the server knows times of meals (since v2.104.0).
+  final bool namesTimes;
+
   /// How many ingredients there are to buy.
   int get ingredientCount =>
       ingredients.isNotEmpty ? ingredients.length : recipeIngredients;
@@ -153,6 +175,14 @@ class Meal {
       recipeOwnImage: _flag(row['recipe_has_own_image']),
       recipeServiceImage: _flag(row['recipe_has_image']),
       recipeImageVersion: _text(row['recipe_image_version']),
+      startTime: mealClock(row['start_time']),
+      durationMinutes: _minutes(row['duration_minutes']),
+      seriesTimes: (
+        start: mealClock(row['recurrence_start_time']),
+        minutes: _minutes(row['recurrence_duration_minutes']),
+      ),
+      hasReminder: _flag(row['has_reminder']),
+      namesTimes: row.containsKey('start_time'),
     );
   }
 }
@@ -181,11 +211,20 @@ class MealWeek {
     return [for (var i = 0; i < 7; i++) first.add(Duration(days: i))];
   }
 
-  /// The meals of [day] (`YYYY-MM-DD`) at [type], in the server's order.
-  List<Meal> at(String day, String type) => [
+  /// The meals of [day] (`YYYY-MM-DD`) at [type], by their beginning.
+  List<Meal> at(String day, String type) => mealsByTime([
     for (final meal in meals)
       if (meal.date == day && meal.type == type) meal,
-  ];
+  ]);
+
+  /// The meals of [day] at the kinds [types]: by their beginning as soon as
+  /// one has a time of its own, else kind by kind.
+  List<Meal> on(String day, List<String> types) {
+    final found = [for (final type in types) ...at(day, type)];
+    return found.any((meal) => meal.startTime != null)
+        ? mealsByTime(found)
+        : found;
+  }
 
   /// The recipes planned this week.
   Set<int> get recipes => {

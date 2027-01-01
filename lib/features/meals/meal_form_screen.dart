@@ -7,10 +7,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/db/database.dart';
 import '../../core/look/clock.dart';
+import '../../core/api/api_exception.dart';
+import '../../core/meals/meal_reminder.dart';
+import '../../core/meals/meal_time.dart';
 import '../../core/meals/meal_writer.dart';
 import '../../core/meals/meals.dart';
+import '../../core/providers.dart';
 import '../../core/recipes/recipes.dart';
 import '../../core/recipes/recipes_held.dart';
+import '../../core/reminders/reminders_controller.dart';
+import '../../core/time/household_time.dart';
 import '../../core/widgets/common.dart';
 import '../recipes/ingredient_lines.dart';
 import '../recipes/recipes_providers.dart';
@@ -96,6 +102,23 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   String? _repeatUntil;
   MealScope _scope = MealScope.single;
 
+  /// A time of the meal's own; `null` for the usual one of its kind.
+  String? _startTime;
+  final _minutes = TextEditingController();
+  String? _minutesError;
+
+  /// The reminder the server keeps; until it is [_reminderKnown] nobody can
+  /// change it, and saving leaves it alone.
+  MealReminder? _storedReminder;
+  bool _reminderKnown = true;
+  bool _reminderFailed = false;
+  bool _remind = false;
+
+  /// The day and time chosen or stored, on the household's clock; `null`
+  /// while the usual one stands, which follows the meal.
+  DateTime? _remindClock;
+  final _remindNote = TextEditingController();
+
   bool _saving = false;
 
   /// A recipe is being made of the meal.
@@ -122,6 +145,13 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       _cookId = meal.cookId;
       _recipeId = meal.recipeId;
       _repeatUntil = meal.repeatUntil;
+      _startTime = meal.startTime;
+      _minutes.text = '${meal.durationMinutes ?? ''}';
+      if (meal.hasReminder) {
+        _reminderKnown = false;
+        _remind = true;
+        unawaited(_loadReminder(meal.id));
+      }
       if (meal.ingredients.isNotEmpty) {
         _ingredients.addAll([
           for (final i in meal.ingredients)
@@ -153,7 +183,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
 
   @override
   void dispose() {
-    for (final controller in [_title, _notes, _url]) {
+    for (final controller in [_title, _notes, _url, _minutes, _remindNote]) {
       controller.dispose();
     }
     _titleFocus.dispose();
@@ -181,10 +211,90 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     _repeatWeekly,
     _repeatUntil,
     _scope.name,
+    _startTime,
+    _minutes.text.trim(),
     _ingredientState(),
   ]);
 
-  bool get _dirty => _state() != _start;
+  bool get _dirty => _state() != _start || _reminderTouched;
+
+  String? get _zone => ref.read(householdZoneProvider).value;
+
+  /// The day the meal has once this is saved: a series leaves it.
+  String get _savedDate =>
+      _scope == MealScope.series ? widget.meal?.date ?? _date : _date;
+
+  Future<void> _loadReminder(int meal) async {
+    MealReminder? found;
+    var failed = false;
+    try {
+      // The session and the zone may still be on their way from the store.
+      await ref.read(authProvider.future);
+      await ref.read(householdZoneProvider.future);
+      if (!mounted) return;
+      final writer = ref.read(mealWriterProvider);
+      failed = writer == null;
+      found = await writer?.readReminder(meal);
+    } on ApiException {
+      failed = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _reminderFailed = failed;
+      if (failed) return;
+      _reminderKnown = true;
+      _storedReminder = found;
+      _remind = found != null;
+      _remindNote.text = found?.note ?? '';
+      _remindClock = found == null
+          ? null
+          : wallClockAt(
+              found.at,
+              zone: _zone,
+            ).add(Duration(days: mealDaysMoved(widget.meal!.date, _savedDate)));
+    });
+  }
+
+  /// The day and time the reminder has now, on the household's clock.
+  DateTime _reminderClock() =>
+      _remindClock ??
+      usualMealReminder(
+        _savedDate,
+        _startTime,
+        now: DateTime.now(),
+        zone: _zone,
+      );
+
+  /// What the form says about the reminder; `null` for none.
+  MealReminder? _wantedReminder() => _remind
+      ? MealReminder(
+          momentOfClock(_reminderClock(), _zone),
+          note: _remindNote.text,
+        )
+      : null;
+
+  int get _movedDays => switch (widget.meal) {
+    final meal? => mealDaysMoved(meal.date, _savedDate),
+    null => 0,
+  };
+
+  bool get _reminderTouched {
+    if (!_reminderKnown) return false;
+    final wanted = _wantedReminder();
+    final stored = _storedReminder;
+    if (wanted == null || stored == null) return wanted != stored;
+    return !stored.movedBy(_movedDays, _zone).sameAs(wanted);
+  }
+
+  /// Changes the day of the meal or what a change is for; a reminder stored
+  /// or chosen moves along by as many days, as the server moves it.
+  void _moveMeal(VoidCallback change) {
+    final before = _savedDate;
+    change();
+    _remindClock = _remindClock?.add(
+      Duration(days: mealDaysMoved(before, _savedDate)),
+    );
+  }
 
   Future<void> _leave() async {
     final l = context.l10n;
@@ -254,7 +364,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
         _repeatUntil = dayKey(picked);
         _untilError = null;
       } else {
-        _date = dayKey(picked);
+        _moveMeal(() => _date = dayKey(picked));
       }
     });
   }
@@ -271,8 +381,29 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       _untilError = until != null && until.compareTo(_date) < 0
           ? l.mealsRepeatEndBeforeDate
           : null;
+      final minutes = _minutes.text.trim();
+      final number = int.tryParse(minutes);
+      _minutesError =
+          minutes.isNotEmpty &&
+              (number == null || number < 1 || number > longestMealMinutes)
+          ? l.mealsDurationInvalid
+          : null;
     });
-    if (_titleError != null || _untilError != null) return;
+    if (_titleError != null || _untilError != null || _minutesError != null) {
+      return;
+    }
+    // The rights and the server decide whether it was on the page at all.
+    final withReminder = _reminderKnown && _reminderTouched;
+    final wanted = _wantedReminder();
+    if (withReminder && wanted != null && !wanted.at.isAfter(DateTime.now())) {
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(l.taskReminderPast)));
+      return;
+    }
+    final movedDays = _movedDays;
+    final stored = _storedReminder;
+    final zone = _zone;
     final writer = ref.read(mealWriterProvider);
     if (writer == null) {
       setState(() => _failure = MealFailure.offline);
@@ -311,7 +442,27 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       scope: _scope,
       cookChanged: _cookId != meal?.cookId,
       ingredientsChanged: _ingredientState() != _startIngredients,
+      times: (ref.read(mealTimesProvider).value ?? false)
+          ? (start: _startTime, minutes: int.tryParse(_minutes.text.trim()))
+          : null,
     );
+    MealFailure? reminderFailure;
+    if (result.id case final id? when withReminder) {
+      // The meal is saved by now: a reminder that fails only says so, for a
+      // form left open would plan a new meal a second time.
+      reminderFailure = await writer.saveReminder(
+        id,
+        stored: stored,
+        wanted: wanted,
+        movedDays: movedDays,
+        zone: zone,
+      );
+      container.invalidate(mealReminderProvider);
+    }
+    if (result.failure == null && (withReminder || stored != null)) {
+      // Due to be planned on this device now, not at the next sync.
+      unawaited(container.read(remindersControllerProvider).refreshNow());
+    }
     // A week turned to shows what changed as well.
     container.invalidate(mealWeekProvider);
     if (!mounted) return;
@@ -325,7 +476,15 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     messenger
       ..clearSnackBars()
       ..showSnackBar(
-        SnackBar(content: Text(meal == null ? l.mealsSaved : l.mealsUpdated)),
+        SnackBar(
+          content: Text(
+            reminderFailure != null
+                ? l.mealsReminderFailed
+                : meal == null
+                ? l.mealsSaved
+                : l.mealsUpdated,
+          ),
+        ),
       );
     setState(() => _saving = false);
     _close();
@@ -353,6 +512,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       title: title,
       notes: filledText(_notes),
       preparation: null,
+      preparationChanged: false,
       url: filledText(_url),
       servings: null,
       // The server's own choice where none is sent; the writer always
@@ -369,6 +529,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       ],
       image: null,
       imageChanged: false,
+      nutrition: const {},
     ));
     if (!mounted) return;
     setState(() {
@@ -537,6 +698,10 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
               cookGone: cookGone,
               meal: meal,
             ),
+            if (ref.watch(mealTimesProvider).value ?? false) ...[
+              ..._timeFields(),
+              ..._reminderFields(meal: meal, formats: formats),
+            ],
             ..._ingredientFields(categories: categories),
             ..._moreFields(
               recipes: recipes,
@@ -582,7 +747,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
           ],
           selected: {_scope},
           onSelectionChanged: (chosen) => setState(() {
-            _scope = chosen.single;
+            _chooseScope(chosen.single);
             _untilError = null;
           }),
         ),
@@ -714,6 +879,188 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
           onChanged: (id) => setState(() => _cookId = id),
         ),
     ];
+  }
+
+  /// Chooses what a change is for. A time nobody touched shows what is
+  /// stored there: the meal's own, or the series'.
+  void _chooseScope(MealScope scope) {
+    MealTimes storedAt(MealScope scope) => scope == MealScope.series
+        ? widget.meal!.seriesTimes
+        : (
+            start: widget.meal!.startTime,
+            minutes: widget.meal!.durationMinutes,
+          );
+    final before = storedAt(_scope);
+    final now = storedAt(scope);
+    if (_startTime == before.start) _startTime = now.start;
+    if (_minutes.text.trim() == '${before.minutes ?? ''}') {
+      _minutes.text = '${now.minutes ?? ''}';
+    }
+    _moveMeal(() => _scope = scope);
+  }
+
+  Future<void> _pickStart() async {
+    final current = _startTime ?? usualMealStart(_type);
+    final picked = await _pickClock(DateTime.parse('2000-01-01T$current:00Z'));
+    if (picked == null) return;
+    setState(() => _startTime = _clockOf(picked));
+  }
+
+  String _clockOf(TimeOfDay time) =>
+      '${'${time.hour}'.padLeft(2, '0')}:${'${time.minute}'.padLeft(2, '0')}';
+
+  Future<TimeOfDay?> _pickClock(DateTime current) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: current.hour, minute: current.minute),
+    );
+    return mounted ? picked : null;
+  }
+
+  /// When the meal is and how long it takes.
+  List<Widget> _timeFields() {
+    final l = context.l10n;
+    final start = _startTime;
+    return [
+      ListTile(
+        key: const ValueKey('meal start'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(l.mealsStart),
+        subtitle: Text(
+          start == null
+              ? l.mealsUsualTime(
+                  clockOfText(usualMealStart(_type), l.localeName),
+                )
+              : clockOfText(start, l.localeName),
+        ),
+        trailing: start == null
+            ? const Icon(Icons.schedule_outlined)
+            : IconButton(
+                key: const ValueKey('meal start clear'),
+                tooltip: l.mealsUsualTimeSet,
+                onPressed: () => setState(() => _startTime = null),
+                icon: const Icon(Icons.close),
+              ),
+        onTap: _pickStart,
+      ),
+      TextField(
+        key: const ValueKey('meal minutes'),
+        controller: _minutes,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(
+          labelText: l.mealsDuration,
+          hintText: '$usualMealMinutes',
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          errorText: _minutesError,
+        ),
+        onChanged: (_) => setState(() => _minutesError = null),
+      ),
+    ];
+  }
+
+  /// The signed-in person's reminder of this meal. The server files it
+  /// under the calendar: without that right there is none, with reading
+  /// only it shows and stays.
+  List<Widget> _reminderFields({
+    required Meal? meal,
+    required HouseholdFormats? formats,
+  }) {
+    final l = context.l10n;
+    final session = ref.watch(authProvider).value;
+    ref.watch(householdZoneProvider);
+    final writable = session?.canWrite('calendar') ?? false;
+    // The server names no reminder to an account without the calendar.
+    if (!writable && !_remind) return const [];
+    final muted = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final changeable = writable && _reminderKnown;
+    final clock = _reminderClock();
+    Widget hint(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text(text, style: muted),
+    );
+    return [
+      SwitchListTile(
+        key: const ValueKey('meal remind'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(l.mealsReminderSet),
+        value: _remind,
+        onChanged: changeable ? (on) => setState(() => _remind = on) : null,
+      ),
+      if (!writable) hint(l.mealsReminderReadOnly),
+      if (_reminderFailed) hint(l.mealsReminderUnknown),
+      if (_remind && _reminderKnown) ...[
+        if (meal?.recurring ?? _repeatWeekly) hint(l.mealsReminderSingle),
+        ListTile(
+          key: const ValueKey('meal remind day'),
+          contentPadding: EdgeInsets.zero,
+          enabled: changeable,
+          title: Text(l.mealsReminderDate),
+          subtitle: Text(numericDate(clock, formats)),
+          trailing: const Icon(Icons.event_outlined),
+          onTap: _pickReminderDay,
+        ),
+        ListTile(
+          key: const ValueKey('meal remind time'),
+          contentPadding: EdgeInsets.zero,
+          enabled: changeable,
+          title: Text(l.mealsReminderTime),
+          subtitle: Text(clockText(clock, l.localeName)),
+          trailing: const Icon(Icons.schedule_outlined),
+          onTap: _pickReminderTime,
+        ),
+        TextField(
+          key: const ValueKey('meal remind note'),
+          controller: _remindNote,
+          enabled: changeable,
+          maxLength: mealReminderNoteLimit,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(
+            labelText: l.mealsReminderNote,
+            hintText: l.mealsReminderNoteHint,
+            counterText: '',
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+      ],
+    ];
+  }
+
+  Future<void> _pickReminderDay() async {
+    final current = _reminderClock();
+    final today = householdToday(_zone);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: current.isBefore(today) ? current : today,
+      lastDate: DateTime.utc(2100),
+    );
+    if (picked == null || !mounted) return;
+    setState(
+      () => _remindClock = DateTime.utc(
+        picked.year,
+        picked.month,
+        picked.day,
+        current.hour,
+        current.minute,
+      ),
+    );
+  }
+
+  Future<void> _pickReminderTime() async {
+    final current = _reminderClock();
+    final picked = await _pickClock(current);
+    if (picked == null) return;
+    setState(
+      () => _remindClock = DateTime.utc(
+        current.year,
+        current.month,
+        current.day,
+        picked.hour,
+        picked.minute,
+      ),
+    );
   }
 
   /// The ingredients of the meal.

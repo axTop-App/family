@@ -50,6 +50,11 @@ String? birthdayYearsText(
   ].join(' · ');
 }
 
+/// Whom a day concerns, by name; `null` for everybody.
+String? birthdayPeopleText(Birthday birthday) => birthday.people.isEmpty
+    ? null
+    : birthday.people.map((person) => person.name).join(', ');
+
 /// The day of a birthday as the person reads it: without the year where
 /// it is unknown.
 String birthdayDayText(AppLocalizations l, Birthday birthday) =>
@@ -92,6 +97,7 @@ class BirthdaysScreen extends ConsumerWidget {
       builder: (context) => BirthdaysList(
         held: ref.watch(birthdaysHeldProvider) ?? BirthdaysHeld.empty,
         today: today,
+        me: session?.account.user.id,
         onOpen: (birthday) => context.push('/more/birthdays/${birthday.id}'),
         onCreate: canWrite ? create : null,
       ),
@@ -107,6 +113,7 @@ class BirthdaysList extends StatefulWidget {
     required this.today,
     required this.onOpen,
     this.onCreate,
+    this.me,
   });
 
   /// What the device holds of the birthdays.
@@ -120,12 +127,18 @@ class BirthdaysList extends StatefulWidget {
   /// only read.
   final VoidCallback? onCreate;
 
+  /// The signed-in person, for "only mine".
+  final int? me;
+
   @override
   State<BirthdaysList> createState() => _BirthdaysListState();
 }
 
 class _BirthdaysListState extends State<BirthdaysList> {
   final _search = TextEditingController();
+
+  /// Only the days that name the signed-in person.
+  bool _mine = false;
 
   @override
   void dispose() {
@@ -158,9 +171,14 @@ class _BirthdaysListState extends State<BirthdaysList> {
         ),
       );
     }
+    // An older server names nobody: there is nothing to choose.
+    final me = widget.held.namesKinds ? widget.me : null;
+    final mine = _mine && me != null;
     final shown = [
       for (final birthday in all)
-        if (birthdayMatches(birthday, _search.text)) birthday,
+        if ((!mine || birthday.concerns(me)) &&
+            birthdayMatches(birthday, _search.text))
+          birthday,
     ];
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -187,7 +205,35 @@ class _BirthdaysListState extends State<BirthdaysList> {
             ),
           ),
         ),
-        if (shown.isEmpty)
+        if (me != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilterChip(
+                label: Text(l.birthdaysOnlyMine),
+                selected: _mine,
+                onSelected: (value) => setState(() => _mine = value),
+              ),
+            ),
+          ),
+        if (shown.isEmpty && mine && _search.text.trim().isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 32),
+            child: Column(
+              children: [
+                EmptyState(
+                  icon: Icons.cake_outlined,
+                  title: l.birthdaysOnlyMineEmpty,
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _mine = false),
+                  child: Text(l.birthdaysOnlyMineReset),
+                ),
+              ],
+            ),
+          )
+        else if (shown.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 32),
             child: EmptyState(
@@ -203,6 +249,7 @@ class _BirthdaysListState extends State<BirthdaysList> {
               [
                 birthdayDayText(l, birthday),
                 ?birthdayYearsText(l, birthday, widget.today),
+                ?birthdayPeopleText(birthday),
               ].join(' · '),
             ),
             trailing: Text(

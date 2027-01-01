@@ -5,10 +5,12 @@ import '../calendar/event_time.dart';
 import '../db/database.dart';
 import '../sync/background_jobs.dart';
 import '../sync/sync_engine.dart' show householdTimezoneKey;
+import 'daily_summary.dart' show dailySummaryKind;
 import 'reminder_notifier.dart';
 import 'reminder_origins.dart';
 import 'reminder_planner.dart';
 import 'reminder_service.dart';
+import 'reward_notices.dart' show rewardDecisionKind, rewardRequestKind;
 
 /// What a person's answer to a notification does. None of it needs a
 /// screen: "Done" and "Later" arrive in an isolate without one.
@@ -110,6 +112,9 @@ String reminderDestination(
           : eventRoute(event),
     'inventory_item' => '/more/inventory/${reminder.entityId}',
     'document_expiry' => '/more/documents/${reminder.entityId}',
+    dailySummaryKind => '/today',
+    rewardRequestKind => '/more/rewards?tab=requests',
+    rewardDecisionKind => '/more/rewards',
     final kind => reminderOriginOf(kind).route,
   };
 }

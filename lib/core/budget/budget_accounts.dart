@@ -31,6 +31,8 @@ class BudgetAccount {
     required this.name,
     this.type = 'checking',
     this.currency,
+    this.foreign = false,
+    this.householdRate,
     this.color,
     this.archived = false,
     this.startingBalance = 0,
@@ -49,6 +51,12 @@ class BudgetAccount {
 
   /// The code of its currency; `null` for the currency of the budget.
   final String? currency;
+
+  /// Whether the server says what the currency is worth to the household
+  /// (since v2.104.0, for one that is not the budget's): [householdRate],
+  /// `null` where it knows none.
+  final bool foreign;
+  final double? householdRate;
 
   /// Its colour: one of [budgetAccountTones], a `#RRGGBB` from before
   /// them, or `null` for the tone of the budget.
@@ -87,6 +95,11 @@ class BudgetAccount {
       name: _text(json['name']) ?? '',
       type: budgetAccountTypes.contains(type) ? type as String : 'other',
       currency: _text(json['currency']),
+      foreign: json.containsKey('household_rate'),
+      householdRate: switch (json['household_rate']) {
+        final num rate => rate.toDouble(),
+        _ => null,
+      },
       color: _text(json['color']),
       archived: json['archived'] == 1 || json['archived'] == true,
       startingBalance: _cents(json['starting_balance']) ?? 0,

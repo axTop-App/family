@@ -64,7 +64,7 @@ String webAreaLabel(AppLocalizations l, WebArea area) => switch (area) {
 
 /// The categories a person can mute or turn off one by one in the system
 /// settings.
-enum ReminderChannel { tasks, calendar, household, health }
+enum ReminderChannel { tasks, calendar, household, health, summary }
 
 /// How a notification names where its reminder comes from. Mostly the area,
 /// but the web app is more precise for some: "Subscriptions" inside the

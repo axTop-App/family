@@ -33,6 +33,7 @@ TaskRow _task(
   visibility: 'all',
   locked: false,
   countdown: false,
+  isRoutine: false,
   tags: '[]',
   externalSource: 'local',
   pendingDelete: false,
@@ -169,5 +170,14 @@ void main() {
       'Miete',
     );
     expect(largestExpense([entry('Gehalt', 300000)]), isNull);
+    // By what each counts in the currency of the household.
+    final foreign = {'Kronen': -900, 'Yen': null};
+    expect(
+      largestExpense(
+        [entry('Yen', -500000), entry('Kronen', -10000), entry('Brot', -1000)],
+        cents: (e) => foreign.containsKey(e.title) ? foreign[e.title] : e.cents,
+      )!.title,
+      'Brot',
+    );
   });
 }

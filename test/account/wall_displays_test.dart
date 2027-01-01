@@ -199,6 +199,71 @@ void main() {
     expect(find.text('„Küche“ gespeichert.'), findsOneWidget);
   });
 
+  testWidgets('never, and only in the night hours', (tester) async {
+    app.server.connectWallDisplay();
+    await show(tester);
+    await tapText(tester, 'Geräte-Einstellungen');
+    await tapText(tester, '5 Minuten');
+    await tester.tap(find.text('Nie').last);
+    await app.settle(tester);
+    await tapText(tester, 'Nur in den Nachtstunden starten');
+    await tapText(tester, 'Speichern');
+
+    expect(
+      app.server.wallDisplayChanges.single,
+      'patch Küche {"device_settings":{"night_from":22,"night_until":6,'
+      '"idle_seconds":0,"show_clock":true,"cover_photo":false,'
+      '"night_only":true}}',
+    );
+
+    await tapText(tester, 'Geräte-Einstellungen');
+    expect(find.text('Nie'), findsOneWidget);
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.widgetWithText(
+              SwitchListTile,
+              'Nur in den Nachtstunden starten',
+            ),
+          )
+          .value,
+      isTrue,
+    );
+  });
+
+  testWidgets('an older server offers neither', (tester) async {
+    app.server
+      ..version = '2.95.0'
+      ..connectWallDisplay();
+    await show(tester);
+    await tapText(tester, 'Geräte-Einstellungen');
+    expect(find.text('Nur in den Nachtstunden starten'), findsNothing);
+    await tapText(tester, '5 Minuten');
+    expect(find.text('15 Minuten'), findsWidgets);
+    expect(find.text('Nie'), findsNothing);
+  });
+
+  testWidgets('what is stored shows, whatever the version says', (
+    tester,
+  ) async {
+    app.server
+      ..version = '2.95.0'
+      ..connectWallDisplay(
+        settings: {
+          'night_from': 21,
+          'night_until': 7,
+          'idle_seconds': 0,
+          'show_clock': true,
+          'cover_photo': false,
+          'night_only': true,
+        },
+      );
+    await show(tester);
+    await tapText(tester, 'Geräte-Einstellungen');
+    expect(find.text('Nie'), findsOneWidget);
+    expect(find.text('Nur in den Nachtstunden starten'), findsOneWidget);
+  });
+
   testWidgets('the hour of the other end cannot be chosen', (tester) async {
     app.server.connectWallDisplay(
       settings: {

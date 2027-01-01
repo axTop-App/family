@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../money/money.dart';
+import 'budget_subscription_dates.dart';
 import 'budget_subscriptions.dart';
 
 /// The longest name, as the server takes it.
@@ -50,7 +51,8 @@ BudgetSubscriptionField? budgetSubscriptionRefusalField(
   'subscription_amount_invalid' => BudgetSubscriptionField.amount,
   'subscription_interval_invalid' => BudgetSubscriptionField.interval,
   'subscription_next_payment_invalid' => BudgetSubscriptionField.nextPayment,
-  'subscriptions_account_not_found' => BudgetSubscriptionField.account,
+  'subscriptions_account_not_found' ||
+  'subscriptions_no_exchange_rate' => BudgetSubscriptionField.account,
   'subscription_reminder_days_invalid' => BudgetSubscriptionField.reminderDays,
   'subscription_end_date_invalid' ||
   'subscriptions_end_before_next_payment' => BudgetSubscriptionField.endDate,
@@ -114,6 +116,19 @@ int? budgetSubscriptionMinor(String text, int digits) {
   return minor <= maxMoneyMinor ? minor : null;
 }
 
+/// What a person typed as an amount, as the server takes it; `null` where it
+/// is none in [currency].
+num? budgetSubscriptionAmountOf(String text, String currency) {
+  final digits = currencyDigits(currency);
+  final minor = budgetSubscriptionMinor(text, digits);
+  if (minor == null || digits == 0) return minor;
+  var scale = 1;
+  for (var i = 0; i < digits; i++) {
+    scale *= 10;
+  }
+  return minor / scale;
+}
+
 /// An amount as the field shows it: a comma, the places of its currency.
 String budgetSubscriptionShown(int cents, String currency) {
   final digits = currencyDigits(currency);
@@ -152,6 +167,8 @@ class BudgetSubscriptionDraft {
     this.occurrencesDone = 0,
     this.websiteUrl,
     this.logoData,
+    this.autoRenew = false,
+    this.bookExpense = true,
   });
 
   /// The form filled with [s].
@@ -181,6 +198,8 @@ class BudgetSubscriptionDraft {
         occurrencesDone: s.occurrencesDone,
         websiteUrl: s.websiteUrl,
         logoData: s.logoData,
+        autoRenew: s.autoRenew,
+        bookExpense: s.bookExpense,
       );
 
   final String name;
@@ -220,15 +239,21 @@ class BudgetSubscriptionDraft {
   final String? websiteUrl;
   final String? logoData;
 
+  /// See [BudgetSubscription.autoRenew] and
+  /// [BudgetSubscription.bookExpense].
+  final bool autoRenew;
+  final bool bookExpense;
+
   /// Something behind "Weitere Angaben" is set, as the web app opens it:
   /// a category, a way of paying, a colour of its own, notes, switched
-  /// off, or private where there is a choice.
-  bool hasMore({required bool personal}) =>
+  /// off where the switch is there ([withEnabled]), or private where there
+  /// is a choice.
+  bool hasMore({required bool personal, bool withEnabled = true}) =>
       categoryId != null ||
       paymentMethodId != null ||
       color.toUpperCase() != budgetSubscriptionColorDefault ||
       notes.trim().isNotEmpty ||
-      !enabled ||
+      (withEnabled && !enabled) ||
       (personal && visibility == 'private');
 
   BudgetSubscriptionDraft copyWith({
@@ -253,6 +278,8 @@ class BudgetSubscriptionDraft {
     String? notes,
     bool? enabled,
     String? Function()? logoData,
+    bool? autoRenew,
+    bool? bookExpense,
   }) => BudgetSubscriptionDraft(
     name: name ?? this.name,
     description: description ?? this.description,
@@ -280,6 +307,8 @@ class BudgetSubscriptionDraft {
     occurrencesDone: occurrencesDone,
     websiteUrl: websiteUrl,
     logoData: logoData == null ? this.logoData : logoData(),
+    autoRenew: autoRenew ?? this.autoRenew,
+    bookExpense: bookExpense ?? this.bookExpense,
   );
 
   /// It is completed and stays so: then the end need not leave room for
@@ -337,22 +366,20 @@ class BudgetSubscriptionDraft {
 
   /// What `POST` and `PUT /budget/subscriptions` take, every field as the
   /// web app sends it; the account only [withAccount], where there are
-  /// accounts to choose, the visibility only where it is [personal].
+  /// accounts to choose, the visibility only where it is [personal], how it
+  /// renews and is booked only [withRenewal], which a server before 2.104.0
+  /// does not know; [missed] is the answer to [missedPayments].
   Map<String, Object?> body({
     required bool withAccount,
     required bool personal,
+    bool withRenewal = false,
+    String? missed,
   }) {
     String? optional(String text) => text.trim().isEmpty ? null : text.trim();
-    final digits = currencyDigits(currency);
-    var scale = 1;
-    for (var i = 0; i < digits; i++) {
-      scale *= 10;
-    }
-    final minor = _amountMinor ?? 0;
     return {
       'name': name.trim(),
       'description': optional(description),
-      'amount': digits == 0 ? minor : minor / scale,
+      'amount': budgetSubscriptionAmountOf(amount, currency) ?? 0,
       'currency': currency,
       'billing_cycle': cycle,
       'cycle_interval': _whole(interval, 1, 365) ?? 1,
@@ -374,7 +401,60 @@ class BudgetSubscriptionDraft {
           : null,
       if (withAccount) 'account_id': accountId,
       if (personal) 'visibility': visibility,
+      if (withRenewal) ...{
+        'auto_renew': autoRenew,
+        'book_expense': bookExpense,
+      },
+      'missed': ?missed,
     };
+  }
+
+  /// Payments before [today] may stand in the budget already, entered by
+  /// hand: the server books them only when told to. What to ask before
+  /// [stored] is saved like this, `null` for nothing. [count] is what it
+  /// would book, 0 where all of it is paid; [next] the first payment from
+  /// today on, [over] where that lies after the end.
+  ///
+  /// Asked when it starts to renew by itself or gets another day, not for one
+  /// that already does: the server catches its missed days up.
+  ({int count, String next, bool over})? missedPayments(
+    BudgetSubscription? stored,
+    String today,
+  ) {
+    if (!autoRenew || !enabled || !bookExpense) return null;
+    if (stored != null &&
+        stored.autoRenew &&
+        stored.bookExpense &&
+        !stored.neverStarted &&
+        stored.status != BudgetSubscriptionStatus.completed &&
+        stored.nextPayment == nextPayment) {
+      return null;
+    }
+    final step = _whole(interval, 1, 365) ?? 1;
+    final last = endType == 'on_date' ? endDate : null;
+    final found = subscriptionNextNotBefore(
+      nextPayment,
+      cycle,
+      step,
+      today,
+      lastDay: last,
+    );
+    if (found.skipped == 0) return null;
+    final total = endType == 'after_count' ? _whole(endCount, 1, 1200) : null;
+    return (
+      count: subscriptionMissedToBook(
+        nextPayment,
+        cycle,
+        step,
+        today,
+        lastDay: last,
+        left: total == null ? null : total - (stored?.occurrencesDone ?? 0),
+        paid: stored?.paidDays ?? const [],
+        counted: stored?.countedDays ?? const [],
+      ),
+      next: found.date,
+      over: last != null && found.date.compareTo(last) > 0,
+    );
   }
 
   List<Object?> get _props => [
@@ -399,6 +479,8 @@ class BudgetSubscriptionDraft {
     notes,
     enabled,
     logoData,
+    autoRenew,
+    bookExpense,
   ];
 
   @override

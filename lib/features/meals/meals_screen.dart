@@ -11,6 +11,8 @@ import '../../core/recipes/recipes_held.dart';
 import '../kitchen/kitchen_parts.dart' show kitchenPartsBar;
 import '../../core/auth/auth_controller.dart';
 import '../../core/look/clock.dart';
+import '../../core/meals/meal_reminder.dart';
+import '../../core/meals/meal_time.dart';
 import '../../core/meals/meals.dart';
 import '../../core/providers.dart';
 import '../../core/recipes/recipes.dart';
@@ -472,6 +474,32 @@ class MealCard extends ConsumerWidget {
                         ],
                       ],
                     ),
+                    if (meal.ownTime || meal.hasReminder)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Row(
+                          children: [
+                            if (meal.ownTime)
+                              Flexible(
+                                child: Text(
+                                  mealSpan(l, meal),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: muted,
+                                  ),
+                                ),
+                              ),
+                            if (meal.ownTime && meal.hasReminder)
+                              const SizedBox(width: 6),
+                            if (meal.hasReminder)
+                              Icon(
+                                Icons.notifications_outlined,
+                                size: 16,
+                                color: muted,
+                                semanticLabel: l.mealsReminderBadge,
+                              ),
+                          ],
+                        ),
+                      ),
                     if (meal.cookName != null || count > 0)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
@@ -595,6 +623,9 @@ class MealDetails extends ConsumerWidget {
         (meal.ingredients.isEmpty
             ? meal.recipeIngredients > 0
             : meal.ingredients.any((i) => !i.onList));
+    final reminder = meal.hasReminder && (session?.canRead('calendar') ?? false)
+        ? ref.watch(mealReminderProvider(meal.id)).value
+        : null;
     final recipes = ref.watch(recipesHeldProvider);
     final recipeId = meal.recipeId;
     final recipe =
@@ -650,6 +681,13 @@ class MealDetails extends ConsumerWidget {
               ),
             ),
             row(l.recipeMealType, text(mealTypeLabel(l, names, meal.type))),
+            if (meal.ownTime) ...[
+              row(l.mealsStart, text(clockOfText(meal.start, l.localeName))),
+              row(
+                l.mealsDurationRead,
+                text(l.mealsDurationValue(meal.minutes)),
+              ),
+            ],
             if (meal.cookName case final cook?)
               row(
                 l.mealsCook,
@@ -691,6 +729,21 @@ class MealDetails extends ConsumerWidget {
                 ),
               ),
             if (meal.notes case final notes?) row(l.recipeNotes, text(notes)),
+            if (reminder != null)
+              row(
+                l.mealsReminder,
+                text(
+                  [
+                    mealReminderText(
+                      reminder,
+                      l,
+                      formats,
+                      ref.watch(householdZoneProvider).value,
+                    ),
+                    ?reminder.note,
+                  ].join(' · '),
+                ),
+              ),
             if (link != null)
               row(
                 l.mealsRecipeUrl,
@@ -753,12 +806,29 @@ class MealDetails extends ConsumerWidget {
   }
 }
 
-/// The text of a meal for "Today": which meal, and who cooks.
+/// From when to when a meal is, such as `18:30–19:00`.
+String mealSpan(AppLocalizations l, Meal meal) =>
+    '${clockOfText(meal.start, l.localeName)}–'
+    '${clockOfText(meal.end, l.localeName)}';
+
+/// The day and time of a reminder, on the household's clock.
+String mealReminderText(
+  MealReminder reminder,
+  AppLocalizations l,
+  HouseholdFormats? formats,
+  String? zone,
+) {
+  final clock = wallClockAt(reminder.at, zone: zone);
+  return '${numericDate(clock, formats)}, ${clockText(clock, l.localeName)}';
+}
+
+/// The text of a meal for "Today": which meal, when, and who cooks.
 String mealTodayDetail(
   AppLocalizations l,
   Map<String, String> names,
   Meal meal,
 ) => [
   mealTypeLabel(l, names, meal.type),
+  if (meal.ownTime) mealSpan(l, meal),
   if (meal.cookName case final cook?) l.mealsCookNamed(cook),
 ].join(' · ');

@@ -98,6 +98,22 @@ void main() {
       expect(refreshed, 1);
     });
 
+    test('an entry far in is ticked since v2.104.0; before, the server says '
+        'the line is none', () async {
+      final id = server.addNote('- [ ] Koffer\n    - [ ] Hemd', at: 3);
+      await pull();
+      final far = await note(id);
+      final line = noteLines(far.content)[1];
+
+      server.version = '2.95.0';
+      expect(await writer.check(far, line, true), NoteFailure.changed);
+      expect((await note(id)).content, far.content);
+
+      server.version = '2.104.0';
+      expect(await writer.check(far, line, true), isNull);
+      expect((await note(id)).content, '- [ ] Koffer\n    - [x] Hemd');
+    });
+
     test('works on a note of somebody else the account may not '
         'change', () async {
       server.notesEditOthers = false;

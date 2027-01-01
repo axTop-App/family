@@ -25,6 +25,21 @@ const eventAttachmentTypes = {
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
 
+/// Those a server takes besides since v2.104.0. An older one refuses them
+/// only when the appointment is saved.
+const _openDocumentTypes = {
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
+  'application/vnd.oasis.opendocument.presentation',
+};
+
+/// The types to choose from; [openDocument] is whether the server takes
+/// those of OpenDocument.
+Set<String> attachmentTypes({required bool openDocument}) => {
+  ...eventAttachmentTypes,
+  if (openDocument) ..._openDocumentTypes,
+};
+
 /// What a save does with the attachment.
 sealed class AttachmentChange {
   const AttachmentChange();
@@ -59,10 +74,14 @@ final class RemoveAttachment extends AttachmentChange {
 /// Why a file is not taken as an attachment.
 enum AttachmentFault { type, size }
 
-/// What is wrong with [file] as an attachment, where something is; the size
-/// only where [maxSize] is known.
-AttachmentFault? attachmentFault(SharedFile file, {int? maxSize}) {
-  if (!eventAttachmentTypes.contains(NewAttachment(file).type)) {
+/// What is wrong with [file] as an attachment to a server that takes
+/// [types], where something is; the size only where [maxSize] is known.
+AttachmentFault? attachmentFault(
+  SharedFile file, {
+  Set<String> types = eventAttachmentTypes,
+  int? maxSize,
+}) {
+  if (!types.contains(NewAttachment(file).type)) {
     return AttachmentFault.type;
   }
   if (maxSize != null && file.size > maxSize) return AttachmentFault.size;

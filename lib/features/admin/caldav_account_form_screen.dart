@@ -10,12 +10,16 @@ import '../../core/widgets/common.dart';
 import 'account_action.dart';
 import 'calendar_sync_screen.dart';
 
-/// Connects a CalDAV account, or with [apple] the Apple calendar; answers
+/// Connects a CalDAV account, changes [account], or with [apple] connects
+/// the Apple calendar; answers
 /// what the page says afterwards. The server tries the connection first, so
 /// a refusal of the foreign server shows here, under the form, as in the web
 /// app.
 class CaldavAccountFormScreen extends ConsumerStatefulWidget {
-  const CaldavAccountFormScreen({super.key, this.apple = false});
+  const CaldavAccountFormScreen({super.key, this.apple = false, this.account});
+
+  /// The account to change; its password stays where none is typed.
+  final CaldavAccount? account;
 
   /// The Apple calendar: no name, the address of iCloud filled in, the
   /// fields named as Apple names them.
@@ -31,11 +35,9 @@ class CaldavAccountFormScreen extends ConsumerStatefulWidget {
 
 class _CaldavAccountFormScreenState
     extends ConsumerState<CaldavAccountFormScreen> {
-  final _name = TextEditingController();
-  late final _url = TextEditingController(
-    text: widget.apple ? CaldavAccountFormScreen.icloud : '',
-  );
-  final _username = TextEditingController();
+  late final _name = TextEditingController(text: widget.account?.name);
+  late final _url = TextEditingController(text: _urlBefore);
+  late final _username = TextEditingController(text: widget.account?.username);
   final _password = TextEditingController();
   String? _error;
   bool _saving = false;
@@ -50,6 +52,10 @@ class _CaldavAccountFormScreenState
     super.dispose();
   }
 
+  String get _urlBefore =>
+      widget.account?.url ??
+      (widget.apple ? CaldavAccountFormScreen.icloud : '');
+
   CaldavDraft get _draft => CaldavDraft(
     name: _name.text,
     url: _url.text,
@@ -58,15 +64,22 @@ class _CaldavAccountFormScreenState
   );
 
   bool get _dirty =>
-      [_name, _username, _password].any((field) => field.text.isNotEmpty) ||
-      _url.text != (widget.apple ? CaldavAccountFormScreen.icloud : '');
+      _name.text != (widget.account?.name ?? '') ||
+      _username.text != (widget.account?.username ?? '') ||
+      _password.text.isNotEmpty ||
+      _url.text != _urlBefore;
 
   Future<void> _connect() async {
     if (_saving) return;
     final l = context.l10n;
     final draft = _draft;
     final apple = widget.apple;
-    if (!(apple ? draft.completeForApple : draft.complete)) {
+    final account = widget.account;
+    if (!(apple
+        ? draft.completeForApple
+        : account != null
+        ? draft.completeForChange
+        : draft.complete)) {
       setState(() => _error = l.caldavFieldsMissing);
       return;
     }
@@ -79,11 +92,21 @@ class _CaldavAccountFormScreenState
       await withAdministration(
         ref,
         l,
-        () => apple ? service.connectApple(draft) : service.connect(draft),
+        () => apple
+            ? service.connectApple(draft)
+            : account != null
+            ? service.change(account, draft)
+            : service.connect(draft),
       );
       if (!mounted) return;
       setState(() => _closing = true);
-      Navigator.of(context).pop(apple ? l.appleConnected : l.caldavAdded);
+      Navigator.of(context).pop(
+        apple
+            ? l.appleConnected
+            : account != null
+            ? l.caldavUpdated
+            : l.caldavAdded,
+      );
     } on CaldavException catch (e) {
       if (mounted) setState(() => _error = caldavErrorText(l, e));
     } on AccountException catch (e) {
@@ -125,11 +148,23 @@ class _CaldavAccountFormScreenState
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.apple ? l.appleConnect : l.caldavAdd),
+          title: Text(
+            widget.apple
+                ? l.appleConnect
+                : widget.account != null
+                ? l.caldavEdit
+                : l.caldavAdd,
+          ),
           actions: [
             TextButton(
               onPressed: _saving ? null : _connect,
-              child: Text(widget.apple ? l.appleConnectAction : l.add),
+              child: Text(
+                widget.apple
+                    ? l.appleConnectAction
+                    : widget.account != null
+                    ? l.save
+                    : l.add,
+              ),
             ),
           ],
           bottom: _saving
@@ -196,6 +231,8 @@ class _CaldavAccountFormScreenState
                       : l.caldavPassword,
                   helperText: widget.apple
                       ? l.applePasswordHint
+                      : widget.account != null
+                      ? l.caldavPasswordKeepHint
                       : l.caldavPasswordHint,
                   helperMaxLines: 2,
                   counterText: '',

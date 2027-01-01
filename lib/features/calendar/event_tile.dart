@@ -8,6 +8,7 @@ import '../../core/db/database.dart';
 import '../../core/icons/lucide.dart';
 import '../../core/widgets/common.dart';
 import '../../core/look/clock.dart';
+import '../../core/places/place.dart';
 import '../tasks/tasks_screen.dart' show AvatarStack;
 import 'event_look.dart';
 
@@ -95,7 +96,7 @@ class EventTile extends StatelessWidget {
     final faded = over || cancelled;
     final muted = scheme.onSurfaceVariant;
     final people = assigneesOf(row);
-    final place = row.location?.split('\n').first.trim();
+    final place = placeText(row.location);
 
     final tone = eventTone(context, row).withValues(alpha: faded ? 0.35 : 1);
     final glyph = ownEventIcon(row.icon);
@@ -155,7 +156,7 @@ class EventTile extends StatelessWidget {
           [
             if (cancelled) l.eventCancelled,
             time,
-            if (place != null && place.isNotEmpty) place,
+            if (place.isNotEmpty) place,
           ].join(' · '),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,

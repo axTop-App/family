@@ -7,7 +7,9 @@ import '../../core/icons/lucide.dart';
 import '../../core/calendar/event_icons.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_controller.dart';
+import '../../core/calendar/event_scope.dart' show newEventRoute;
 import '../../core/calendar/event_time.dart';
+import '../../core/calendar/calendar_reauth.dart';
 import '../../core/calendar/holidays.dart';
 import '../../core/calendar/time_grid.dart';
 import '../../core/schedule/schedule_days.dart' show ShiftDay, scheduleArea;
@@ -32,6 +34,7 @@ import 'calendar_person_filter.dart';
 import 'calendar_sources.dart';
 import 'calendar_time_grid.dart';
 import 'calendar_views.dart';
+import 'calendar_week_forms.dart';
 import 'event_look.dart';
 import 'event_tile.dart';
 import 'new_event_button.dart';
@@ -216,9 +219,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     super.dispose();
   }
 
-  /// Three days on a phone, the whole week from 600 points on.
+  /// By the hours three days on a phone, the whole week from 600 points on;
+  /// as blocks and by person always the whole week.
   int _weekSpan(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= 600 ? 7 : 3;
+      _display.weekForm != WeekForm.hours ||
+          MediaQuery.sizeOf(context).width >= 600
+      ? 7
+      : 3;
 
   int get _firstWeekday {
     final index = MaterialLocalizations.of(context).firstDayOfWeekIndex;
@@ -254,6 +261,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final day = shiftDay(anchor, (page - _gridBase) * span);
     // The whole week begins on its first day, three days on the one chosen.
     return gridDays(span == 7 ? weekStartOf(day, _firstWeekday) : day, span);
+  }
+
+  void _turnWeek(int by) {
+    final page = _weekPages.page?.round();
+    if (page == null) return;
+    _weekPages.animateToPage(
+      page + by,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
   }
 
   void _onGridPage(CalendarView view, int page) {
@@ -340,6 +357,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final month = _monthOf(_page);
     await ref.read(syncProvider.notifier).syncNow();
     if (!mounted) return;
+    ref.invalidate(calendarReauthProvider);
     // A month the device does not keep is not part of a sync.
     final first = dayOfClock(DateTime(month.year, month.month, 1));
     if (ref.read(calendarWindowProvider).holdsMonthOf(first)) return;
@@ -400,8 +418,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               // over three days it would name days that are not there.
               : _view == CalendarView.week && span == 7
               ? l.calendarWeekNumber(
-                  '${isoWeek(_selected)}',
-                  DateFormat.MMMM(locale)
+                  '${weekNumberOf(_selected, _firstWeekday)}',
+                  // Beside the week a phone has no room for a long month.
+                  (MediaQuery.sizeOf(context).width < 600
+                          ? DateFormat.MMM(locale)
+                          : DateFormat.MMMM(locale))
                       .format(DateTime(month.year, month.month)),
                   '${month.year}',
                 )
@@ -452,6 +473,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ? const NoAccessState(module: 'calendar')
           : Column(
               children: [
+                const _ReauthNotice(),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                   child: Row(
@@ -531,31 +553,43 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             : _show(cell.day),
                         onRefresh: _refresh,
                       ),
-                      for (final view in [CalendarView.week, CalendarView.day])
-                        // Built only while in front: a page of the grid
-                        // reads its months.
-                        _view != view
-                            ? const SizedBox.shrink()
-                            : PageView.builder(
-                                key: ValueKey('calendar ${view.name}'),
-                                controller: view == CalendarView.week
-                                    ? _weekPages
-                                    : _dayPages,
-                                onPageChanged: (page) =>
-                                    _onGridPage(view, page),
-                                itemBuilder: (context, page) => _GridPage(
-                                  days: _gridDays(view, page),
-                                  today: today,
-                                  now: now,
-                                  filter: _filter,
-                                  layers: _layers,
-                                  shiftBlocks: _display.scheduleBlocks,
-                                  me: me,
-                                  onOpenDay: view == CalendarView.week
-                                      ? _openDay
-                                      : null,
-                                ),
+                      // Built only while in front: a page of the grid
+                      // reads its months.
+                      if (_view != CalendarView.week)
+                        const SizedBox.shrink()
+                      else
+                        Column(
+                          children: [
+                            _WeekForms(
+                              form: _display.weekForm,
+                              whole: span == 7,
+                              onForm: (form) => _setDisplay(
+                                _display.copyWith(weekForm: form),
                               ),
+                              onTurn: _turnWeek,
+                            ),
+                            Expanded(
+                              child: _gridPages(
+                                CalendarView.week,
+                                today: today,
+                                now: now,
+                                me: me,
+                                canWrite:
+                                    session?.canWrite('calendar') ?? false,
+                              ),
+                            ),
+                          ],
+                        ),
+                      if (_view != CalendarView.day)
+                        const SizedBox.shrink()
+                      else
+                        _gridPages(
+                          CalendarView.day,
+                          today: today,
+                          now: now,
+                          me: me,
+                          canWrite: false,
+                        ),
                       _ListView(
                         scroll: _listScroll,
                         today: today,
@@ -570,6 +604,107 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 ),
               ],
             ),
+    );
+  }
+
+  Widget _gridPages(
+    CalendarView view, {
+    required String today,
+    required DateTime now,
+    required int? me,
+    required bool canWrite,
+  }) => PageView.builder(
+    key: ValueKey('calendar ${view.name}'),
+    controller: view == CalendarView.week ? _weekPages : _dayPages,
+    onPageChanged: (page) => _onGridPage(view, page),
+    itemBuilder: (context, page) => _GridPage(
+      days: _gridDays(view, page),
+      form: view == CalendarView.week ? _display.weekForm : WeekForm.hours,
+      canWrite: canWrite,
+      today: today,
+      now: now,
+      filter: _filter,
+      layers: _layers,
+      shiftBlocks: _display.scheduleBlocks,
+      me: me,
+      onOpenDay: view == CalendarView.week ? _openDay : null,
+    ),
+  );
+}
+
+/// The forms of the week, with a step to the weeks beside it: a week with
+/// many people scrolls sideways itself and cannot be turned by a swipe.
+class _WeekForms extends StatelessWidget {
+  const _WeekForms({
+    required this.form,
+    required this.whole,
+    required this.onForm,
+    required this.onTurn,
+  });
+
+  final WeekForm form;
+
+  /// Whether a page is the whole week and not three days of it.
+  final bool whole;
+  final ValueChanged<WeekForm> onForm;
+  final ValueChanged<int> onTurn;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+      child: Row(
+        children: [
+          IconButton(
+            key: const ValueKey('week before'),
+            tooltip: whole ? l.calendarPrevWeek : l.calendarPrevDays,
+            icon: const Icon(Icons.chevron_left),
+            onPressed: () => onTurn(-1),
+          ),
+          Expanded(
+            child: Center(
+              child: Semantics(
+                label: l.calendarWeekForm,
+                container: true,
+                explicitChildNodes: true,
+                // One line whatever the language and the size of the text.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SegmentedButton<WeekForm>(
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    segments: [
+                      ButtonSegment(
+                        value: WeekForm.hours,
+                        label: Text(l.calendarWeekHours),
+                      ),
+                      ButtonSegment(
+                        value: WeekForm.blocks,
+                        label: Text(l.calendarWeekBlocks),
+                      ),
+                      ButtonSegment(
+                        value: WeekForm.people,
+                        label: Text(l.calendarWeekPeople),
+                      ),
+                    ],
+                    selected: {form},
+                    onSelectionChanged: (value) => onForm(value.first),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('week after'),
+            tooltip: whole ? l.calendarNextWeek : l.calendarNextDays,
+            icon: const Icon(Icons.chevron_right),
+            onPressed: () => onTurn(1),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -614,6 +749,9 @@ class _MonthView extends ConsumerWidget {
   /// A field with the day and three titles under it.
   static const _titlesRowHeight = 88.0;
 
+  /// The narrow edge before the days, with the week of the year.
+  static const weekWidth = 22.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
@@ -643,6 +781,7 @@ class _MonthView extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
         children: [
+          const SizedBox(width: weekWidth),
           for (var i = 0; i < 7; i++)
             Expanded(
               child: Center(
@@ -836,6 +975,10 @@ class _MonthPage extends ConsumerWidget {
               height: rowHeight,
               child: Row(
                 children: [
+                  _WeekNumber(
+                    weekNumberOf(week.first.day, firstWeekday),
+                    top: titles,
+                  ),
                   for (final cell in week)
                     Expanded(
                       child: _DayCell(
@@ -860,6 +1003,48 @@ class _MonthPage extends ConsumerWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// The week of the year before a row of the month.
+class _WeekNumber extends StatelessWidget {
+  const _WeekNumber(this.week, {required this.top});
+
+  final int week;
+
+  /// Whether the days of the row stand at its top instead of its middle.
+  final bool top;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: _MonthView.weekWidth,
+      child: Semantics(
+        container: true,
+        label: context.l10n.calendarWeekOfYear('$week'),
+        excludeSemantics: true,
+        child: Container(
+          alignment: top ? Alignment.topCenter : Alignment.center,
+          // On the line of the days' numbers.
+          padding: top
+              ? const EdgeInsets.only(top: 6)
+              : const EdgeInsets.only(bottom: 10),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$week',
+              key: ValueKey('month week $week'),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant.withValues(
+                  alpha: 0.8,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -890,6 +1075,9 @@ class _DayCell extends StatelessWidget {
   final bool today;
   final VoidCallback onTap;
 
+  /// How many thin bands a field has room for.
+  static const _bandLanes = 2;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -897,6 +1085,9 @@ class _DayCell extends StatelessWidget {
     final scheme = theme.colorScheme;
     final date = parseDay(cell.day);
     final number = int.parse(cell.day.substring(8));
+    // The bands of the week take the room of one name.
+    final named = cell.bands.isEmpty ? cell.shown : cell.shown.take(2);
+    final more = cell.more + cell.shown.length - named.length;
     final textColor = selected
         ? scheme.onPrimary
         : !cell.inMonth
@@ -912,8 +1103,8 @@ class _DayCell extends StatelessWidget {
         if (date != null) DateFormat.MMMMEEEEd(l.localeName).format(date),
         for (final holiday in holidays)
           holiday.school
-              ? l.scheduleHolidaySchool(holiday.name)
-              : l.scheduleHolidayPublic(holiday.name),
+              ? l.scheduleHolidaySchool(holiday.spoken)
+              : l.scheduleHolidayPublic(holiday.spoken),
         for (final pickup in layer?.pickups ?? const <WastePickupDay>[])
           l.calendarLayerEntry(l.calendarLayerWaste, pickup.name),
         for (final shift in layer?.shifts ?? const <LayerShift>[])
@@ -957,6 +1148,23 @@ class _DayCell extends StatelessWidget {
                         ),
               ),
             ),
+            // Thin bands across the field, at most two under each other;
+            // they are not counted among "+N", as in the web app.
+            for (final (lane, band) in cell.bands.take(_bandLanes).indexed)
+              Container(
+                key: band == null
+                    ? null
+                    : ValueKey(
+                        'month band ${cell.day} ${band.event.eventId} $lane',
+                      ),
+                height: 3,
+                margin: EdgeInsetsDirectional.only(
+                  top: 1,
+                  start: band?.span.firstDay == cell.day ? 2 : 0,
+                  end: band?.span.lastDay == cell.day ? 2 : 0,
+                ),
+                color: band == null ? null : eventTone(context, band.event),
+              ),
             SizedBox(height: titles ? 2 : 3),
             SizedBox(
               height: 7,
@@ -965,27 +1173,28 @@ class _DayCell extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // One stroke per kind of holiday, in its colour.
-                    for (final kind in [
-                      holidays.where((h) => !h.school).firstOrNull,
-                      holidays.where((h) => h.school).firstOrNull,
-                    ])
-                      if (kind != null)
-                        Container(
-                          key: ValueKey(
-                            'holiday ${cell.day} ${kind.school ? 'school' : 'public'}',
-                          ),
-                          width: 12,
-                          height: 3,
-                          margin: const EdgeInsets.symmetric(horizontal: 1),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(2),
-                            color: parseHexColor(
-                              kind.color ?? '',
-                              fallback: scheme.tertiary,
-                            ),
+                    // One stroke per kind and colour: further regions bring
+                    // a colour of their own.
+                    for (final stroke in holidayStrokes(holidays))
+                      Container(
+                        key: ValueKey(
+                          [
+                            'holiday ${cell.day}',
+                            stroke.school ? 'school' : 'public',
+                            if (stroke.at > 0) '${stroke.at}',
+                          ].join(' '),
+                        ),
+                        width: 12,
+                        height: 3,
+                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(2),
+                          color: parseHexColor(
+                            stroke.color ?? '',
+                            fallback: scheme.tertiary,
                           ),
                         ),
+                      ),
                     // A collection or a shift: a small square in its colour,
                     // at most two.
                     for (final (i, mark)
@@ -1054,7 +1263,7 @@ class _DayCell extends StatelessWidget {
             // and how many more there are.
             if (titles) ...[
               const SizedBox(height: 1),
-              for (final e in cell.shown)
+              for (final e in named)
                 Container(
                   key: ValueKey(
                     'month title ${cell.day} ${e.event.eventId} '
@@ -1106,9 +1315,9 @@ class _DayCell extends StatelessWidget {
                     ],
                   ),
                 ),
-              if (cell.more > 0)
+              if (more > 0)
                 Text(
-                  '+${cell.more}',
+                  '+$more',
                   key: ValueKey('month more ${cell.day}'),
                   style: TextStyle(
                     fontSize: 9,
@@ -1131,6 +1340,8 @@ class _DayCell extends StatelessWidget {
 class _GridPage extends ConsumerWidget {
   const _GridPage({
     required this.days,
+    required this.form,
+    required this.canWrite,
     required this.today,
     required this.now,
     required this.filter,
@@ -1141,6 +1352,8 @@ class _GridPage extends ConsumerWidget {
   });
 
   final List<String> days;
+  final WeekForm form;
+  final bool canWrite;
   final String today;
   final DateTime now;
   final CalendarPersonFilter filter;
@@ -1172,6 +1385,34 @@ class _GridPage extends ConsumerWidget {
     final failed = sources.where((s) => s.hasError && !s.isLoading);
     final error = failed.isEmpty ? null : failed.first.error;
     final offline = error is ApiException && error.kind == ApiErrorKind.network;
+    final gridDays = [
+      for (final day in days)
+        GridDay(
+          day: day,
+          events: eventsOn(day, events),
+          holidays: holidaysOn(holidays, DateTime.parse(day)),
+          layers:
+              layerDays[day]?.visible(layers, filter, me: me) ??
+              const LayerDay(),
+          // The device holds the day before of every day shown.
+          shiftsBefore: shiftBlocks
+              ? layerDays[shiftDay(day, -1)]
+                        ?.visible(layers, filter, me: me)
+                        .shifts ??
+                    const []
+              : const [],
+        ),
+    ];
+    final actions = WeekActions(
+      onOpenDay: (day) => onOpenDay?.call(day),
+      onOpenEvent: (e) => context.push(eventRoute(e.event), extra: e.event),
+      onOpenTask: (task) => context.push('/tasks/${task.id}'),
+      onOpenShift: () => context.push('/more/schedule'),
+      onOpenPickup: () => context.push('/more/waste'),
+      onAdd: canWrite
+          ? (day, people) => context.push(newEventRoute(day, people: people))
+          : null,
+    );
 
     return Column(
       children: [
@@ -1200,33 +1441,37 @@ class _GridPage extends ConsumerWidget {
             ],
           ),
         Expanded(
-          child: CalendarTimeGrid(
-            days: [
-              for (final day in days)
-                GridDay(
-                  day: day,
-                  events: eventsOn(day, events),
-                  holidays: holidaysOn(holidays, DateTime.parse(day)),
-                  layers:
-                      layerDays[day]?.visible(layers, filter, me: me) ??
-                      const LayerDay(),
-                  // The device holds the day before of every day shown.
-                  shiftsBefore: shiftBlocks
-                      ? layerDays[shiftDay(day, -1)]
-                                ?.visible(layers, filter, me: me)
-                                .shifts ??
-                            const []
-                      : const [],
-                ),
-            ],
-            today: today,
-            now: now,
-            onOpenDay: onOpenDay,
-            shiftBlocks: shiftBlocks,
-            onOpenShift: () => context.push('/more/schedule'),
-            onOpenEvent: (e) => context.push(eventRoute(e.event)),
-            onOpenTask: (task) => context.push('/tasks/${task.id}'),
-          ),
+          child: switch (form) {
+            WeekForm.hours => CalendarTimeGrid(
+              days: gridDays,
+              today: today,
+              now: now,
+              onOpenDay: onOpenDay,
+              shiftBlocks: shiftBlocks,
+              onOpenShift: () => context.push('/more/schedule'),
+              onOpenEvent: (e) => context.push(eventRoute(e.event)),
+              onOpenTask: (task) => context.push('/tasks/${task.id}'),
+            ),
+            WeekForm.blocks => CalendarWeekBlocks(
+              days: gridDays,
+              today: today,
+              now: now,
+              actions: actions,
+            ),
+            WeekForm.people => CalendarWeekPeople(
+              days: gridDays,
+              columns: personColumns(
+                days: gridDays,
+                members: ref.watch(membersProvider).value ?? const [],
+                filter: filter,
+                me: me,
+                family: l.calendarWholeFamily,
+              ),
+              today: today,
+              now: now,
+              actions: actions,
+            ),
+          },
         ),
       ],
     );
@@ -1749,7 +1994,7 @@ List<PlacedEvent> shownEvents(
   required int? me,
 }) => [
   for (final e in filter.apply(events, me: me))
-    if (layers.birthdays || e.event.birthdayName == null) e,
+    if (layers.birthdays || !isYearlyDay(e.event)) e,
 ];
 
 /// The holidays shown, each kind with its layer.
@@ -1872,5 +2117,52 @@ class _FilterButton extends StatelessWidget {
             label: text,
             onPressed: onPressed,
           );
+  }
+}
+
+/// Tells an admin that Google or Outlook no longer takes the sign-in, with
+/// the way to the page that connects it anew. "Later" keeps it away until
+/// the app starts again.
+class _ReauthNotice extends ConsumerStatefulWidget {
+  const _ReauthNotice();
+
+  @override
+  ConsumerState<_ReauthNotice> createState() => _ReauthNoticeState();
+}
+
+class _ReauthNoticeState extends ConsumerState<_ReauthNotice> {
+  var _later = const <CalendarProviderKind>{};
+
+  Future<void> _open() async {
+    await context.push('/more/admin/calendar-sync');
+    if (mounted) ref.invalidate(calendarReauthProvider);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final refused =
+        ref.watch(calendarReauthProvider).value ??
+        const <CalendarProviderKind>{};
+    if (refused.difference(_later).isEmpty) return const SizedBox.shrink();
+    final l = context.l10n;
+    return MaterialBanner(
+      key: const ValueKey('calendar reauth'),
+      leading: const Icon(Icons.sync_problem_outlined),
+      content: Text(
+        l.calReauthNotice(
+          [
+            if (refused.contains(CalendarProviderKind.google)) l.googleTitle,
+            if (refused.contains(CalendarProviderKind.outlook)) l.outlookTitle,
+          ].join(', '),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => setState(() => _later = refused),
+          child: Text(l.calReauthLater),
+        ),
+        TextButton(onPressed: _open, child: Text(l.googleReconnect)),
+      ],
+    );
   }
 }

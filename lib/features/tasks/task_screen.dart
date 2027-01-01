@@ -4,8 +4,11 @@ import 'package:clock/clock.dart' as system;
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/server_since.dart';
+import '../../core/tasks/routine.dart';
 import '../../core/account/own_defaults.dart';
 import '../../core/auth/session.dart';
 import '../../core/calendar/sync_targets.dart' show SyncTargetChoice;
@@ -15,13 +18,17 @@ import '../../core/tasks/task_rotation.dart';
 import '../../core/db/database.dart';
 import '../../core/documents/documents.dart' show documentsArea;
 import '../../core/notes/note_format.dart';
+import '../../core/notes/notes.dart';
 import '../../core/providers.dart';
 import '../../core/reminders/reminders_controller.dart';
 import '../../core/reminders/task_reminder_notes.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/reminder_sheet.dart';
 import '../notes/note_format_bar.dart';
+import '../../core/quick_add/quick_add.dart';
+import '../quick_add/quick_title.dart';
 import '../../core/tasks/task_archive.dart';
+import '../../core/tasks/task_filter.dart';
 import '../../core/tasks/task_history.dart';
 import 'task_archive_screen.dart' show taskArchiveErrorText;
 import 'task_description.dart';
@@ -29,20 +36,24 @@ import 'task_done_by.dart';
 import 'task_finish.dart';
 import 'task_history_view.dart';
 import 'task_reminder.dart';
-import 'task_comments_section.dart';
+import '../comments/comments_section.dart';
 import 'task_documents_section.dart';
 import 'task_repeat_sheet.dart';
 import 'task_rotation_sheet.dart';
 import 'task_tags_field.dart';
 import 'tasks_repository.dart';
+import 'task_templates_screen.dart';
 import 'tasks_screen.dart';
 import '../../core/look/clock.dart';
 
 /// Creates a task ([taskId] is `null`) or shows and edits an existing one.
 class TaskScreen extends ConsumerStatefulWidget {
-  const TaskScreen({super.key, this.taskId});
+  const TaskScreen({super.key, this.taskId, this.startsAsRoutine = false});
 
   final int? taskId;
+
+  /// A new task begins as a daily routine.
+  final bool startsAsRoutine;
 
   @override
   ConsumerState<TaskScreen> createState() => _TaskScreenState();
@@ -97,7 +108,9 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
   var _countdownAsked = false;
 
   /// How the task repeats, and whether from the day it is ticked off.
-  TaskRepeat _repeat = const NoTaskRepeat();
+  late TaskRepeat _repeat = widget.startsAsRoutine
+      ? const TaskRule(TaskRepeatFreq.daily)
+      : const NoTaskRepeat();
 
   /// Whether the person chose a repeat here, "none" among them.
   bool _repeatChosen = false;
@@ -107,6 +120,9 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
   bool _ruleMissing(TaskRow? task) =>
       !_repeatChosen && _repeat is NoTaskRepeat && (task?.isRecurring ?? false);
   var _fromCompletion = false;
+
+  /// Whether the series is a routine (Yuvomi 2.104.0).
+  late bool _routine = widget.startsAsRoutine;
   var _rotation = TaskRotation.none;
   var _tags = const <String>[];
 
@@ -123,6 +139,21 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
   /// What became of asking the server about the reminder when the task was
   /// opened; `null` while the answer is out.
   TaskReminderRead? _reminderRead;
+
+  late final _quick = QuickTitle(
+    title: _title,
+    read: (text) => parseQuickDateTime(
+      text,
+      locale: context.l10n.localeName,
+      today: system.clock.now(),
+      dayFirst: householdFormats.date.startsWith('dmy'),
+    ),
+    fill: (found) => setState(() {
+      // A time alone is meant for the day it is set down.
+      _dueDate = found.date ?? _dueDate ?? dayKey(system.clock.now());
+      _dueTime = found.time ?? _dueTime;
+    }),
+  );
 
   /// The task as it was when its fields were loaded into the form.
   TaskRow? _loaded;
@@ -236,6 +267,7 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
     final kept = TaskDraft.of(task);
     _repeat = kept.repeat ?? const NoTaskRepeat();
     _fromCompletion = kept.fromCompletion ?? false;
+    _routine = task.isRoutine;
     _rotation = kept.rotation ?? TaskRotation.none;
     _tags = kept.tags ?? const [];
     _syncTarget = kept.syncTarget;
@@ -260,7 +292,11 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
     rotation: _repeat is NoTaskRepeat ? TaskRotation.none : _rotation,
     tags: _tags,
     syncTarget: _targetFor(),
+    routine: _isRoutine,
   );
+
+  /// Only a series is a routine.
+  bool get _isRoutine => _routine && _repeat is! NoTaskRepeat;
 
   /// The reminder list the task goes to: the chosen one, for a new task
   /// otherwise the own default while it is offered, else none.
@@ -286,6 +322,10 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
           style: theme.textTheme.labelLarge?.copyWith(color: muted),
         ),
         const SizedBox(height: 4),
+        if (TaskReminderList.of(task!) case final list?) ...[
+          Text(list.label, key: const ValueKey('task reminder list')),
+          const SizedBox(height: 4),
+        ],
         Text(
           l.taskSyncTargetMirrored,
           style: theme.textTheme.bodySmall?.copyWith(color: muted),
@@ -348,6 +388,7 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
         repeat: _repeat,
         fromCompletion: _fromCompletion,
         dueDate: _dueDate,
+        routine: _isRoutine,
       ),
     );
     if (chosen == null || !mounted) return;
@@ -381,6 +422,8 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
       });
       return;
     }
+    // What the title says goes into the fields first, to be seen.
+    if (_isNew && _quick.takeBeforeSaving()) return;
     final navigator = Navigator.of(context);
     final loaded = _loaded;
     // A task that does not exist yet has no reminder, and that is known.
@@ -446,6 +489,12 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
         anchor: due,
         now: DateTime.now(),
         note: due == null ? l.taskReminderNeedsDueDate : null,
+        shorterThan: switch (_isRoutine
+            ? routineLeadLimitDays(ruleOf(_repeat) ?? '')
+            : null) {
+          final days? => Duration(days: days),
+          null => null,
+        },
       ),
     );
     if (!mounted) return;
@@ -588,6 +637,27 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
         : '${by.displayName} · ${numericDate(at.toLocal(), formats)}';
   }
 
+  /// Something typed already is asked about before the template takes over.
+  Future<void> _fromTemplate() async {
+    final l = context.l10n;
+    if (_title.text.trim().isNotEmpty || _description.text.trim().isNotEmpty) {
+      final agreed = await confirmAction(
+        context,
+        title: l.eventDiscardTitle,
+        confirm: l.eventDiscardConfirm,
+      );
+      if (!agreed || !mounted) return;
+    }
+    final made = await context.push<int>(taskTemplatesPath);
+    if (made == null || !mounted) return;
+    // Its own page where the device has it, else back to the list.
+    if (made > 0) {
+      context.pushReplacement('/tasks/$made');
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
   Future<void> _archive(TaskRow task) async {
     final l = context.l10n;
     final navigator = Navigator.of(context);
@@ -612,7 +682,9 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
       firstDate: DateTime(now.year - 5),
       lastDate: DateTime(now.year + 10),
     );
-    if (picked != null) setState(() => _dueDate = dayKey(picked));
+    if (picked == null) return;
+    _quick.touched();
+    setState(() => _dueDate = dayKey(picked));
   }
 
   Future<void> _pickStartDate() async {
@@ -636,6 +708,7 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
         : const TimeOfDay(hour: 9, minute: 0);
     final picked = await showTimePicker(context: context, initialTime: initial);
     if (picked == null) return;
+    _quick.touched();
     setState(() {
       _dueTime =
           '${picked.hour.toString().padLeft(2, '0')}:'
@@ -681,6 +754,13 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
     // off stays open to everyone.
     final locked = task != null && task.locked && task.createdBy != me;
     final editable = canWrite && !locked;
+    final since104 = ref.watch(serverSinceProvider((2, 104))).value ?? false;
+    // A copy changes nothing about the task, so a lock is no hindrance.
+    final copies =
+        canWrite &&
+        since104 &&
+        task?.parentId == null &&
+        task?.serverId != null;
     final readsDocuments =
         (session?.canRead(documentsArea) ?? false) &&
         !(session?.switchedOff(documentsArea) ?? true);
@@ -721,25 +801,44 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
         title: Text(_isNew ? l.newTask : ''),
         actions: [
           if (editable) TextButton(onPressed: _save, child: Text(l.save)),
-          if (task != null && editable)
+          if (_isNew && canWrite && since104)
+            IconButton(
+              key: const ValueKey('task from template'),
+              tooltip: l.taskTemplateNew,
+              icon: const Icon(Icons.copy_outlined),
+              onPressed: _fromTemplate,
+            ),
+          if (task != null && (editable || copies))
             PopupMenuButton<String>(
               tooltip: l.more,
               onSelected: (choice) => switch (choice) {
+                'template' => saveTaskAsTemplate(
+                  context,
+                  ref,
+                  serverId: task!.serverId!,
+                  title: task.title,
+                ),
                 'archive' => _archive(task!),
                 'clear due' => _clearDue(task!),
                 _ => _delete(task!),
               },
               itemBuilder: (context) => [
-                if (_mayClearDue(task!, reminderState, calendar))
+                if (editable && _mayClearDue(task!, reminderState, calendar))
                   PopupMenuItem(
                     value: 'clear due',
                     child: Text(l.taskClearDue),
                   ),
+                if (copies)
+                  PopupMenuItem(
+                    value: 'template',
+                    child: Text(l.taskTemplateSave),
+                  ),
                 // Only a top-level task the server knows goes into the
                 // archive; a subtask stays in its parent there.
-                if (task.parentId == null && task.serverId != null)
+                if (editable && task!.parentId == null && task.serverId != null)
                   PopupMenuItem(value: 'archive', child: Text(l.taskArchive)),
-                PopupMenuItem(value: 'delete', child: Text(l.deleteTask)),
+                if (editable)
+                  PopupMenuItem(value: 'delete', child: Text(l.deleteTask)),
               ],
             ),
         ],
@@ -816,9 +915,16 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
           border: const OutlineInputBorder(),
         ),
         onChanged: (_) {
-          if (_titleMissing) setState(() => _titleMissing = false);
+          _quick.typed();
+          if (_isNew || _titleMissing) setState(() => _titleMissing = false);
         },
       ),
+      if (_isNew && editable)
+        QuickTitleLine(
+          quick: _quick,
+          hint: l.quickAddTaskHint,
+          onTake: _quick.take,
+        ),
       if (task != null && canWrite) ...[
         const SizedBox(height: 12),
         SegmentedButton<String>(
@@ -848,6 +954,9 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
         // Open to everybody who may write tasks, also where the task
         // is locked for the person.
         canCheck: canWrite,
+        canCheckDeep:
+            hasDeepChecklistLine(task?.description ?? '') &&
+            (ref.watch(serverSinceProvider((2, 104))).value ?? false),
         onWrite: _writeDescription,
         onCheck: (line, checked) {
           final shown = task;
@@ -955,7 +1064,9 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
   List<Widget> _rhythmRows({required TaskRow? task, required bool editable}) {
     final l = context.l10n;
     return [
-      if (task == null || task.parentId == null) ..._countdownField(editable),
+      // The overview counts down to no routine.
+      if ((task == null || task.parentId == null) && !_isRoutine)
+        ..._countdownField(editable),
       // From when the list shows the task; a subtask is no row of
       // the list, so it has none.
       if (task == null || task.parentId == null)
@@ -981,7 +1092,13 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
           // be wrong, and so would a rule the app made up.
           value: _ruleMissing(task)
               ? l.taskRepeatUnknown
-              : describeTaskRepeat(l, _repeat, fromCompletion: _fromCompletion),
+              : describeTaskRepeat(
+                  l,
+                  _repeat,
+                  fromCompletion: _isRoutine
+                      ? !routineMovesOn(ruleOf(_repeat) ?? '')
+                      : _fromCompletion,
+                ),
           note: _repeat is ForeignTaskRule
               ? l.taskRepeatForeignHint
               : _ruleMissing(task)
@@ -997,6 +1114,22 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
                 })
               : null,
           clearTooltip: l.taskRepeatRemove,
+        ),
+      // A task another app keeps in its list is none, and an older server
+      // knows none.
+      if ((task == null || task.parentId == null) &&
+          _repeat is! NoTaskRepeat &&
+          task?.externalSource != 'caldav' &&
+          (_routine ||
+              (ref.watch(serverSinceProvider((2, 104))).value ?? false)))
+        SwitchListTile(
+          key: const ValueKey('task routine'),
+          contentPadding: const EdgeInsets.only(left: 4),
+          secondary: const Icon(Icons.rotate_right),
+          title: Text(l.taskRoutineToggle),
+          subtitle: Text(l.taskRoutineHint),
+          value: _routine,
+          onChanged: editable ? (on) => setState(() => _routine = on) : null,
         ),
       if (task == null || task.parentId == null)
         ..._rotationRow(task, editable),
@@ -1052,7 +1185,8 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
           enabled: editable,
           onChanged: (tags) => setState(() => _tags = tags),
         ),
-        ..._syncTargetField(task, editable),
+        // A routine is kept in no reminder list.
+        if (!_isRoutine) ..._syncTargetField(task, editable),
       ],
     ];
   }
@@ -1092,9 +1226,9 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
         ),
       // Only what the server knows has comments there.
       if (task != null && task.parentId == null && task.serverId != null)
-        TaskCommentsSection(
+        CommentsSection(
           key: ValueKey(task.serverId),
-          taskId: task.serverId!,
+          recordId: task.serverId!,
           canWrite: canWrite,
           me: me,
         ),

@@ -63,3 +63,5 @@ admin POST /displays/{hall}/devices/987654/revoke !
 wall POST /tasks {"title":"Von der Wand"} !
 wall PUT /preferences {"date_format":"ymd"} !
 wall GET /notes !
+ben PUT /contacts/categories/school {"icon":"Schule 1"} !
+ben POST /contacts/categories {"name":"Zu lang","icon":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} !

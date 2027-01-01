@@ -86,7 +86,11 @@ extension SyncSendShopping on SyncEngine {
         }
         final answer = await _withoutGoneCategory(
           payload,
-          (body) => api.post('/shopping/$listServerId/items', body: body),
+          (body) => _withoutGoneStores(
+            item.id,
+            body,
+            (body) => api.post('/shopping/$listServerId/items', body: body),
+          ),
         );
         final data = _data(answer);
         await db.transaction(() async {
@@ -134,29 +138,16 @@ extension SyncSendShopping on SyncEngine {
           await _forgetVersion(item.listId);
           return queue.remove(op.id);
         }
-        dynamic answer;
-        try {
-          answer = await _withoutGoneCategory(
-            payload,
+        final answer = await _withoutGoneCategory(
+          payload,
+          (body) => _withoutGoneStores(
+            item.id,
+            body,
             (body) => api.patch('/shopping/items/$serverId', body: body),
-          );
-          if (!payload.containsKey('category')) {
-            await _forgetVersion(item.listId);
-          }
-        } on ApiException catch (e) {
-          // The store was deleted meanwhile: the rest of the change still
-          // counts, as in the web app's form, which would offer no store.
-          if (e.reason != 'shopping_store_not_found' ||
-              payload['store_id'] == null) {
-            rethrow;
-          }
-          final rest = {...payload}..remove('store_id');
-          await (db.update(db.shoppingItems)
-                ..where((i) => i.id.equals(item.id)))
-              .write(const ShoppingItemsCompanion(storeId: Value(null)));
-          answer = rest.isEmpty
-              ? null
-              : await api.patch('/shopping/items/$serverId', body: rest);
+          ),
+        );
+        if (!payload.containsKey('category')) {
+          await _forgetVersion(item.listId);
         }
         await db.transaction(() async {
           await _noteListChange(
@@ -180,6 +171,53 @@ extension SyncSendShopping on SyncEngine {
         });
       default:
         await queue.remove(op.id);
+    }
+  }
+
+  /// Sends [body] of the item [id]; where a store in it was deleted
+  /// meanwhile, again without that store: the rest still counts, as in the
+  /// web app's form, which would offer no such store. The server does not
+  /// say which of the two it means, so they go one after the other. A
+  /// change of nothing else is done then.
+  Future<dynamic> _withoutGoneStores(
+    int id,
+    Map<String, dynamic> body,
+    Future<dynamic> Function(Map<String, dynamic> body) send,
+  ) async {
+    bool gone(ApiException e) => e.reason == 'shopping_store_not_found';
+    final named = [
+      for (final key in const ['planned_store_id', 'store_id'])
+        if (body[key] != null) key,
+    ];
+    try {
+      return await send(body);
+    } on ApiException catch (e) {
+      if (!gone(e) || named.isEmpty) rethrow;
+    }
+    for (final left in [
+      if (named.length > 1)
+        for (final key in named) {key},
+      named.toSet(),
+    ]) {
+      final rest = {...body}..removeWhere((key, _) => left.contains(key));
+      dynamic answer;
+      try {
+        answer = rest.isEmpty ? null : await send(rest);
+      } on ApiException catch (e) {
+        if (!gone(e) || left.length == named.length) rethrow;
+        continue;
+      }
+      await (db.update(db.shoppingItems)..where((i) => i.id.equals(id))).write(
+        ShoppingItemsCompanion(
+          storeId: left.contains('store_id')
+              ? const Value(null)
+              : const Value.absent(),
+          plannedStoreId: left.contains('planned_store_id')
+              ? const Value(null)
+              : const Value.absent(),
+        ),
+      );
+      return answer;
     }
   }
 

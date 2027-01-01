@@ -36,6 +36,7 @@ TaskRow _task(
   visibility: visibility,
   locked: false,
   countdown: false,
+  isRoutine: false,
   tags: '[]',
   externalSource: 'local',
   pendingDelete: false,
@@ -206,6 +207,21 @@ void main() {
       expect(model.more, 1);
       expect((model.rows[3] as WallTask).overdue, isTrue);
       expect(model.coda, isFalse);
+    });
+
+    test('a routine whose day has passed waits behind what is overdue and is '
+        'not called so', () {
+      final model = wall(
+        tasks: [
+          _task('Filter', due: '2026-12-01').copyWith(isRoutine: true),
+          _task('Rechnung prüfen', due: '2026-12-17'),
+        ],
+      );
+      expect(
+        [for (final r in model.rows) titleOf(r)],
+        ['Rechnung prüfen', 'Filter'],
+      );
+      expect((model.rows.last as WallTask).overdue, isFalse);
     });
 
     test('a timer on the wall takes a row', () {

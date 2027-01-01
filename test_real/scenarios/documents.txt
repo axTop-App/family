@@ -32,3 +32,13 @@ ben GET /documents/folders
 ben GET /documents
 ben DELETE /documents/{picture}
 ben GET /documents
+# OpenDocument, since v2.104.0.
+ben POST /documents {"name":"Offen odt","original_name":"offen.odt","content_data":"data:application/vnd.oasis.opendocument.text;base64,UEsDBBQAAAAAAAAAIQBexjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAAAAAAhACuEJhIEAAAABAAAAAsAAABjb250ZW50LnhtbDx4Lz5QSwECFAMUAAAAAAAAACEAXsYyDCcAAAAnAAAACAAAAAAAAAAAAAAAgAEAAAAAbWltZXR5cGVQSwECFAMUAAAAAAAAACEAK4QmEgQAAAAEAAAACwAAAAAAAAAAAAAAgAFNAAAAY29udGVudC54bWxQSwUGAAAAAAIAAgBvAAAAegAAAAAA","visibility":"family"} > odt
+ben POST /documents {"name":"Offen ods","original_name":"offen.ods","content_data":"data:application/vnd.oasis.opendocument.spreadsheet;base64,UEsDBBQAAAAAAAAAIQCFbDmKLgAAAC4AAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnNwcmVhZHNoZWV0UEsDBBQAAAAAAAAAIQArhCYSBAAAAAQAAAALAAAAY29udGVudC54bWw8eC8+UEsBAhQDFAAAAAAAAAAhAIVsOYouAAAALgAAAAgAAAAAAAAAAAAAAIABAAAAAG1pbWV0eXBlUEsBAhQDFAAAAAAAAAAhACuEJhIEAAAABAAAAAsAAAAAAAAAAAAAAIABVAAAAGNvbnRlbnQueG1sUEsFBgAAAAACAAIAbwAAAIEAAAAAAA==","visibility":"family"} > ods
+ben POST /documents {"name":"Offen odp","original_name":"offen.odp","content_data":"data:application/vnd.oasis.opendocument.presentation;base64,UEsDBBQAAAAAAAAAIQAzJqyoLwAAAC8AAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnByZXNlbnRhdGlvblBLAwQUAAAAAAAAACEAK4QmEgQAAAAEAAAACwAAAGNvbnRlbnQueG1sPHgvPlBLAQIUAxQAAAAAAAAAIQAzJqyoLwAAAC8AAAAIAAAAAAAAAAAAAACAAQAAAABtaW1ldHlwZVBLAQIUAxQAAAAAAAAAIQArhCYSBAAAAAQAAAALAAAAAAAAAAAAAACAAVUAAABjb250ZW50LnhtbFBLBQYAAAAAAgACAG8AAACCAAAAAAA=","visibility":"family"} > odp
+ben GET /documents/{odt}/download
+ben GET /documents/{odt}/preview !415
+ben GET /documents/{ods}/thumbnail !415
+ben GET /documents
+ben POST /calendar {"title":"Lesung","start_datetime":"2026-12-28T18:00","end_datetime":"2026-12-28T19:00","attachment_name":"programm.odt","attachment_data":"data:application/vnd.oasis.opendocument.text;base64,UEsDBBQAAAAAAAAAIQBexjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAAAAAAhACuEJhIEAAAABAAAAAsAAABjb250ZW50LnhtbDx4Lz5QSwECFAMUAAAAAAAAACEAXsYyDCcAAAAnAAAACAAAAAAAAAAAAAAAgAEAAAAAbWltZXR5cGVQSwECFAMUAAAAAAAAACEAK4QmEgQAAAAEAAAACwAAAAAAAAAAAAAAgAFNAAAAY29udGVudC54bWxQSwUGAAAAAAIAAgBvAAAAegAAAAAA","document_folder_name":"Kalender","document_name":"Lesung - programm.odt"} > reading
+ben GET /calendar/{reading}

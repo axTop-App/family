@@ -116,3 +116,15 @@ lib/core/waste/waste_writer.dart POST 3
   POST /waste/import/commit
   POST /waste/sources/:p/reimport/preview
   POST /waste/sources/:p/reimport/commit
+lib/core/comments/comments.dart GET 1
+  GET /tasks/:p/comments
+  GET /calendar/:p/comments
+lib/core/comments/comments.dart POST 1
+  POST /tasks/:p/comments
+  POST /calendar/:p/comments
+lib/core/comments/comments.dart PATCH 1
+  PATCH /tasks/:p/comments/:p
+  PATCH /calendar/:p/comments/:p
+lib/core/comments/comments.dart DELETE 1
+  DELETE /tasks/:p/comments/:p
+  DELETE /calendar/:p/comments/:p

@@ -1,7 +1,7 @@
 /// The text of a note read as the web app shows it: line by line into
 /// headings, lists, quotes and paragraphs, and inside a line into what is
 /// bold, a link and so on. The rules are those of `renderMarkdownLight` and
-/// `inlineMarkdown` of the web app (`public/utils/html.js`).
+/// `inlineMarkdown` of the web app (`public/utils/html.ts`).
 library;
 
 import 'notes.dart';
@@ -73,6 +73,9 @@ enum NoteBlockKind {
 
   /// An entry of a checklist.
   check,
+
+  /// Lines between two fences of backticks, shown as they are.
+  code,
 }
 
 /// One piece of a note: a heading, a paragraph, an entry of a list.
@@ -85,6 +88,8 @@ class NoteBlock {
     this.level = 0,
     this.number = 0,
     this.checked,
+    this.depth = 0,
+    this.underlined = false,
   });
 
   final NoteBlockKind kind;
@@ -109,35 +114,107 @@ class NoteBlock {
   /// Whether an entry of a checklist is ticked; `null` for everything else.
   final bool? checked;
 
-  /// [text] with what marks each stretch. No mark reaches over a line.
+  /// How many lists an entry stands inside of: 0 for the outermost, 3 at
+  /// most.
+  final int depth;
+
+  /// An underlining begun further up still runs where [text] begins.
+  final bool underlined;
+
+  /// [text] with what marks each stretch. Only an underlining reaches over
+  /// the end of a line.
   List<NoteSpan> get spans {
-    final lines = text.split('\n');
-    return [
-      for (final (index, line) in lines.indexed) ...[
-        if (index > 0) const NoteSpan('\n'),
-        ...noteSpans(line),
-      ],
-    ];
+    if (kind == NoteBlockKind.code) return [NoteSpan(text, code: true)];
+    final spans = <NoteSpan>[];
+    var open = underlined;
+    for (final (index, line) in text.split('\n').indexed) {
+      if (index > 0) spans.add(const NoteSpan('\n'));
+      spans.addAll(noteSpans(line, underlined: open));
+      open = _underlinedAfter(line, open);
+    }
+    return spans;
   }
 
   /// [text] without the marks.
-  String get plain => text.split('\n').map(notePlain).join('\n');
+  String get plain => kind == NoteBlockKind.code
+      ? text
+      : text.split('\n').map(notePlain).join('\n');
 }
 
 final _rule = RegExp(r'^ {0,3}(-{3,}|\*{3,}|_{3,})\s*$');
 final _heading = RegExp(r'^ {0,3}(#{1,3})\s+(.+?)\s*#*\s*$');
 final _quote = RegExp(r'^ {0,3}>\s?(.*)$');
-final _bullet = RegExp(r'^ {0,3}[-*+]\s+(.*)$');
-final _numbered = RegExp(r'^ {0,3}\d+[.)]\s+(.*)$');
+final _bullet = RegExp(r'^[ \t]*[-*+]\s+(.*)$');
+final _numbered = RegExp(r'^[ \t]*\d+[.)]\s+(.*)$');
+final _fence = RegExp(r'^([ \t]*)(`{3,})[^`]*$');
+final _fenceOnly = RegExp(r'^`+$');
+
+/// The deepest list; an entry set further in stays on it.
+const _maxLists = 4;
+
+/// A list whose entries still follow each other.
+class _OpenList {
+  _OpenList(this.kind, this.column);
+
+  final NoteBlockKind kind;
+
+  /// How far in its entries stand.
+  int column;
+
+  /// How many entries it has.
+  int entries = 0;
+}
+
+/// How far in [line] stands: a tab reaches the next multiple of four.
+int _indent(String line) {
+  var column = 0;
+  for (final unit in line.codeUnits) {
+    if (unit == 0x20) {
+      column++;
+    } else if (unit == 0x09) {
+      column += 4 - column % 4;
+    } else {
+      break;
+    }
+  }
+  return column;
+}
+
+/// Whether [line] closes a fence of [length] backticks.
+bool _closesFence(String line, int length) {
+  final signs = line.trim();
+  return signs.length >= length && _fenceOnly.hasMatch(signs);
+}
+
+/// [line] without up to [most] signs of the room in front of it.
+String _withoutIndent(String line, int most) {
+  var at = 0;
+  while (at < most && at < line.length && ' \t'.contains(line[at])) {
+    at++;
+  }
+  return line.substring(at);
+}
+
+/// Whether an underlining runs on behind [text].
+bool _underlinedAfter(String text, bool before) {
+  final on = text.lastIndexOf('<u>');
+  final off = text.lastIndexOf('</u>');
+  return on == off ? before : on > off;
+}
 
 /// The pieces of [content] in their order. A blank line only parts; lines
-/// of text that follow each other are one paragraph; numbered entries count
-/// from 1 as long as they follow each other.
+/// of text that follow each other are one paragraph; an entry set two
+/// columns further in than the one above belongs to a list inside it; each
+/// list with numbers counts from 1; what stands between two fences is one
+/// piece.
 List<NoteBlock> noteBlocks(String content) {
   final blocks = <NoteBlock>[];
   final paragraph = <String>[];
   var paragraphLine = 0;
-  var number = 0;
+  var paragraphUnderlined = false;
+  // The lists still open, the outermost first.
+  final lists = <_OpenList>[];
+  var underlined = false;
 
   void endParagraph() {
     if (paragraph.isEmpty) return;
@@ -147,76 +224,139 @@ List<NoteBlock> noteBlocks(String content) {
         line: paragraphLine,
         raw: paragraph.first,
         text: paragraph.join('\n'),
+        underlined: paragraphUnderlined,
       ),
     );
     paragraph.clear();
   }
 
-  for (final (index, raw) in content.split(noteLineEnd).indexed) {
-    final counted = number;
-    number = 0;
-    if (_rule.hasMatch(raw)) {
+  /// What a line says, with the underlining that runs into it.
+  (String, bool) said(String text) {
+    final before = underlined;
+    underlined = _underlinedAfter(text, before);
+    return (text, before);
+  }
+
+  /// The list an entry of this kind, set in like [raw], belongs to. A single
+  /// stray space does not make a new one.
+  _OpenList listOf(NoteBlockKind kind, String raw) {
+    endParagraph();
+    var column = _indent(raw);
+    while (lists.length > 1 && column < lists[lists.length - 2].column + 2) {
+      lists.removeLast();
+    }
+    if (lists.isNotEmpty) {
+      final last = lists.last;
+      if (column < last.column + 2 || lists.length == _maxLists) {
+        if (column > last.column) column = last.column;
+        last.column = column;
+        if (last.kind == kind) return last;
+        lists.removeLast();
+      }
+    }
+    final list = _OpenList(kind, column);
+    lists.add(list);
+    return list;
+  }
+
+  void entry(
+    NoteBlockKind kind,
+    int index,
+    String raw,
+    String words, {
+    bool? checked,
+  }) {
+    final list = listOf(kind, raw);
+    list.entries++;
+    final (text, before) = said(words);
+    blocks.add(
+      NoteBlock(
+        kind: kind,
+        line: index,
+        raw: raw,
+        text: text,
+        number: kind == NoteBlockKind.numbered ? list.entries : 0,
+        checked: checked,
+        depth: lists.length - 1,
+        underlined: before,
+      ),
+    );
+  }
+
+  final lines = content.split(noteLineEnd);
+  for (var index = 0; index < lines.length; index++) {
+    final raw = lines[index];
+    if (_fence.firstMatch(raw) case final match?) {
       endParagraph();
+      lists.clear();
+      final start = index;
+      final code = <String>[];
+      while (++index < lines.length &&
+          !_closesFence(lines[index], match[2]!.length)) {
+        code.add(_withoutIndent(lines[index], match[1]!.length));
+      }
+      blocks.add(
+        NoteBlock(
+          kind: NoteBlockKind.code,
+          line: start,
+          raw: raw,
+          text: code.join('\n'),
+        ),
+      );
+    } else if (_rule.hasMatch(raw)) {
+      endParagraph();
+      lists.clear();
       blocks.add(NoteBlock(kind: NoteBlockKind.rule, line: index, raw: raw));
     } else if (_heading.firstMatch(raw) case final match?) {
       endParagraph();
+      lists.clear();
+      final (text, before) = said(match[2]!);
       blocks.add(
         NoteBlock(
           kind: NoteBlockKind.heading,
           line: index,
           raw: raw,
-          text: match[2]!,
+          text: text,
           level: match[1]!.length,
+          underlined: before,
         ),
       );
     } else if (_quote.firstMatch(raw) case final match?) {
       endParagraph();
+      lists.clear();
+      final (text, before) = said(match[1]!);
       blocks.add(
         NoteBlock(
           kind: NoteBlockKind.quote,
           line: index,
           raw: raw,
-          text: match[1]!,
+          text: text,
+          underlined: before,
         ),
       );
     } else if (noteChecklistLine.firstMatch(raw) case final match?) {
-      endParagraph();
-      blocks.add(
-        NoteBlock(
-          kind: NoteBlockKind.check,
-          line: index,
-          raw: raw,
-          text: match[2]!,
-          checked: match[1] != ' ',
-        ),
+      entry(
+        NoteBlockKind.check,
+        index,
+        raw,
+        match[2]!,
+        checked: match[1] != ' ',
       );
     } else if (_bullet.firstMatch(raw) case final match?) {
-      endParagraph();
-      blocks.add(
-        NoteBlock(
-          kind: NoteBlockKind.bullet,
-          line: index,
-          raw: raw,
-          text: match[1]!,
-        ),
-      );
+      entry(NoteBlockKind.bullet, index, raw, match[1]!);
     } else if (_numbered.firstMatch(raw) case final match?) {
-      endParagraph();
-      number = counted + 1;
-      blocks.add(
-        NoteBlock(
-          kind: NoteBlockKind.numbered,
-          line: index,
-          raw: raw,
-          text: match[1]!,
-          number: number,
-        ),
-      );
+      entry(NoteBlockKind.numbered, index, raw, match[1]!);
     } else if (raw.trim().isEmpty) {
       endParagraph();
+      lists.clear();
     } else {
-      if (paragraph.isEmpty) paragraphLine = index;
-      paragraph.add(raw);
+      lists.clear();
+      final (text, before) = said(raw);
+      if (paragraph.isEmpty) {
+        paragraphLine = index;
+        paragraphUnderlined = before;
+      }
+      paragraph.add(text);
     }
   }
   endParagraph();
@@ -253,9 +393,11 @@ String _sign(int code) => String.fromCharCode(code);
 
 /// One line of text with what marks each stretch: `<u>…</u>`, `` `code` ``,
 /// `[text](address)`, `**bold**`, `~~struck~~`, `*italic*`. What is written
-/// between backticks stays as it is. A link counts only with a web or a
-/// mail address; any other stays as it is written.
-List<NoteSpan> noteSpans(String segment) {
+/// between backticks stays as it is, only an underlining also begins and
+/// ends there. A link counts only with a web or a mail address; any other
+/// stays as it is written. [underlined] says that an underlining begun
+/// further up still runs.
+List<NoteSpan> noteSpans(String segment, {bool underlined = false}) {
   final held = <Object>[];
   String hold(Object what) {
     held.add(what);
@@ -263,10 +405,10 @@ List<NoteSpan> noteSpans(String segment) {
   }
 
   var text = segment.replaceAll(_private, '\u{FFFD}');
-  text = text.replaceAllMapped(_code, (match) => hold(match[1]!));
   text = text
       .replaceAll('<u>', _sign(_underlineOn))
       .replaceAll('</u>', _sign(_underlineOff));
+  text = text.replaceAllMapped(_code, (match) => hold(match[1]!));
   text = text.replaceAllMapped(_link, (match) {
     final address = match[2]!;
     if (!_safe.hasMatch(address) || _private.hasMatch(address)) {
@@ -291,7 +433,8 @@ List<NoteSpan> noteSpans(String segment) {
 
   final spans = <NoteSpan>[];
   final run = StringBuffer();
-  var bold = 0, italic = 0, strike = 0, underline = 0;
+  var bold = 0, italic = 0, strike = 0;
+  var underline = underlined;
   Uri? link;
 
   void add(String text, {bool code = false}) => spans.add(
@@ -300,7 +443,7 @@ List<NoteSpan> noteSpans(String segment) {
       bold: bold > 0,
       italic: italic > 0,
       strike: strike > 0,
-      underline: underline > 0,
+      underline: underline,
       code: code,
       link: link,
     ),
@@ -322,9 +465,9 @@ List<NoteSpan> noteSpans(String segment) {
     endRun();
     switch (rune) {
       case _underlineOn:
-        underline++;
+        underline = true;
       case _underlineOff:
-        underline = less(underline);
+        underline = false;
       case _boldOn:
         bold++;
       case _boldOff:
@@ -346,7 +489,22 @@ List<NoteSpan> noteSpans(String segment) {
           case final Uri address:
             link = address;
           case final String code:
-            add(code, code: true);
+            final piece = StringBuffer();
+            void endPiece() {
+              if (piece.isEmpty) return;
+              add(piece.toString(), code: true);
+              piece.clear();
+            }
+
+            for (final rune in code.runes) {
+              if (rune < _marks) {
+                piece.writeCharCode(rune);
+                continue;
+              }
+              endPiece();
+              underline = rune == _underlineOn;
+            }
+            endPiece();
         }
     }
   }

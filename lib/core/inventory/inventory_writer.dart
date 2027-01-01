@@ -502,13 +502,14 @@ class InventoryWriter {
   /// with the same name, the server files it once.
   Future<InventoryFailure?> createCategory(
     String name, {
+    String? icon,
     required String key,
   }) async {
     final Object? answer;
     try {
       answer = await api.post(
         '/inventory/categories',
-        body: {'name': name.trim()},
+        body: {'name': name.trim(), 'icon': ?icon},
         idempotencyKey: key,
       );
     } on ApiException catch (error) {
@@ -529,18 +530,25 @@ class InventoryWriter {
     return null;
   }
 
-  /// Gives [category] another name. A built-in one loses the name the app
-  /// translates, for good. Nothing is sent where the name stays.
-  Future<InventoryFailure?> renameCategory(
-    InventoryCategory category,
-    String name,
-  ) async {
-    if (!category.builtIn && name.trim() == category.name) return null;
+  /// Gives [category] another name, another icon, or both; `null` leaves
+  /// what is there. A built-in one that gets a name loses the one the app
+  /// translates, for good. Nothing is sent where nothing changes.
+  Future<InventoryFailure?> changeCategory(
+    InventoryCategory category, {
+    String? name,
+    String? icon,
+  }) async {
+    final body = {
+      if (name != null && (category.builtIn || name.trim() != category.name))
+        'name': name.trim(),
+      if (icon != null && icon != category.icon) 'icon': icon,
+    };
+    if (body.isEmpty) return null;
     final Object? answer;
     try {
       answer = await api.put(
         '/inventory/categories/${category.key}',
-        body: {'name': name.trim()},
+        body: body,
       );
     } on ApiException catch (error) {
       return _failedGroup(error);

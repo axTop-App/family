@@ -17,6 +17,10 @@ ben POST /contacts/import {"contacts":[{"name":"Neu Eins","phone":"1"},{"name":"
 ben GET /contacts
 ben POST /contacts/categories {"name":"Verein","color":"var(--color-accent)"} > club=data.key
 ben PUT /contacts/categories/{club} {"name":"Sportverein"}
+ben PUT /contacts/categories/{club} {"icon":"trophy"}
+ben PUT /contacts/categories/school {"icon":"backpack"}
+ben POST /contacts/categories {"name":"Nachbarn","icon":"fence"} > near=data.key
+ben PUT /contacts/categories/{near} {"name":"Nachbarschaft","color":null,"icon":"house"}
 ben PATCH /contacts/categories/reorder {"order":["{club}","doctor","school"]}
 ben GET /contacts/categories
 ben DELETE /contacts/categories/{club}

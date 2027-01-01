@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:yuvomi_mobile/core/account/format_settings.dart';
 import 'package:yuvomi_mobile/core/screensaver/screensaver.dart';
 import 'package:yuvomi_mobile/core/today/wall_mode.dart';
 import 'package:yuvomi_mobile/core/account/bar_order.dart';
@@ -14,7 +15,9 @@ import 'package:yuvomi_mobile/core/auth/auth_controller.dart';
 import 'package:yuvomi_mobile/core/auth/session.dart';
 import 'package:yuvomi_mobile/core/db/database.dart';
 import 'package:yuvomi_mobile/core/look/app_look.dart';
+import 'package:yuvomi_mobile/core/look/large_text.dart';
 import 'package:yuvomi_mobile/core/providers.dart';
+import 'package:yuvomi_mobile/core/reminders/daily_summary_settings.dart';
 import 'package:yuvomi_mobile/core/reminders/reminder_origins.dart';
 import 'package:yuvomi_mobile/core/reminders/reminder_texts.dart';
 import 'package:yuvomi_mobile/core/sync/sync_controller.dart';
@@ -39,11 +42,12 @@ void main() {
   Session session({
     Set<String> disabled = const {},
     Set<String> hidden = const {},
+    bool contacts = true,
   }) => Session(
     server: Uri.parse('https://yuvomi.test'),
     credential: server.credential,
-    account: const Account(
-      user: SessionUser(
+    account: Account(
+      user: const SessionUser(
         id: 1,
         username: 'ada',
         displayName: 'Ada',
@@ -54,7 +58,7 @@ void main() {
         'shopping': 'write',
         'calendar': 'write',
         'notes': 'write',
-        'contacts': 'read',
+        if (contacts) 'contacts': 'read',
         'meals': 'write',
       },
     ),
@@ -145,6 +149,26 @@ void main() {
       chosenAppLanguage = 'de';
       expect(reminderLocalizations().localeName, 'de');
     });
+  });
+
+  test('larger text with a credential the server no longer takes ends the '
+      'sign-in', () async {
+    final c = await app();
+    await db.writeMeta(largeTextKey, '0');
+    server.credential = 'another';
+
+    await expectLater(
+      c.read(largeTextSavingProvider).save(true),
+      throwsA(
+        isA<AccountException>().having(
+          (e) => e.failure,
+          'failure',
+          AccountFailure.ended,
+        ),
+      ),
+    );
+    expect(c.read(authProvider).value, isNull);
+    expect(c.read(sessionEndedProvider), isTrue);
   });
 
   group('the hidden areas', () {
@@ -356,6 +380,61 @@ void main() {
       expect(find.widgetWithText(SwitchListTile, 'Inventar'), findsNothing);
     });
 
+    testWidgets('puts the family name of contacts first, for everybody', (
+      tester,
+    ) async {
+      await db.writeMeta('contact_name_order', 'given_first');
+      await show(tester);
+      final toggle = find.byKey(const ValueKey('family name first'));
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(server.bodies['PUT /preferences'], {
+        'contact_name_order': 'family_first',
+      });
+      expect(server.contactNameOrder, 'family_first');
+      // The names come from the server turned around: they are read anew.
+      expect(server.requests.last, isNot('PUT /preferences'));
+      expect(server.requests, contains('GET /contacts'));
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+
+      server.offline = true;
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    });
+
+    testWidgets('the device keeps the order at once, without a sync', (
+      tester,
+    ) async {
+      await db.writeMeta('contact_name_order', 'given_first');
+      final c = await show(tester);
+      await c.read(formatSettingsProvider).save(contactNames: 'family_first');
+      expect(await db.readMeta('contact_name_order'), 'family_first');
+    });
+
+    testWidgets('has no order of names at an older server', (tester) async {
+      server.version = '2.95.0';
+      await show(tester);
+      expect(find.byKey(const ValueKey('family name first')), findsNothing);
+    });
+
+    testWidgets('has no order of names without the contacts', (tester) async {
+      await db.writeMeta('contact_name_order', 'given_first');
+      store = MemorySessionStore(session(disabled: {'contacts'}));
+      await show(tester);
+      expect(find.byKey(const ValueKey('family name first')), findsNothing);
+    });
+
+    testWidgets('nor without the right to them', (tester) async {
+      await db.writeMeta('contact_name_order', 'given_first');
+      store = MemorySessionStore(session(contacts: false));
+      await show(tester);
+      expect(find.byKey(const ValueKey('family name first')), findsNothing);
+    });
+
     testWidgets('hides an area and shows it again', (tester) async {
       final c = await show(tester);
 
@@ -468,6 +547,44 @@ void main() {
       expect(store.language, isNull);
     });
 
+    testWidgets('the daily summary speaks the language chosen', (tester) async {
+      server.dailySummary = {'enabled': true, 'time': '07:00', 'locale': 'de'};
+      final c = await show(tester);
+      await c.read(dailySummarySettingsProvider).read();
+
+      await tester.tap(find.text('English'));
+      await settle(tester);
+      expect(server.dailySummary!['locale'], 'en');
+    });
+
+    testWidgets('larger text is a choice of the account; without a yes it '
+        'goes back', (tester) async {
+      await db.writeMeta(largeTextKey, '0');
+      await show(tester);
+      final toggle = find.byKey(const ValueKey('large text'));
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(server.bodies['PUT /preferences'], {'large_text': true});
+      expect(await db.readMeta(largeTextKey), '1');
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+
+      server.offline = true;
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      expect(await db.readMeta(largeTextKey), '1');
+      expect(
+        find.text('Das geht nur mit Verbindung zum Server.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an older server has no larger text', (tester) async {
+      await db.writeMeta(largeTextKey, '');
+      await show(tester);
+      expect(find.byKey(const ValueKey('large text')), findsNothing);
+    });
+
     testWidgets('the wall mode of this device and its night hours', (
       tester,
     ) async {
@@ -530,6 +647,19 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      await tester.tap(idle);
+      await settle(tester);
+      await tester.tap(find.text('Nie').last);
+      await settle(tester);
+      expect(store.idle, 0);
+      expect(
+        find.text('Wartezeit des Bildschirmschoners auf diesem Gerät: Nie.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('screensaver night only')));
+      await settle(tester);
+      expect(store.nightOnly, isTrue);
 
       await tester.ensureVisible(find.byKey(const Key('screensaver cover')));
       await tester.tap(find.byKey(const Key('screensaver clock')));

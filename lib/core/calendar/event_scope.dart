@@ -101,9 +101,26 @@ Set<int> reminderOwners(EventTarget target) => {
 };
 
 /// Where the form for a new appointment lives in the app, opened at [day]
-/// (`YYYY-MM-DD`).
-String newEventRoute(String day) =>
-    Uri(path: '/calendar/new', queryParameters: {'day': day}).toString();
+/// (`YYYY-MM-DD`). [people] are who it is for from the start, an empty list
+/// for nobody in particular; without them the own defaults decide.
+String newEventRoute(String day, {List<int>? people}) => Uri(
+  path: '/calendar/new',
+  queryParameters: {'day': day, if (people != null) 'for': people.join(',')},
+).toString();
+
+/// The people a [newEventRoute] names; `null` where it names none.
+List<int>? peopleOfRoute(String? value) => value == null
+    ? null
+    : [for (final part in value.split(',')) ?int.tryParse(part)];
+
+/// Where the form for a copy of [event] lives.
+String copyEventRoute(CalendarEventRow event) => Uri(
+  path: '/calendar/new',
+  queryParameters: {
+    'copy': '${event.eventId}',
+    if (event.occurrence.isNotEmpty) 'occ': event.occurrence,
+  },
+).toString();
 
 /// Where the form that changes [event] in [scope] lives.
 String editEventRoute(CalendarEventRow event, EventScope scope) => Uri(

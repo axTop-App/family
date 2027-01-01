@@ -49,6 +49,7 @@ TaskRow _row(int id, String title, {String? start, String? due, int? parent}) =>
       visibility: 'all',
       locked: false,
       countdown: false,
+      isRoutine: false,
       tags: '[]',
       externalSource: 'local',
       pendingDelete: false,

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/session.dart';
+import '../../core/displays/wall_displays.dart' show displayIdleNever;
 import '../../core/screensaver/screensaver.dart';
 import '../../core/today/wall_mode.dart';
 import '../../core/account/area_order.dart';
@@ -18,15 +19,21 @@ import '../../core/account/own_account.dart';
 import '../../core/admin/admin_unlock.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/calendar/sync_targets.dart';
+import '../../core/contacts/contacts.dart'
+    show contactsArea, familyNameFirst, givenNameFirst;
 import '../../core/health/health.dart' show healthArea;
 import '../../core/look/app_look.dart';
 import '../../core/look/clock.dart';
+import '../../core/look/large_text.dart';
+import '../../core/reminders/daily_summary_settings.dart';
 import '../../core/reminders/reminder_origins.dart';
+import '../../core/reminders/reminder_texts.dart' show reminderLocalizations;
 import '../../core/sync/sync_controller.dart';
 import '../../core/widgets/common.dart';
 import '../../core/reminders/reminder_choice.dart';
 import '../../l10n/app_localizations.dart';
 import '../admin/account_action.dart';
+import 'daily_summary_section.dart';
 import 'reminders_section.dart';
 
 /// The names the languages carry in themselves, whatever the app speaks.
@@ -91,6 +98,57 @@ class _OwnSettingsScreenState extends ConsumerState<OwnSettingsScreen> {
       }
     } finally {
       if (mounted) setState(() => _formatting = null);
+    }
+  }
+
+  /// Larger text or not, being saved.
+  bool? _sizing;
+
+  Future<void> _setLargeText(bool on) async {
+    final l = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _sizing = on);
+    try {
+      await ref.read(largeTextSavingProvider).save(on);
+    } on AccountException catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              accountErrorText(l, e, ref.read(adminUnlockProvider).stage),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sizing = null);
+    }
+  }
+
+  /// The order of the contacts' names being saved.
+  String? _naming;
+
+  Future<void> _setContactNames(bool familyFirst) async {
+    final l = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    final order = familyFirst ? familyNameFirst : givenNameFirst;
+    setState(() => _naming = order);
+    try {
+      await ref.read(formatSettingsProvider).save(contactNames: order);
+      // The names come from the server, turned around.
+      unawaited(ref.read(syncProvider.notifier).syncNow());
+    } on AccountException catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              accountErrorText(l, e, ref.read(adminUnlockProvider).stage),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _naming = null);
     }
   }
 
@@ -517,6 +575,7 @@ class _OwnSettingsScreenState extends ConsumerState<OwnSettingsScreen> {
         children: [
           SectionHeader(l.remindersTitle),
           const RemindersSection(),
+          const DailySummarySection(),
           const SizedBox(height: 16),
           Text(l.ownSettingsDeviceHint, style: muted),
           ..._designAndLanguage(look: look, looks: looks),
@@ -526,6 +585,7 @@ class _OwnSettingsScreenState extends ConsumerState<OwnSettingsScreen> {
             afternoon: afternoon,
             formats: formats,
             muted: muted,
+            session: session,
             today: today,
           ),
           ..._eventDefaults(defaults: defaults, muted: muted, session: session),
@@ -574,6 +634,20 @@ class _OwnSettingsScreenState extends ConsumerState<OwnSettingsScreen> {
         showSelectedIcon: false,
         onSelectionChanged: (chosen) => looks.setTheme(chosen.single),
       ),
+      if (ref.watch(largeTextProvider).value case final large?) ...[
+        const SizedBox(height: 8),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: SwitchListTile(
+            key: const ValueKey('large text'),
+            secondary: const Icon(Icons.format_size),
+            title: Text(l.largeTextLabel),
+            subtitle: Text(l.largeTextHint),
+            value: _sizing ?? large,
+            onChanged: _sizing != null ? null : _setLargeText,
+          ),
+        ),
+      ],
       SectionHeader(l.ownSettingsLanguage),
       Card(
         clipBehavior: Clip.antiAlias,
@@ -584,6 +658,11 @@ class _OwnSettingsScreenState extends ConsumerState<OwnSettingsScreen> {
           // next reading; so that is done at once.
           onChanged: (code) async {
             await looks.setLanguage(code);
+            unawaited(
+              ref
+                  .read(dailySummarySettingsProvider)
+                  .tellLanguage(reminderLocalizations().localeName),
+            );
             unawaited(ref.read(syncProvider.notifier).syncNow());
           },
           child: Column(
@@ -650,6 +729,7 @@ class _OwnSettingsScreenState extends ConsumerState<OwnSettingsScreen> {
     required DateTime afternoon,
     required HouseholdFormats formats,
     required TextStyle? muted,
+    required Session? session,
     required DateTime today,
   }) {
     final l = context.l10n;
@@ -742,6 +822,20 @@ class _OwnSettingsScreenState extends ConsumerState<OwnSettingsScreen> {
             ? null
             : (chosen) => _setFormats(formats, weekStart: chosen.single),
       ),
+      if (session != null && session.canRead(contactsArea))
+        if (ref.watch(contactNameOrderProvider).value case final order?) ...[
+          const SizedBox(height: 8),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: SwitchListTile(
+              key: const ValueKey('family name first'),
+              title: Text(l.contactsFamilyNameFirst),
+              subtitle: Text(l.contactsFamilyNameFirstHint),
+              value: (_naming ?? order) == familyNameFirst,
+              onChanged: _naming != null ? null : _setContactNames,
+            ),
+          ),
+        ],
     ];
   }
 
@@ -1056,8 +1150,9 @@ class _WallSection extends ConsumerWidget {
   }
 }
 
-/// The photo screensaver on this device: how long it waits, the time, the
-/// crop. Without Immich one line that says what is missing (web app, R20),
+/// The photo screensaver on this device: how long it waits, whether only at
+/// night, the time, the crop. Without Immich one line that says what is
+/// missing (web app, R20),
 /// for an admin with the way there.
 class _ScreensaverSection extends ConsumerWidget {
   const _ScreensaverSection();
@@ -1077,6 +1172,9 @@ class _ScreensaverSection extends ConsumerWidget {
     void said(String text) => ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(SnackBar(content: Text(text)));
+    String idleText(int seconds) => seconds == displayIdleNever
+        ? l.screensaverIdleNever
+        : l.screensaverMinutes(seconds ~/ 60);
     if (!enabled) {
       return Padding(
         padding: const EdgeInsets.only(top: 16),
@@ -1115,15 +1213,12 @@ class _ScreensaverSection extends ConsumerWidget {
           decoration: InputDecoration(labelText: l.screensaverIdleLabel),
           items: [
             for (final seconds in screensaverIdleSteps)
-              DropdownMenuItem(
-                value: seconds,
-                child: Text(l.screensaverMinutes(seconds ~/ 60)),
-              ),
+              DropdownMenuItem(value: seconds, child: Text(idleText(seconds))),
           ],
           onChanged: (seconds) async {
             if (seconds == null) return;
             await own.setIdle(seconds);
-            said(l.screensaverIdleSaved(l.screensaverMinutes(seconds ~/ 60)));
+            said(l.screensaverIdleSaved(idleText(seconds)));
           },
         ),
         const SizedBox(height: 8),
@@ -1133,6 +1228,17 @@ class _ScreensaverSection extends ConsumerWidget {
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
+              SwitchListTile(
+                key: const Key('screensaver night only'),
+                secondary: const Icon(Icons.nightlight_outlined),
+                title: Text(l.screensaverNightOnlyLabel),
+                subtitle: Text(l.screensaverNightOnlyHint),
+                value: look.nightOnly,
+                onChanged: (on) async {
+                  await own.setNightOnly(on);
+                  said(l.screensaverDeviceSaved);
+                },
+              ),
               SwitchListTile(
                 key: const Key('screensaver clock'),
                 secondary: const Icon(Icons.schedule),

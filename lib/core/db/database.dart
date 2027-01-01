@@ -43,6 +43,10 @@ class ShoppingItems extends Table {
 
   /// The server id of the store the item is bought at (schema 11).
   IntColumn get storeId => integer().nullable()();
+
+  /// The server id of the store the item is to be bought at, which says
+  /// nothing about where it was (schema 23).
+  IntColumn get plannedStoreId => integer().nullable()();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   BoolColumn get pendingDelete =>
       boolean().withDefault(const Constant(false))();
@@ -134,6 +138,22 @@ class Tasks extends Table {
   /// web app names it (`caldav:<account>|<url>`); `null` once mirrored or
   /// for none.
   TextColumn get syncTarget => text().nullable()();
+
+  /// The reminder list the task is kept in, as the server names it
+  /// (`synced_list`, since v2.104.0): its id, its name, and the account
+  /// where another list has the same name (schema 21).
+  IntColumn get syncedListId => integer().nullable()();
+  TextColumn get syncedListName => text().nullable()();
+  TextColumn get syncedListAccount => text().nullable()();
+
+  /// Whether it is a routine (`is_routine`, since v2.104.0): never overdue,
+  /// with a view of its own (schema 22).
+  BoolColumn get isRoutine => boolean().withDefault(const Constant(false))();
+
+  /// When and by whom the series of a routine was last done
+  /// (`last_completion`); both `null` while nobody has.
+  TextColumn get lastDoneAt => text().nullable()();
+  TextColumn get lastDoneBy => text().nullable()();
   TextColumn get externalSource =>
       text().withDefault(const Constant('local'))();
   TextColumn get createdAt => text().nullable()();
@@ -346,6 +366,16 @@ class CalendarEvents extends Table {
   /// event without a source and for a row read before the app asked.
   TextColumn get sourceKey => text().nullable()();
 
+  /// Whether the calendar draws it as a thin band instead of an entry
+  /// (`is_marker`, since v2.104.0).
+  BoolColumn get isMarker => boolean().withDefault(const Constant(false))();
+
+  /// JSON array of the people a birthday names, only on a changed
+  /// occurrence of a birthday that came in from a connected calendar
+  /// (`birthday_person_ids`): for the filter by people, they are not
+  /// assigned to it. `null` for everything else.
+  TextColumn get birthdayPeople => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {eventId, occurrence};
 }
@@ -524,7 +554,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 19;
+  int get schemaVersion => 23;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -604,6 +634,30 @@ class AppDatabase extends _$AppDatabase {
       if (from >= 6 && from < 19) {
         // The entries come whole with every read of the rewards.
         await m.addColumn(rewardEntries, rewardEntries.note);
+      }
+      if (from >= 4 && from < 20) {
+        await m.addColumn(calendarEvents, calendarEvents.isMarker);
+        await m.addColumn(calendarEvents, calendarEvents.birthdayPeople);
+        await customStatement(
+          "DELETE FROM meta WHERE key = 'calendar_read_at'",
+        );
+      }
+      if (from < 21) {
+        // The tasks come whole with every sync, and with them their list.
+        await m.addColumn(tasks, tasks.syncedListId);
+        await m.addColumn(tasks, tasks.syncedListName);
+        await m.addColumn(tasks, tasks.syncedListAccount);
+      }
+      if (from < 22) {
+        await m.addColumn(tasks, tasks.isRoutine);
+        await m.addColumn(tasks, tasks.lastDoneAt);
+        await m.addColumn(tasks, tasks.lastDoneBy);
+      }
+      if (from < 23) {
+        await m.addColumn(shoppingItems, shoppingItems.plannedStoreId);
+        // The next sync reads the items again, and with them where each is
+        // to be bought.
+        await customStatement('UPDATE shopping_lists SET held_version = NULL');
       }
     },
     beforeOpen: (details) async {

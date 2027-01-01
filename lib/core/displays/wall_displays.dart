@@ -4,9 +4,13 @@ import '../account/own_account.dart';
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
 
+/// Never: no wait starts the photo screensaver, only a hand.
+const displayIdleNever = 0;
+
 /// How long a wall display waits untouched before the photo screensaver
-/// starts, in seconds: the steps the server accepts.
-const displayIdleSteps = [60, 120, 300, 600, 900];
+/// starts, in seconds: the steps the server accepts. Never is one of them
+/// since v2.104.0.
+const displayIdleSteps = [60, 120, 300, 600, 900, displayIdleNever];
 
 /// What a wall display does when nobody touches it, for that one display.
 class DisplaySettings {
@@ -16,6 +20,7 @@ class DisplaySettings {
     this.idleSeconds = 300,
     this.showClock = true,
     this.coverPhoto = false,
+    this.nightOnly = false,
   });
 
   /// What the server keeps, or `null` where it is no valid set.
@@ -26,14 +31,17 @@ class DisplaySettings {
     final idle = row['idle_seconds'];
     final clock = row['show_clock'];
     final cover = row['cover_photo'];
+    // Missing in what was stored before v2.104.0.
+    final nightOnly = row['night_only'] ?? false;
     if (from is! int || until is! int || idle is! int) return null;
-    if (clock is! bool || cover is! bool) return null;
+    if (clock is! bool || cover is! bool || nightOnly is! bool) return null;
     final settings = DisplaySettings(
       nightFrom: from,
       nightUntil: until,
       idleSeconds: idle,
       showClock: clock,
       coverPhoto: cover,
+      nightOnly: nightOnly,
     );
     return settings.valid ? settings : null;
   }
@@ -49,6 +57,9 @@ class DisplaySettings {
   /// Photos fill the screen instead of fitting into it.
   final bool coverPhoto;
 
+  /// By itself the screensaver starts only in the night hours.
+  final bool nightOnly;
+
   static bool _hour(int value) => value >= 0 && value <= 23;
 
   /// The rules of the server: two different hours, a known wait.
@@ -58,12 +69,15 @@ class DisplaySettings {
       nightFrom != nightUntil &&
       displayIdleSteps.contains(idleSeconds);
 
+  /// What is sent. A server before v2.104.0 refuses a name it does not know,
+  /// and a missing one means no on every other.
   Map<String, Object> get json => {
     'night_from': nightFrom,
     'night_until': nightUntil,
     'idle_seconds': idleSeconds,
     'show_clock': showClock,
     'cover_photo': coverPhoto,
+    if (nightOnly) 'night_only': nightOnly,
   };
 
   DisplaySettings copyWith({
@@ -72,12 +86,14 @@ class DisplaySettings {
     int? idleSeconds,
     bool? showClock,
     bool? coverPhoto,
+    bool? nightOnly,
   }) => DisplaySettings(
     nightFrom: nightFrom ?? this.nightFrom,
     nightUntil: nightUntil ?? this.nightUntil,
     idleSeconds: idleSeconds ?? this.idleSeconds,
     showClock: showClock ?? this.showClock,
     coverPhoto: coverPhoto ?? this.coverPhoto,
+    nightOnly: nightOnly ?? this.nightOnly,
   );
 
   @override
@@ -87,11 +103,18 @@ class DisplaySettings {
       other.nightUntil == nightUntil &&
       other.idleSeconds == idleSeconds &&
       other.showClock == showClock &&
-      other.coverPhoto == coverPhoto;
+      other.coverPhoto == coverPhoto &&
+      other.nightOnly == nightOnly;
 
   @override
-  int get hashCode =>
-      Object.hash(nightFrom, nightUntil, idleSeconds, showClock, coverPhoto);
+  int get hashCode => Object.hash(
+    nightFrom,
+    nightUntil,
+    idleSeconds,
+    showClock,
+    coverPhoto,
+    nightOnly,
+  );
 }
 
 /// A device that was paired to a wall display.

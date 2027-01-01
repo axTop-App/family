@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import 'bank_csv.dart';
 import 'budget.dart';
 
 /// Why a change to the budget did not go through.
@@ -83,6 +84,24 @@ enum BudgetWriteFailure {
 
   /// Another account has the email address already.
   emailInUse,
+
+  /// A series would end before it begins.
+  endBeforeStart,
+
+  /// The new entry could not be split, so nothing was filed: the split does
+  /// not fit, somebody is not in the group, or the group is archived.
+  splitInvalid,
+  splitNotMember,
+  splitArchived,
+
+  /// The payment is income in the budget already, or was taken back.
+  incomeExists,
+  paymentReversed,
+
+  /// The income of a payment was changed in the meantime, or belongs to a
+  /// transfer or a loan by now: it is not removed with the payment.
+  incomeEdited,
+  incomeTied,
   refused,
 }
 
@@ -103,6 +122,7 @@ BudgetWriteFailure budgetWriteFailureOf(Object error) {
       'module_access_denied' => BudgetWriteFailure.noAccess,
       // Receipts are documents: linking one takes the right to read them.
       'cross_module_access' => BudgetWriteFailure.noDocuments,
+      'budget_income_forbidden' => BudgetWriteFailure.notOwner,
       // "You cannot modify this entry." comes without a reason.
       null => BudgetWriteFailure.notOwner,
       _ => BudgetWriteFailure.noAccess,
@@ -110,20 +130,35 @@ BudgetWriteFailure budgetWriteFailureOf(Object error) {
     ApiErrorKind.notFound => BudgetWriteFailure.gone,
     ApiErrorKind.rejected => switch (error.reason) {
       'entry_already_booked' => BudgetWriteFailure.booked,
-      'entry_title_invalid' => BudgetWriteFailure.title,
+      'entry_title_invalid' ||
+      'budget_title_invalid' => BudgetWriteFailure.title,
       'entry_amount_invalid' ||
+      'amount_invalid' ||
       'loan_payment_amount_invalid' ||
       'account_balance_invalid' => BudgetWriteFailure.amount,
       'entry_amount_exceeds_loan' ||
       'loan_payment_amount_exceeds' => BudgetWriteFailure.exceedsLoan,
       'entry_date_invalid' ||
+      'entry_end_date_invalid' ||
+      'budget_date_invalid' ||
       'loan_payment_date_invalid' => BudgetWriteFailure.date,
       'series_start_too_early' => BudgetWriteFailure.startTooEarly,
+      'series_end_before_start' => BudgetWriteFailure.endBeforeStart,
+      'entry_split_invalid' => BudgetWriteFailure.splitInvalid,
+      'entry_split_not_member' => BudgetWriteFailure.splitNotMember,
+      'entry_split_archived' => BudgetWriteFailure.splitArchived,
+      'budget_income_exists' => BudgetWriteFailure.incomeExists,
+      'settlement_reversed' => BudgetWriteFailure.paymentReversed,
+      'budget_income_edited' => BudgetWriteFailure.incomeEdited,
+      'budget_entry_transfer' ||
+      'budget_entry_loan' => BudgetWriteFailure.incomeTied,
       'transfer_account_archived' => BudgetWriteFailure.transferArchived,
       'transfer_currency_mismatch' => BudgetWriteFailure.transferCurrency,
-      'entry_category_invalid' => BudgetWriteFailure.category,
+      'entry_category_invalid' ||
+      'budget_category_invalid' => BudgetWriteFailure.category,
       'entry_subcategory_invalid' => BudgetWriteFailure.subcategory,
-      'entry_account_invalid' => BudgetWriteFailure.account,
+      'entry_account_invalid' ||
+      'budget_account_invalid' => BudgetWriteFailure.account,
       'entry_interval_count_invalid' => BudgetWriteFailure.count,
       'account_name_invalid' => BudgetWriteFailure.name,
       'account_credit_limit_invalid' => BudgetWriteFailure.creditLimit,
@@ -262,6 +297,37 @@ class BudgetWriter {
     return (
       failure: null,
       receipts: rows is List ? budgetReceiptsOf(rows) : null,
+    );
+  }
+
+  /// Books the [rows] of a file of the bank on [account], or on none, and
+  /// keeps [mapping] for files with the same [header]. Every row that fits is
+  /// booked, one that is there already is left out. [key] names the try, as
+  /// at [create].
+  Future<({BudgetWriteFailure? failure, BankImportResult? result})> importRows({
+    required int? account,
+    required List<String> header,
+    required BankMapping mapping,
+    required List<BankRow> rows,
+    required String key,
+  }) async {
+    Object? answer;
+    final failure = await _send(
+      () async => answer = await api.post(
+        '/budget/import',
+        body: bankImportBody(account, header, mapping, rows),
+        idempotencyKey: key,
+      ),
+    );
+    if (failure != null) return (failure: failure, result: null);
+    final result = BankImportResult.fromJson(
+      answer is Map<String, dynamic>
+          ? (answer! as Map<String, dynamic>)['data']
+          : null,
+    );
+    return (
+      failure: result == null ? BudgetWriteFailure.unanswered : null,
+      result: result,
     );
   }
 
@@ -455,32 +521,131 @@ class BudgetWriter {
   /// or with [id] writes it over that one; [key] names the try of adding,
   /// as at [create]. A refusal comes with the server's `reason`, for the
   /// form to show at its field.
-  Future<({BudgetWriteFailure? failure, String? reason})> saveSubscription(
+  Future<
+    ({
+      BudgetWriteFailure? failure,
+      String? reason,
+      BudgetSubscription? subscription,
+    })
+  >
+  saveSubscription(
     int? id,
     Map<String, Object?> body, {
     required String key,
   }) async {
-    ApiException? refusal;
-    final failure = await _send(() async {
-      try {
-        await (id == null
-            ? api.post('/budget/subscriptions', body: body, idempotencyKey: key)
-            : api.put('/budget/subscriptions/$id', body: body));
-      } on ApiException catch (error) {
-        refusal = error;
-        rethrow;
-      }
-    });
+    Object? answer;
+    final (:failure, :reason) = await _sendForReason(
+      () async => answer = await (id == null
+          ? api.post('/budget/subscriptions', body: body, idempotencyKey: key)
+          : api.put('/budget/subscriptions/$id', body: body)),
+    );
     return (
       failure: failure,
-      reason: failure == BudgetWriteFailure.refused ? refusal?.reason : null,
+      reason: reason,
+      subscription: _subscriptionOf(answer),
+    );
+  }
+
+  /// The subscription an answer carries as its `data`.
+  static BudgetSubscription? _subscriptionOf(Object? answer) =>
+      switch (answer) {
+        {'data': final Map<String, dynamic> data} =>
+          BudgetSubscription.fromJson(data),
+        _ => null,
+      };
+
+  /// What was due from [from] to [to] before the subscription [id] was
+  /// added, at [amount] in [currency] each; nothing is written.
+  Future<
+    ({
+      BudgetWriteFailure? failure,
+      String? reason,
+      BudgetSubscriptionHistory? history,
+    })
+  >
+  previewSubscriptionHistory(
+    int id, {
+    required String from,
+    required String to,
+    required num amount,
+    required String currency,
+  }) async {
+    Object? answer;
+    final (:failure, :reason) = await _sendForReason(
+      () async => answer = await api.post(
+        '/budget/subscriptions/$id/history/preview',
+        body: {'from': from, 'to': to, 'amount': amount, 'currency': currency},
+      ),
+      refreshing: false,
+    );
+    return (
+      failure: failure,
+      reason: reason,
+      history: switch (answer) {
+        {'data': final Object data} => BudgetSubscriptionHistory.fromJson(data),
+        _ => null,
+      },
+    );
+  }
+
+  /// Books what [choices] say of the dates of [history], read for the same
+  /// range and price. Answers how many entries that made and the
+  /// subscription as it is now. [key] names the try, as at [create].
+  Future<
+    ({
+      BudgetWriteFailure? failure,
+      String? reason,
+      int created,
+      BudgetSubscription? subscription,
+    })
+  >
+  addSubscriptionHistory(
+    int id, {
+    required String from,
+    required String to,
+    required num amount,
+    required BudgetSubscriptionHistory history,
+    required Map<String, BudgetHistoryChoice> choices,
+    required String key,
+  }) async {
+    Object? answer;
+    final (:failure, :reason) = await _sendForReason(
+      () async => answer = await api.post(
+        '/budget/subscriptions/$id/history',
+        body: {
+          'from': from,
+          'to': to,
+          'amount': amount,
+          'currency': history.currency,
+          'booking_currency': history.bookingCurrency,
+          'account_id': history.accountId,
+          'rows': history.body(choices),
+        },
+        idempotencyKey: key,
+      ),
+    );
+    final data = switch (answer) {
+      {'data': final Map<String, dynamic> data} => data,
+      _ => const <String, dynamic>{},
+    };
+    return (
+      failure: failure,
+      reason: reason,
+      created: switch (data['created']) {
+        final int count => count,
+        _ => 0,
+      },
+      subscription: _subscriptionOf({'data': data['subscription']}),
     );
   }
 
   /// Marks the subscription [id] as renewed: its payment stays in the
   /// budget, the next is due a cycle later, the last ends it. [key] names
-  /// the try, as at [create]. Answers the subscription as it is now and the
-  /// mark to take the payment back with.
+  /// the try, as at [create]. [due] is the payment the person saw: where
+  /// somebody, or the server itself, booked it since, nothing is booked
+  /// again; a server before 2.104.0 does not know it. Answers the
+  /// subscription as it is now and the mark to take the payment back with,
+  /// none where nothing was booked.
   Future<
     ({
       BudgetWriteFailure? failure,
@@ -489,42 +654,23 @@ class BudgetWriter {
       String? token,
     })
   >
-  renewSubscription(int id, {required String key}) async {
+  renewSubscription(int id, {required String key, String? due}) async {
     Object? answer;
-    ApiException? refusal;
-    final failure = await _send(() async {
-      try {
-        answer = await api.post(
-          '/budget/subscriptions/$id/renew',
-          body: const <String, Object?>{},
-          idempotencyKey: key,
-        );
-      } on ApiException catch (error) {
-        refusal = error;
-        rethrow;
-      }
-    });
-    if (failure != null) {
-      return (
-        failure: failure,
-        reason: failure == BudgetWriteFailure.refused ? refusal?.reason : null,
-        subscription: null,
-        token: null,
-      );
-    }
-    final map = answer is Map<String, dynamic>
-        ? answer! as Map<String, dynamic>
-        : const <String, dynamic>{};
-    final data = map['data'];
-    final undo = map['undo'];
-    final token = undo is Map<String, dynamic> ? undo['token'] : null;
+    final (:failure, :reason) = await _sendForReason(
+      () async => answer = await api.post(
+        '/budget/subscriptions/$id/renew',
+        body: {'due_date': ?due},
+        idempotencyKey: key,
+      ),
+    );
     return (
-      failure: null,
-      reason: null,
-      subscription: data is Map<String, dynamic>
-          ? BudgetSubscription.fromJson(data)
-          : null,
-      token: token is String ? token : null,
+      failure: failure,
+      reason: reason,
+      subscription: _subscriptionOf(answer),
+      token: switch (answer) {
+        {'undo': {'token': final String token}} => token,
+        _ => null,
+      },
     );
   }
 
@@ -532,24 +678,12 @@ class BudgetWriter {
   Future<({BudgetWriteFailure? failure, String? reason})> undoRenewal(
     int id,
     String token,
-  ) async {
-    ApiException? refusal;
-    final failure = await _send(() async {
-      try {
-        await api.post(
-          '/budget/subscriptions/$id/renew/undo',
-          body: {'token': token},
-        );
-      } on ApiException catch (error) {
-        refusal = error;
-        rethrow;
-      }
-    });
-    return (
-      failure: failure,
-      reason: failure == BudgetWriteFailure.refused ? refusal?.reason : null,
-    );
-  }
+  ) => _sendForReason(
+    () => api.post(
+      '/budget/subscriptions/$id/renew/undo',
+      body: {'token': token},
+    ),
+  );
 
   /// Deletes the subscription [id] with the entry it booked. One that is
   /// gone already is what the person wanted.
@@ -658,7 +792,8 @@ class BudgetWriter {
   }
 
   /// Notes that [payer] paid [payee] [amount] (decimal text) in [group];
-  /// [proof] is the document that shows it.
+  /// [proof] is the document that shows it. [answered] gets the payment as
+  /// the server filed it.
   Future<BudgetWriteFailure?> settleSplit({
     required int group,
     required int payer,
@@ -668,6 +803,7 @@ class BudgetWriter {
     String? notes,
     int? proof,
     required String key,
+    void Function(Object? answer)? answered,
   }) => _send(
     () => api.post(
       '/split-expenses/groups/$group/settlements',
@@ -681,25 +817,57 @@ class BudgetWriter {
       },
       idempotencyKey: key,
     ),
+    answered: answered,
+  );
+
+  /// Books the payment [settlement] of [group] as income in the budget with
+  /// [body]; [key] names the try.
+  Future<BudgetWriteFailure?> bookSplitIncome({
+    required int group,
+    required int settlement,
+    required Map<String, Object?> body,
+    required String key,
+  }) => _send(
+    () => api.post(
+      '/split-expenses/groups/$group/settlements/$settlement/budget-income',
+      body: body,
+      idempotencyKey: key,
+    ),
   );
 
   /// Takes a payment back with a counter booking; one taken back already
-  /// (409 without a reason) counts as done.
-  Future<BudgetWriteFailure?> reverseSplitSettlement({
+  /// (409 without a reason) counts as done. [income] is the income of the
+  /// budget it is linked with, removed along with it where [removeIncome];
+  /// `kept` says that the server left it, since somebody changed it.
+  Future<({BudgetWriteFailure? failure, bool kept})> reverseSplitSettlement({
     required int group,
     required int settlement,
+    SplitLinkedIncome? income,
+    bool removeIncome = false,
   }) async {
+    Object? answer;
     try {
-      await api.post(
+      answer = await api.post(
         '/split-expenses/groups/$group/settlements/$settlement/reverse',
-        body: const <String, Object?>{},
+        body: {
+          if (income != null) 'remove_budget_income': removeIncome,
+          // The person was told that it was changed and wants it gone.
+          if (income != null && removeIncome && income.edited)
+            'confirm_edited_budget_income': true,
+        },
       );
     } on ApiException catch (error) {
-      if (error.statusCode == 409 && error.reason == null) return null;
-      return _failed(error);
+      if (error.statusCode == 409 && error.reason == null) {
+        return (failure: null, kept: false);
+      }
+      return (failure: await _failed(error), kept: false);
     }
     unawaited(_quietly(refresh));
-    return null;
+    final data = answer is Map<String, dynamic> ? answer['data'] : null;
+    return (
+      failure: null,
+      kept: data is Map<String, dynamic> && data['budget_income_kept'] == true,
+    );
   }
 
   /// Files a recurring expense in [group] or, with [id], changes what
@@ -860,6 +1028,7 @@ class BudgetWriter {
   Future<BudgetWriteFailure?> _send(
     Future<dynamic> Function() send, {
     void Function(Object? answer)? answered,
+    bool refreshing = true,
   }) async {
     try {
       final answer = await send();
@@ -867,8 +1036,29 @@ class BudgetWriter {
     } on ApiException catch (error) {
       return _failed(error);
     }
-    unawaited(_quietly(refresh));
+    if (refreshing) unawaited(_quietly(refresh));
     return null;
+  }
+
+  /// [_send], with the `reason` of the server where it refused; without
+  /// [refreshing] for a call that changes nothing.
+  Future<({BudgetWriteFailure? failure, String? reason})> _sendForReason(
+    Future<dynamic> Function() send, {
+    bool refreshing = true,
+  }) async {
+    String? reason;
+    final failure = await _send(() async {
+      try {
+        return await send();
+      } on ApiException catch (error) {
+        reason = error.reason;
+        rethrow;
+      }
+    }, refreshing: refreshing);
+    return (
+      failure: failure,
+      reason: failure == BudgetWriteFailure.refused ? reason : null,
+    );
   }
 
   /// What a failure sets in motion besides its message.
@@ -902,7 +1092,11 @@ class BudgetWriter {
           BudgetWriteFailure.exceedsLoan ||
           BudgetWriteFailure.rate ||
           BudgetWriteFailure.archived ||
-          BudgetWriteFailure.history:
+          BudgetWriteFailure.history ||
+          BudgetWriteFailure.incomeExists ||
+          BudgetWriteFailure.paymentReversed ||
+          BudgetWriteFailure.incomeEdited ||
+          BudgetWriteFailure.incomeTied:
         unawaited(_quietly(refresh));
       case BudgetWriteFailure.usernameTaken || BudgetWriteFailure.emailInUse:
         break;
@@ -916,6 +1110,10 @@ class BudgetWriter {
           BudgetWriteFailure.name ||
           BudgetWriteFailure.creditLimit ||
           BudgetWriteFailure.categoryName ||
+          BudgetWriteFailure.endBeforeStart ||
+          BudgetWriteFailure.splitInvalid ||
+          BudgetWriteFailure.splitNotMember ||
+          BudgetWriteFailure.splitArchived ||
           BudgetWriteFailure.refused:
         break;
     }

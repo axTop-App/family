@@ -30,21 +30,26 @@ class _FixedClock extends ClockNotifier {
   DateTime build() => _now;
 }
 
-CalendarEventRow _event(List<int> people, {String? birthday}) =>
-    CalendarEventRow(
-      eventId: 1,
-      occurrence: '2026-12-14',
-      title: 'T',
-      startsAt: '2026-12-14T10:00',
-      allDay: false,
-      countdown: false,
-      visibility: 'all',
-      externalSource: 'local',
-      assignees: jsonEncode([
-        for (final id in people) {'id': id, 'name': 'P$id'},
-      ]),
-      birthdayName: birthday,
-    );
+CalendarEventRow _event(
+  List<int> people, {
+  String? birthday,
+  List<int>? names,
+}) => CalendarEventRow(
+  eventId: 1,
+  occurrence: '2026-12-14',
+  title: 'T',
+  startsAt: '2026-12-14T10:00',
+  allDay: false,
+  countdown: false,
+  isMarker: false,
+  birthdayPeople: names == null ? null : jsonEncode(names),
+  visibility: 'all',
+  externalSource: 'local',
+  assignees: jsonEncode([
+    for (final id in people) {'id': id, 'name': 'P$id'},
+  ]),
+  birthdayName: birthday,
+);
 
 /// The calendar narrows its appointments to people as the web app's
 /// filter sheet: "assigned to me", a choice of people and "unassigned".
@@ -82,9 +87,28 @@ void main() {
       expect(filter.matches(_event([2]), me: 1), isFalse);
     });
 
-    test('a birthday stays whatever is chosen', () {
+    test('a birthday that names nobody stays whatever is chosen', () {
       const filter = CalendarPersonFilter(mine: true, people: {2});
       expect(filter.matches(_event([], birthday: 'Oma'), me: 1), isTrue);
+    });
+
+    test('a birthday that names somebody goes by whom it names', () {
+      const mine = CalendarPersonFilter(mine: true);
+      expect(mine.matches(_event([1], birthday: 'Oma'), me: 1), isTrue);
+      expect(mine.matches(_event([2], birthday: 'Oma'), me: 1), isFalse);
+      const chosen = CalendarPersonFilter(people: {2});
+      expect(chosen.matches(_event([2], birthday: 'Oma'), me: 1), isTrue);
+      expect(chosen.matches(_event([1], birthday: 'Oma'), me: 1), isFalse);
+    });
+
+    test('a changed birthday from a connected calendar goes by whom it '
+        'names', () {
+      const mine = CalendarPersonFilter(mine: true);
+      expect(mine.matches(_event([], names: []), me: 1), isTrue);
+      expect(mine.matches(_event([], names: [1]), me: 1), isTrue);
+      expect(mine.matches(_event([], names: [2]), me: 1), isFalse);
+      const chosen = CalendarPersonFilter(people: {2});
+      expect(chosen.matches(_event([1], names: [2]), me: 1), isTrue);
     });
 
     test('choosing everybody is no filter', () {

@@ -615,6 +615,17 @@ class $ShoppingItemsTable extends ShoppingItems
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _plannedStoreIdMeta = const VerificationMeta(
+    'plannedStoreId',
+  );
+  @override
+  late final GeneratedColumn<int> plannedStoreId = GeneratedColumn<int>(
+    'planned_store_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _sortOrderMeta = const VerificationMeta(
     'sortOrder',
   );
@@ -656,6 +667,7 @@ class $ShoppingItemsTable extends ShoppingItems
     priceCents,
     estimatedPriceCents,
     storeId,
+    plannedStoreId,
     sortOrder,
     pendingDelete,
   ];
@@ -749,6 +761,15 @@ class $ShoppingItemsTable extends ShoppingItems
         storeId.isAcceptableOrUnknown(data['store_id']!, _storeIdMeta),
       );
     }
+    if (data.containsKey('planned_store_id')) {
+      context.handle(
+        _plannedStoreIdMeta,
+        plannedStoreId.isAcceptableOrUnknown(
+          data['planned_store_id']!,
+          _plannedStoreIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('sort_order')) {
       context.handle(
         _sortOrderMeta,
@@ -821,6 +842,10 @@ class $ShoppingItemsTable extends ShoppingItems
         DriftSqlType.int,
         data['${effectivePrefix}store_id'],
       ),
+      plannedStoreId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}planned_store_id'],
+      ),
       sortOrder: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
@@ -856,6 +881,10 @@ class ShoppingItemRow extends DataClass implements Insertable<ShoppingItemRow> {
 
   /// The server id of the store the item is bought at (schema 11).
   final int? storeId;
+
+  /// The server id of the store the item is to be bought at, which says
+  /// nothing about where it was (schema 23).
+  final int? plannedStoreId;
   final int sortOrder;
   final bool pendingDelete;
   const ShoppingItemRow({
@@ -871,6 +900,7 @@ class ShoppingItemRow extends DataClass implements Insertable<ShoppingItemRow> {
     this.priceCents,
     this.estimatedPriceCents,
     this.storeId,
+    this.plannedStoreId,
     required this.sortOrder,
     required this.pendingDelete,
   });
@@ -903,6 +933,9 @@ class ShoppingItemRow extends DataClass implements Insertable<ShoppingItemRow> {
     if (!nullToAbsent || storeId != null) {
       map['store_id'] = Variable<int>(storeId);
     }
+    if (!nullToAbsent || plannedStoreId != null) {
+      map['planned_store_id'] = Variable<int>(plannedStoreId);
+    }
     map['sort_order'] = Variable<int>(sortOrder);
     map['pending_delete'] = Variable<bool>(pendingDelete);
     return map;
@@ -934,6 +967,9 @@ class ShoppingItemRow extends DataClass implements Insertable<ShoppingItemRow> {
       storeId: storeId == null && nullToAbsent
           ? const Value.absent()
           : Value(storeId),
+      plannedStoreId: plannedStoreId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(plannedStoreId),
       sortOrder: Value(sortOrder),
       pendingDelete: Value(pendingDelete),
     );
@@ -959,6 +995,7 @@ class ShoppingItemRow extends DataClass implements Insertable<ShoppingItemRow> {
         json['estimatedPriceCents'],
       ),
       storeId: serializer.fromJson<int?>(json['storeId']),
+      plannedStoreId: serializer.fromJson<int?>(json['plannedStoreId']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       pendingDelete: serializer.fromJson<bool>(json['pendingDelete']),
     );
@@ -979,6 +1016,7 @@ class ShoppingItemRow extends DataClass implements Insertable<ShoppingItemRow> {
       'priceCents': serializer.toJson<int?>(priceCents),
       'estimatedPriceCents': serializer.toJson<int?>(estimatedPriceCents),
       'storeId': serializer.toJson<int?>(storeId),
+      'plannedStoreId': serializer.toJson<int?>(plannedStoreId),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'pendingDelete': serializer.toJson<bool>(pendingDelete),
     };
@@ -997,6 +1035,7 @@ class ShoppingItemRow extends DataClass implements Insertable<ShoppingItemRow> {
     Value<int?> priceCents = const Value.absent(),
     Value<int?> estimatedPriceCents = const Value.absent(),
     Value<int?> storeId = const Value.absent(),
+    Value<int?> plannedStoreId = const Value.absent(),
     int? sortOrder,
     bool? pendingDelete,
   }) => ShoppingItemRow(
@@ -1014,6 +1053,9 @@ class ShoppingItemRow extends DataClass implements Insertable<ShoppingItemRow> {
         ? estimatedPriceCents.value
         : this.estimatedPriceCents,
     storeId: storeId.present ? storeId.value : this.storeId,
+    plannedStoreId: plannedStoreId.present
+        ? plannedStoreId.value
+        : this.plannedStoreId,
     sortOrder: sortOrder ?? this.sortOrder,
     pendingDelete: pendingDelete ?? this.pendingDelete,
   );
@@ -1035,6 +1077,9 @@ class ShoppingItemRow extends DataClass implements Insertable<ShoppingItemRow> {
           ? data.estimatedPriceCents.value
           : this.estimatedPriceCents,
       storeId: data.storeId.present ? data.storeId.value : this.storeId,
+      plannedStoreId: data.plannedStoreId.present
+          ? data.plannedStoreId.value
+          : this.plannedStoreId,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       pendingDelete: data.pendingDelete.present
           ? data.pendingDelete.value
@@ -1057,6 +1102,7 @@ class ShoppingItemRow extends DataClass implements Insertable<ShoppingItemRow> {
           ..write('priceCents: $priceCents, ')
           ..write('estimatedPriceCents: $estimatedPriceCents, ')
           ..write('storeId: $storeId, ')
+          ..write('plannedStoreId: $plannedStoreId, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('pendingDelete: $pendingDelete')
           ..write(')'))
@@ -1077,6 +1123,7 @@ class ShoppingItemRow extends DataClass implements Insertable<ShoppingItemRow> {
     priceCents,
     estimatedPriceCents,
     storeId,
+    plannedStoreId,
     sortOrder,
     pendingDelete,
   );
@@ -1096,6 +1143,7 @@ class ShoppingItemRow extends DataClass implements Insertable<ShoppingItemRow> {
           other.priceCents == this.priceCents &&
           other.estimatedPriceCents == this.estimatedPriceCents &&
           other.storeId == this.storeId &&
+          other.plannedStoreId == this.plannedStoreId &&
           other.sortOrder == this.sortOrder &&
           other.pendingDelete == this.pendingDelete);
 }
@@ -1113,6 +1161,7 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItemRow> {
   final Value<int?> priceCents;
   final Value<int?> estimatedPriceCents;
   final Value<int?> storeId;
+  final Value<int?> plannedStoreId;
   final Value<int> sortOrder;
   final Value<bool> pendingDelete;
   const ShoppingItemsCompanion({
@@ -1128,6 +1177,7 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItemRow> {
     this.priceCents = const Value.absent(),
     this.estimatedPriceCents = const Value.absent(),
     this.storeId = const Value.absent(),
+    this.plannedStoreId = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.pendingDelete = const Value.absent(),
   });
@@ -1144,6 +1194,7 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItemRow> {
     this.priceCents = const Value.absent(),
     this.estimatedPriceCents = const Value.absent(),
     this.storeId = const Value.absent(),
+    this.plannedStoreId = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.pendingDelete = const Value.absent(),
   }) : listId = Value(listId),
@@ -1162,6 +1213,7 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItemRow> {
     Expression<int>? priceCents,
     Expression<int>? estimatedPriceCents,
     Expression<int>? storeId,
+    Expression<int>? plannedStoreId,
     Expression<int>? sortOrder,
     Expression<bool>? pendingDelete,
   }) {
@@ -1179,6 +1231,7 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItemRow> {
       if (estimatedPriceCents != null)
         'estimated_price_cents': estimatedPriceCents,
       if (storeId != null) 'store_id': storeId,
+      if (plannedStoreId != null) 'planned_store_id': plannedStoreId,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (pendingDelete != null) 'pending_delete': pendingDelete,
     });
@@ -1197,6 +1250,7 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItemRow> {
     Value<int?>? priceCents,
     Value<int?>? estimatedPriceCents,
     Value<int?>? storeId,
+    Value<int?>? plannedStoreId,
     Value<int>? sortOrder,
     Value<bool>? pendingDelete,
   }) {
@@ -1213,6 +1267,7 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItemRow> {
       priceCents: priceCents ?? this.priceCents,
       estimatedPriceCents: estimatedPriceCents ?? this.estimatedPriceCents,
       storeId: storeId ?? this.storeId,
+      plannedStoreId: plannedStoreId ?? this.plannedStoreId,
       sortOrder: sortOrder ?? this.sortOrder,
       pendingDelete: pendingDelete ?? this.pendingDelete,
     );
@@ -1257,6 +1312,9 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItemRow> {
     if (storeId.present) {
       map['store_id'] = Variable<int>(storeId.value);
     }
+    if (plannedStoreId.present) {
+      map['planned_store_id'] = Variable<int>(plannedStoreId.value);
+    }
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
@@ -1281,6 +1339,7 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItemRow> {
           ..write('priceCents: $priceCents, ')
           ..write('estimatedPriceCents: $estimatedPriceCents, ')
           ..write('storeId: $storeId, ')
+          ..write('plannedStoreId: $plannedStoreId, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('pendingDelete: $pendingDelete')
           ..write(')'))
@@ -2094,6 +2153,77 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _syncedListIdMeta = const VerificationMeta(
+    'syncedListId',
+  );
+  @override
+  late final GeneratedColumn<int> syncedListId = GeneratedColumn<int>(
+    'synced_list_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _syncedListNameMeta = const VerificationMeta(
+    'syncedListName',
+  );
+  @override
+  late final GeneratedColumn<String> syncedListName = GeneratedColumn<String>(
+    'synced_list_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _syncedListAccountMeta = const VerificationMeta(
+    'syncedListAccount',
+  );
+  @override
+  late final GeneratedColumn<String> syncedListAccount =
+      GeneratedColumn<String>(
+        'synced_list_account',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _isRoutineMeta = const VerificationMeta(
+    'isRoutine',
+  );
+  @override
+  late final GeneratedColumn<bool> isRoutine = GeneratedColumn<bool>(
+    'is_routine',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_routine" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _lastDoneAtMeta = const VerificationMeta(
+    'lastDoneAt',
+  );
+  @override
+  late final GeneratedColumn<String> lastDoneAt = GeneratedColumn<String>(
+    'last_done_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastDoneByMeta = const VerificationMeta(
+    'lastDoneBy',
+  );
+  @override
+  late final GeneratedColumn<String> lastDoneBy = GeneratedColumn<String>(
+    'last_done_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _externalSourceMeta = const VerificationMeta(
     'externalSource',
   );
@@ -2161,6 +2291,12 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     sortOrder,
     tags,
     syncTarget,
+    syncedListId,
+    syncedListName,
+    syncedListAccount,
+    isRoutine,
+    lastDoneAt,
+    lastDoneBy,
     externalSource,
     createdAt,
     pendingDelete,
@@ -2365,6 +2501,57 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         syncTarget.isAcceptableOrUnknown(data['sync_target']!, _syncTargetMeta),
       );
     }
+    if (data.containsKey('synced_list_id')) {
+      context.handle(
+        _syncedListIdMeta,
+        syncedListId.isAcceptableOrUnknown(
+          data['synced_list_id']!,
+          _syncedListIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('synced_list_name')) {
+      context.handle(
+        _syncedListNameMeta,
+        syncedListName.isAcceptableOrUnknown(
+          data['synced_list_name']!,
+          _syncedListNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('synced_list_account')) {
+      context.handle(
+        _syncedListAccountMeta,
+        syncedListAccount.isAcceptableOrUnknown(
+          data['synced_list_account']!,
+          _syncedListAccountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_routine')) {
+      context.handle(
+        _isRoutineMeta,
+        isRoutine.isAcceptableOrUnknown(data['is_routine']!, _isRoutineMeta),
+      );
+    }
+    if (data.containsKey('last_done_at')) {
+      context.handle(
+        _lastDoneAtMeta,
+        lastDoneAt.isAcceptableOrUnknown(
+          data['last_done_at']!,
+          _lastDoneAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_done_by')) {
+      context.handle(
+        _lastDoneByMeta,
+        lastDoneBy.isAcceptableOrUnknown(
+          data['last_done_by']!,
+          _lastDoneByMeta,
+        ),
+      );
+    }
     if (data.containsKey('external_source')) {
       context.handle(
         _externalSourceMeta,
@@ -2506,6 +2693,30 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         DriftSqlType.string,
         data['${effectivePrefix}sync_target'],
       ),
+      syncedListId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}synced_list_id'],
+      ),
+      syncedListName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}synced_list_name'],
+      ),
+      syncedListAccount: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}synced_list_account'],
+      ),
+      isRoutine: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_routine'],
+      )!,
+      lastDoneAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_done_at'],
+      ),
+      lastDoneBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_done_by'],
+      ),
       externalSource: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}external_source'],
@@ -2583,6 +2794,22 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
   /// web app names it (`caldav:<account>|<url>`); `null` once mirrored or
   /// for none.
   final String? syncTarget;
+
+  /// The reminder list the task is kept in, as the server names it
+  /// (`synced_list`, since v2.104.0): its id, its name, and the account
+  /// where another list has the same name (schema 21).
+  final int? syncedListId;
+  final String? syncedListName;
+  final String? syncedListAccount;
+
+  /// Whether it is a routine (`is_routine`, since v2.104.0): never overdue,
+  /// with a view of its own (schema 22).
+  final bool isRoutine;
+
+  /// When and by whom the series of a routine was last done
+  /// (`last_completion`); both `null` while nobody has.
+  final String? lastDoneAt;
+  final String? lastDoneBy;
   final String externalSource;
   final String? createdAt;
   final bool pendingDelete;
@@ -2614,6 +2841,12 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     this.sortOrder,
     required this.tags,
     this.syncTarget,
+    this.syncedListId,
+    this.syncedListName,
+    this.syncedListAccount,
+    required this.isRoutine,
+    this.lastDoneAt,
+    this.lastDoneBy,
     required this.externalSource,
     this.createdAt,
     required this.pendingDelete,
@@ -2675,6 +2908,22 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     map['tags'] = Variable<String>(tags);
     if (!nullToAbsent || syncTarget != null) {
       map['sync_target'] = Variable<String>(syncTarget);
+    }
+    if (!nullToAbsent || syncedListId != null) {
+      map['synced_list_id'] = Variable<int>(syncedListId);
+    }
+    if (!nullToAbsent || syncedListName != null) {
+      map['synced_list_name'] = Variable<String>(syncedListName);
+    }
+    if (!nullToAbsent || syncedListAccount != null) {
+      map['synced_list_account'] = Variable<String>(syncedListAccount);
+    }
+    map['is_routine'] = Variable<bool>(isRoutine);
+    if (!nullToAbsent || lastDoneAt != null) {
+      map['last_done_at'] = Variable<String>(lastDoneAt);
+    }
+    if (!nullToAbsent || lastDoneBy != null) {
+      map['last_done_by'] = Variable<String>(lastDoneBy);
     }
     map['external_source'] = Variable<String>(externalSource);
     if (!nullToAbsent || createdAt != null) {
@@ -2739,6 +2988,22 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       syncTarget: syncTarget == null && nullToAbsent
           ? const Value.absent()
           : Value(syncTarget),
+      syncedListId: syncedListId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncedListId),
+      syncedListName: syncedListName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncedListName),
+      syncedListAccount: syncedListAccount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncedListAccount),
+      isRoutine: Value(isRoutine),
+      lastDoneAt: lastDoneAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastDoneAt),
+      lastDoneBy: lastDoneBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastDoneBy),
       externalSource: Value(externalSource),
       createdAt: createdAt == null && nullToAbsent
           ? const Value.absent()
@@ -2782,6 +3047,14 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       sortOrder: serializer.fromJson<int?>(json['sortOrder']),
       tags: serializer.fromJson<String>(json['tags']),
       syncTarget: serializer.fromJson<String?>(json['syncTarget']),
+      syncedListId: serializer.fromJson<int?>(json['syncedListId']),
+      syncedListName: serializer.fromJson<String?>(json['syncedListName']),
+      syncedListAccount: serializer.fromJson<String?>(
+        json['syncedListAccount'],
+      ),
+      isRoutine: serializer.fromJson<bool>(json['isRoutine']),
+      lastDoneAt: serializer.fromJson<String?>(json['lastDoneAt']),
+      lastDoneBy: serializer.fromJson<String?>(json['lastDoneBy']),
       externalSource: serializer.fromJson<String>(json['externalSource']),
       createdAt: serializer.fromJson<String?>(json['createdAt']),
       pendingDelete: serializer.fromJson<bool>(json['pendingDelete']),
@@ -2820,6 +3093,12 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       'sortOrder': serializer.toJson<int?>(sortOrder),
       'tags': serializer.toJson<String>(tags),
       'syncTarget': serializer.toJson<String?>(syncTarget),
+      'syncedListId': serializer.toJson<int?>(syncedListId),
+      'syncedListName': serializer.toJson<String?>(syncedListName),
+      'syncedListAccount': serializer.toJson<String?>(syncedListAccount),
+      'isRoutine': serializer.toJson<bool>(isRoutine),
+      'lastDoneAt': serializer.toJson<String?>(lastDoneAt),
+      'lastDoneBy': serializer.toJson<String?>(lastDoneBy),
       'externalSource': serializer.toJson<String>(externalSource),
       'createdAt': serializer.toJson<String?>(createdAt),
       'pendingDelete': serializer.toJson<bool>(pendingDelete),
@@ -2854,6 +3133,12 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     Value<int?> sortOrder = const Value.absent(),
     String? tags,
     Value<String?> syncTarget = const Value.absent(),
+    Value<int?> syncedListId = const Value.absent(),
+    Value<String?> syncedListName = const Value.absent(),
+    Value<String?> syncedListAccount = const Value.absent(),
+    bool? isRoutine,
+    Value<String?> lastDoneAt = const Value.absent(),
+    Value<String?> lastDoneBy = const Value.absent(),
     String? externalSource,
     Value<String?> createdAt = const Value.absent(),
     bool? pendingDelete,
@@ -2890,6 +3175,16 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     sortOrder: sortOrder.present ? sortOrder.value : this.sortOrder,
     tags: tags ?? this.tags,
     syncTarget: syncTarget.present ? syncTarget.value : this.syncTarget,
+    syncedListId: syncedListId.present ? syncedListId.value : this.syncedListId,
+    syncedListName: syncedListName.present
+        ? syncedListName.value
+        : this.syncedListName,
+    syncedListAccount: syncedListAccount.present
+        ? syncedListAccount.value
+        : this.syncedListAccount,
+    isRoutine: isRoutine ?? this.isRoutine,
+    lastDoneAt: lastDoneAt.present ? lastDoneAt.value : this.lastDoneAt,
+    lastDoneBy: lastDoneBy.present ? lastDoneBy.value : this.lastDoneBy,
     externalSource: externalSource ?? this.externalSource,
     createdAt: createdAt.present ? createdAt.value : this.createdAt,
     pendingDelete: pendingDelete ?? this.pendingDelete,
@@ -2945,6 +3240,22 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       syncTarget: data.syncTarget.present
           ? data.syncTarget.value
           : this.syncTarget,
+      syncedListId: data.syncedListId.present
+          ? data.syncedListId.value
+          : this.syncedListId,
+      syncedListName: data.syncedListName.present
+          ? data.syncedListName.value
+          : this.syncedListName,
+      syncedListAccount: data.syncedListAccount.present
+          ? data.syncedListAccount.value
+          : this.syncedListAccount,
+      isRoutine: data.isRoutine.present ? data.isRoutine.value : this.isRoutine,
+      lastDoneAt: data.lastDoneAt.present
+          ? data.lastDoneAt.value
+          : this.lastDoneAt,
+      lastDoneBy: data.lastDoneBy.present
+          ? data.lastDoneBy.value
+          : this.lastDoneBy,
       externalSource: data.externalSource.present
           ? data.externalSource.value
           : this.externalSource,
@@ -2985,6 +3296,12 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ..write('sortOrder: $sortOrder, ')
           ..write('tags: $tags, ')
           ..write('syncTarget: $syncTarget, ')
+          ..write('syncedListId: $syncedListId, ')
+          ..write('syncedListName: $syncedListName, ')
+          ..write('syncedListAccount: $syncedListAccount, ')
+          ..write('isRoutine: $isRoutine, ')
+          ..write('lastDoneAt: $lastDoneAt, ')
+          ..write('lastDoneBy: $lastDoneBy, ')
           ..write('externalSource: $externalSource, ')
           ..write('createdAt: $createdAt, ')
           ..write('pendingDelete: $pendingDelete')
@@ -3021,6 +3338,12 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     sortOrder,
     tags,
     syncTarget,
+    syncedListId,
+    syncedListName,
+    syncedListAccount,
+    isRoutine,
+    lastDoneAt,
+    lastDoneBy,
     externalSource,
     createdAt,
     pendingDelete,
@@ -3056,6 +3379,12 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           other.sortOrder == this.sortOrder &&
           other.tags == this.tags &&
           other.syncTarget == this.syncTarget &&
+          other.syncedListId == this.syncedListId &&
+          other.syncedListName == this.syncedListName &&
+          other.syncedListAccount == this.syncedListAccount &&
+          other.isRoutine == this.isRoutine &&
+          other.lastDoneAt == this.lastDoneAt &&
+          other.lastDoneBy == this.lastDoneBy &&
           other.externalSource == this.externalSource &&
           other.createdAt == this.createdAt &&
           other.pendingDelete == this.pendingDelete);
@@ -3089,6 +3418,12 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
   final Value<int?> sortOrder;
   final Value<String> tags;
   final Value<String?> syncTarget;
+  final Value<int?> syncedListId;
+  final Value<String?> syncedListName;
+  final Value<String?> syncedListAccount;
+  final Value<bool> isRoutine;
+  final Value<String?> lastDoneAt;
+  final Value<String?> lastDoneBy;
   final Value<String> externalSource;
   final Value<String?> createdAt;
   final Value<bool> pendingDelete;
@@ -3120,6 +3455,12 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.sortOrder = const Value.absent(),
     this.tags = const Value.absent(),
     this.syncTarget = const Value.absent(),
+    this.syncedListId = const Value.absent(),
+    this.syncedListName = const Value.absent(),
+    this.syncedListAccount = const Value.absent(),
+    this.isRoutine = const Value.absent(),
+    this.lastDoneAt = const Value.absent(),
+    this.lastDoneBy = const Value.absent(),
     this.externalSource = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.pendingDelete = const Value.absent(),
@@ -3152,6 +3493,12 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.sortOrder = const Value.absent(),
     this.tags = const Value.absent(),
     this.syncTarget = const Value.absent(),
+    this.syncedListId = const Value.absent(),
+    this.syncedListName = const Value.absent(),
+    this.syncedListAccount = const Value.absent(),
+    this.isRoutine = const Value.absent(),
+    this.lastDoneAt = const Value.absent(),
+    this.lastDoneBy = const Value.absent(),
     this.externalSource = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.pendingDelete = const Value.absent(),
@@ -3184,6 +3531,12 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Expression<int>? sortOrder,
     Expression<String>? tags,
     Expression<String>? syncTarget,
+    Expression<int>? syncedListId,
+    Expression<String>? syncedListName,
+    Expression<String>? syncedListAccount,
+    Expression<bool>? isRoutine,
+    Expression<String>? lastDoneAt,
+    Expression<String>? lastDoneBy,
     Expression<String>? externalSource,
     Expression<String>? createdAt,
     Expression<bool>? pendingDelete,
@@ -3217,6 +3570,12 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       if (sortOrder != null) 'sort_order': sortOrder,
       if (tags != null) 'tags': tags,
       if (syncTarget != null) 'sync_target': syncTarget,
+      if (syncedListId != null) 'synced_list_id': syncedListId,
+      if (syncedListName != null) 'synced_list_name': syncedListName,
+      if (syncedListAccount != null) 'synced_list_account': syncedListAccount,
+      if (isRoutine != null) 'is_routine': isRoutine,
+      if (lastDoneAt != null) 'last_done_at': lastDoneAt,
+      if (lastDoneBy != null) 'last_done_by': lastDoneBy,
       if (externalSource != null) 'external_source': externalSource,
       if (createdAt != null) 'created_at': createdAt,
       if (pendingDelete != null) 'pending_delete': pendingDelete,
@@ -3251,6 +3610,12 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Value<int?>? sortOrder,
     Value<String>? tags,
     Value<String?>? syncTarget,
+    Value<int?>? syncedListId,
+    Value<String?>? syncedListName,
+    Value<String?>? syncedListAccount,
+    Value<bool>? isRoutine,
+    Value<String?>? lastDoneAt,
+    Value<String?>? lastDoneBy,
     Value<String>? externalSource,
     Value<String?>? createdAt,
     Value<bool>? pendingDelete,
@@ -3284,6 +3649,12 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       sortOrder: sortOrder ?? this.sortOrder,
       tags: tags ?? this.tags,
       syncTarget: syncTarget ?? this.syncTarget,
+      syncedListId: syncedListId ?? this.syncedListId,
+      syncedListName: syncedListName ?? this.syncedListName,
+      syncedListAccount: syncedListAccount ?? this.syncedListAccount,
+      isRoutine: isRoutine ?? this.isRoutine,
+      lastDoneAt: lastDoneAt ?? this.lastDoneAt,
+      lastDoneBy: lastDoneBy ?? this.lastDoneBy,
       externalSource: externalSource ?? this.externalSource,
       createdAt: createdAt ?? this.createdAt,
       pendingDelete: pendingDelete ?? this.pendingDelete,
@@ -3376,6 +3747,24 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     if (syncTarget.present) {
       map['sync_target'] = Variable<String>(syncTarget.value);
     }
+    if (syncedListId.present) {
+      map['synced_list_id'] = Variable<int>(syncedListId.value);
+    }
+    if (syncedListName.present) {
+      map['synced_list_name'] = Variable<String>(syncedListName.value);
+    }
+    if (syncedListAccount.present) {
+      map['synced_list_account'] = Variable<String>(syncedListAccount.value);
+    }
+    if (isRoutine.present) {
+      map['is_routine'] = Variable<bool>(isRoutine.value);
+    }
+    if (lastDoneAt.present) {
+      map['last_done_at'] = Variable<String>(lastDoneAt.value);
+    }
+    if (lastDoneBy.present) {
+      map['last_done_by'] = Variable<String>(lastDoneBy.value);
+    }
     if (externalSource.present) {
       map['external_source'] = Variable<String>(externalSource.value);
     }
@@ -3418,6 +3807,12 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
           ..write('sortOrder: $sortOrder, ')
           ..write('tags: $tags, ')
           ..write('syncTarget: $syncTarget, ')
+          ..write('syncedListId: $syncedListId, ')
+          ..write('syncedListName: $syncedListName, ')
+          ..write('syncedListAccount: $syncedListAccount, ')
+          ..write('isRoutine: $isRoutine, ')
+          ..write('lastDoneAt: $lastDoneAt, ')
+          ..write('lastDoneBy: $lastDoneBy, ')
           ..write('externalSource: $externalSource, ')
           ..write('createdAt: $createdAt, ')
           ..write('pendingDelete: $pendingDelete')
@@ -6455,6 +6850,32 @@ class $CalendarEventsTable extends CalendarEvents
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _isMarkerMeta = const VerificationMeta(
+    'isMarker',
+  );
+  @override
+  late final GeneratedColumn<bool> isMarker = GeneratedColumn<bool>(
+    'is_marker',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_marker" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _birthdayPeopleMeta = const VerificationMeta(
+    'birthdayPeople',
+  );
+  @override
+  late final GeneratedColumn<String> birthdayPeople = GeneratedColumn<String>(
+    'birthday_people',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     eventId,
@@ -6490,6 +6911,8 @@ class $CalendarEventsTable extends CalendarEvents
     userModified,
     hasReminder,
     sourceKey,
+    isMarker,
+    birthdayPeople,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -6752,6 +7175,21 @@ class $CalendarEventsTable extends CalendarEvents
         sourceKey.isAcceptableOrUnknown(data['source_key']!, _sourceKeyMeta),
       );
     }
+    if (data.containsKey('is_marker')) {
+      context.handle(
+        _isMarkerMeta,
+        isMarker.isAcceptableOrUnknown(data['is_marker']!, _isMarkerMeta),
+      );
+    }
+    if (data.containsKey('birthday_people')) {
+      context.handle(
+        _birthdayPeopleMeta,
+        birthdayPeople.isAcceptableOrUnknown(
+          data['birthday_people']!,
+          _birthdayPeopleMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -6893,6 +7331,14 @@ class $CalendarEventsTable extends CalendarEvents
         DriftSqlType.string,
         data['${effectivePrefix}source_key'],
       ),
+      isMarker: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_marker'],
+      )!,
+      birthdayPeople: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}birthday_people'],
+      ),
     );
   }
 
@@ -6987,6 +7433,16 @@ class CalendarEventRow extends DataClass
   /// a connected calendar, `sub:<id>` for a subscription. `null` for an
   /// event without a source and for a row read before the app asked.
   final String? sourceKey;
+
+  /// Whether the calendar draws it as a thin band instead of an entry
+  /// (`is_marker`, since v2.104.0).
+  final bool isMarker;
+
+  /// JSON array of the people a birthday names, only on a changed
+  /// occurrence of a birthday that came in from a connected calendar
+  /// (`birthday_person_ids`): for the filter by people, they are not
+  /// assigned to it. `null` for everything else.
+  final String? birthdayPeople;
   const CalendarEventRow({
     required this.eventId,
     required this.occurrence,
@@ -7021,6 +7477,8 @@ class CalendarEventRow extends DataClass
     this.userModified,
     this.hasReminder,
     this.sourceKey,
+    required this.isMarker,
+    this.birthdayPeople,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -7106,6 +7564,10 @@ class CalendarEventRow extends DataClass
     if (!nullToAbsent || sourceKey != null) {
       map['source_key'] = Variable<String>(sourceKey);
     }
+    map['is_marker'] = Variable<bool>(isMarker);
+    if (!nullToAbsent || birthdayPeople != null) {
+      map['birthday_people'] = Variable<String>(birthdayPeople);
+    }
     return map;
   }
 
@@ -7190,6 +7652,10 @@ class CalendarEventRow extends DataClass
       sourceKey: sourceKey == null && nullToAbsent
           ? const Value.absent()
           : Value(sourceKey),
+      isMarker: Value(isMarker),
+      birthdayPeople: birthdayPeople == null && nullToAbsent
+          ? const Value.absent()
+          : Value(birthdayPeople),
     );
   }
 
@@ -7240,6 +7706,8 @@ class CalendarEventRow extends DataClass
       userModified: serializer.fromJson<bool?>(json['userModified']),
       hasReminder: serializer.fromJson<bool?>(json['hasReminder']),
       sourceKey: serializer.fromJson<String?>(json['sourceKey']),
+      isMarker: serializer.fromJson<bool>(json['isMarker']),
+      birthdayPeople: serializer.fromJson<String?>(json['birthdayPeople']),
     );
   }
   @override
@@ -7279,6 +7747,8 @@ class CalendarEventRow extends DataClass
       'userModified': serializer.toJson<bool?>(userModified),
       'hasReminder': serializer.toJson<bool?>(hasReminder),
       'sourceKey': serializer.toJson<String?>(sourceKey),
+      'isMarker': serializer.toJson<bool>(isMarker),
+      'birthdayPeople': serializer.toJson<String?>(birthdayPeople),
     };
   }
 
@@ -7316,6 +7786,8 @@ class CalendarEventRow extends DataClass
     Value<bool?> userModified = const Value.absent(),
     Value<bool?> hasReminder = const Value.absent(),
     Value<String?> sourceKey = const Value.absent(),
+    bool? isMarker,
+    Value<String?> birthdayPeople = const Value.absent(),
   }) => CalendarEventRow(
     eventId: eventId ?? this.eventId,
     occurrence: occurrence ?? this.occurrence,
@@ -7364,6 +7836,10 @@ class CalendarEventRow extends DataClass
     userModified: userModified.present ? userModified.value : this.userModified,
     hasReminder: hasReminder.present ? hasReminder.value : this.hasReminder,
     sourceKey: sourceKey.present ? sourceKey.value : this.sourceKey,
+    isMarker: isMarker ?? this.isMarker,
+    birthdayPeople: birthdayPeople.present
+        ? birthdayPeople.value
+        : this.birthdayPeople,
   );
   CalendarEventRow copyWithCompanion(CalendarEventsCompanion data) {
     return CalendarEventRow(
@@ -7438,6 +7914,10 @@ class CalendarEventRow extends DataClass
           ? data.hasReminder.value
           : this.hasReminder,
       sourceKey: data.sourceKey.present ? data.sourceKey.value : this.sourceKey,
+      isMarker: data.isMarker.present ? data.isMarker.value : this.isMarker,
+      birthdayPeople: data.birthdayPeople.present
+          ? data.birthdayPeople.value
+          : this.birthdayPeople,
     );
   }
 
@@ -7476,7 +7956,9 @@ class CalendarEventRow extends DataClass
           ..write('syncTarget: $syncTarget, ')
           ..write('userModified: $userModified, ')
           ..write('hasReminder: $hasReminder, ')
-          ..write('sourceKey: $sourceKey')
+          ..write('sourceKey: $sourceKey, ')
+          ..write('isMarker: $isMarker, ')
+          ..write('birthdayPeople: $birthdayPeople')
           ..write(')'))
         .toString();
   }
@@ -7516,6 +7998,8 @@ class CalendarEventRow extends DataClass
     userModified,
     hasReminder,
     sourceKey,
+    isMarker,
+    birthdayPeople,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -7553,7 +8037,9 @@ class CalendarEventRow extends DataClass
           other.syncTarget == this.syncTarget &&
           other.userModified == this.userModified &&
           other.hasReminder == this.hasReminder &&
-          other.sourceKey == this.sourceKey);
+          other.sourceKey == this.sourceKey &&
+          other.isMarker == this.isMarker &&
+          other.birthdayPeople == this.birthdayPeople);
 }
 
 class CalendarEventsCompanion extends UpdateCompanion<CalendarEventRow> {
@@ -7590,6 +8076,8 @@ class CalendarEventsCompanion extends UpdateCompanion<CalendarEventRow> {
   final Value<bool?> userModified;
   final Value<bool?> hasReminder;
   final Value<String?> sourceKey;
+  final Value<bool> isMarker;
+  final Value<String?> birthdayPeople;
   final Value<int> rowid;
   const CalendarEventsCompanion({
     this.eventId = const Value.absent(),
@@ -7625,6 +8113,8 @@ class CalendarEventsCompanion extends UpdateCompanion<CalendarEventRow> {
     this.userModified = const Value.absent(),
     this.hasReminder = const Value.absent(),
     this.sourceKey = const Value.absent(),
+    this.isMarker = const Value.absent(),
+    this.birthdayPeople = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CalendarEventsCompanion.insert({
@@ -7661,6 +8151,8 @@ class CalendarEventsCompanion extends UpdateCompanion<CalendarEventRow> {
     this.userModified = const Value.absent(),
     this.hasReminder = const Value.absent(),
     this.sourceKey = const Value.absent(),
+    this.isMarker = const Value.absent(),
+    this.birthdayPeople = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : eventId = Value(eventId),
        title = Value(title),
@@ -7699,6 +8191,8 @@ class CalendarEventsCompanion extends UpdateCompanion<CalendarEventRow> {
     Expression<bool>? userModified,
     Expression<bool>? hasReminder,
     Expression<String>? sourceKey,
+    Expression<bool>? isMarker,
+    Expression<String>? birthdayPeople,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -7738,6 +8232,8 @@ class CalendarEventsCompanion extends UpdateCompanion<CalendarEventRow> {
       if (userModified != null) 'user_modified': userModified,
       if (hasReminder != null) 'has_reminder': hasReminder,
       if (sourceKey != null) 'source_key': sourceKey,
+      if (isMarker != null) 'is_marker': isMarker,
+      if (birthdayPeople != null) 'birthday_people': birthdayPeople,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -7776,6 +8272,8 @@ class CalendarEventsCompanion extends UpdateCompanion<CalendarEventRow> {
     Value<bool?>? userModified,
     Value<bool?>? hasReminder,
     Value<String?>? sourceKey,
+    Value<bool>? isMarker,
+    Value<String?>? birthdayPeople,
     Value<int>? rowid,
   }) {
     return CalendarEventsCompanion(
@@ -7813,6 +8311,8 @@ class CalendarEventsCompanion extends UpdateCompanion<CalendarEventRow> {
       userModified: userModified ?? this.userModified,
       hasReminder: hasReminder ?? this.hasReminder,
       sourceKey: sourceKey ?? this.sourceKey,
+      isMarker: isMarker ?? this.isMarker,
+      birthdayPeople: birthdayPeople ?? this.birthdayPeople,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -7921,6 +8421,12 @@ class CalendarEventsCompanion extends UpdateCompanion<CalendarEventRow> {
     if (sourceKey.present) {
       map['source_key'] = Variable<String>(sourceKey.value);
     }
+    if (isMarker.present) {
+      map['is_marker'] = Variable<bool>(isMarker.value);
+    }
+    if (birthdayPeople.present) {
+      map['birthday_people'] = Variable<String>(birthdayPeople.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -7963,6 +8469,8 @@ class CalendarEventsCompanion extends UpdateCompanion<CalendarEventRow> {
           ..write('userModified: $userModified, ')
           ..write('hasReminder: $hasReminder, ')
           ..write('sourceKey: $sourceKey, ')
+          ..write('isMarker: $isMarker, ')
+          ..write('birthdayPeople: $birthdayPeople, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10917,6 +11425,7 @@ typedef $$ShoppingItemsTableCreateCompanionBuilder =
       Value<int?> priceCents,
       Value<int?> estimatedPriceCents,
       Value<int?> storeId,
+      Value<int?> plannedStoreId,
       Value<int> sortOrder,
       Value<bool> pendingDelete,
     });
@@ -10934,6 +11443,7 @@ typedef $$ShoppingItemsTableUpdateCompanionBuilder =
       Value<int?> priceCents,
       Value<int?> estimatedPriceCents,
       Value<int?> storeId,
+      Value<int?> plannedStoreId,
       Value<int> sortOrder,
       Value<bool> pendingDelete,
     });
@@ -11026,6 +11536,11 @@ class $$ShoppingItemsTableFilterComposer
 
   ColumnFilters<int> get storeId => $composableBuilder(
     column: $table.storeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get plannedStoreId => $composableBuilder(
+    column: $table.plannedStoreId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -11127,6 +11642,11 @@ class $$ShoppingItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get plannedStoreId => $composableBuilder(
+    column: $table.plannedStoreId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get sortOrder => $composableBuilder(
     column: $table.sortOrder,
     builder: (column) => ColumnOrderings(column),
@@ -11207,6 +11727,11 @@ class $$ShoppingItemsTableAnnotationComposer
   GeneratedColumn<int> get storeId =>
       $composableBuilder(column: $table.storeId, builder: (column) => column);
 
+  GeneratedColumn<int> get plannedStoreId => $composableBuilder(
+    column: $table.plannedStoreId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
 
@@ -11279,6 +11804,7 @@ class $$ShoppingItemsTableTableManager
                 Value<int?> priceCents = const Value.absent(),
                 Value<int?> estimatedPriceCents = const Value.absent(),
                 Value<int?> storeId = const Value.absent(),
+                Value<int?> plannedStoreId = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<bool> pendingDelete = const Value.absent(),
               }) => ShoppingItemsCompanion(
@@ -11294,6 +11820,7 @@ class $$ShoppingItemsTableTableManager
                 priceCents: priceCents,
                 estimatedPriceCents: estimatedPriceCents,
                 storeId: storeId,
+                plannedStoreId: plannedStoreId,
                 sortOrder: sortOrder,
                 pendingDelete: pendingDelete,
               ),
@@ -11311,6 +11838,7 @@ class $$ShoppingItemsTableTableManager
                 Value<int?> priceCents = const Value.absent(),
                 Value<int?> estimatedPriceCents = const Value.absent(),
                 Value<int?> storeId = const Value.absent(),
+                Value<int?> plannedStoreId = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<bool> pendingDelete = const Value.absent(),
               }) => ShoppingItemsCompanion.insert(
@@ -11326,6 +11854,7 @@ class $$ShoppingItemsTableTableManager
                 priceCents: priceCents,
                 estimatedPriceCents: estimatedPriceCents,
                 storeId: storeId,
+                plannedStoreId: plannedStoreId,
                 sortOrder: sortOrder,
                 pendingDelete: pendingDelete,
               ),
@@ -11759,6 +12288,12 @@ typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
   Value<int?> sortOrder,
   Value<String> tags,
   Value<String?> syncTarget,
+  Value<int?> syncedListId,
+  Value<String?> syncedListName,
+  Value<String?> syncedListAccount,
+  Value<bool> isRoutine,
+  Value<String?> lastDoneAt,
+  Value<String?> lastDoneBy,
   Value<String> externalSource,
   Value<String?> createdAt,
   Value<bool> pendingDelete,
@@ -11791,6 +12326,12 @@ typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<int?> sortOrder,
   Value<String> tags,
   Value<String?> syncTarget,
+  Value<int?> syncedListId,
+  Value<String?> syncedListName,
+  Value<String?> syncedListAccount,
+  Value<bool> isRoutine,
+  Value<String?> lastDoneAt,
+  Value<String?> lastDoneBy,
   Value<String> externalSource,
   Value<String?> createdAt,
   Value<bool> pendingDelete,
@@ -11971,6 +12512,36 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<String> get syncTarget => $composableBuilder(
     column: $table.syncTarget,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get syncedListId => $composableBuilder(
+    column: $table.syncedListId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncedListName => $composableBuilder(
+    column: $table.syncedListName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncedListAccount => $composableBuilder(
+    column: $table.syncedListAccount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isRoutine => $composableBuilder(
+    column: $table.isRoutine,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastDoneAt => $composableBuilder(
+    column: $table.lastDoneAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastDoneBy => $composableBuilder(
+    column: $table.lastDoneBy,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12177,6 +12748,36 @@ class $$TasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get syncedListId => $composableBuilder(
+    column: $table.syncedListId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncedListName => $composableBuilder(
+    column: $table.syncedListName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncedListAccount => $composableBuilder(
+    column: $table.syncedListAccount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isRoutine => $composableBuilder(
+    column: $table.isRoutine,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastDoneAt => $composableBuilder(
+    column: $table.lastDoneAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastDoneBy => $composableBuilder(
+    column: $table.lastDoneBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get externalSource => $composableBuilder(
     column: $table.externalSource,
     builder: (column) => ColumnOrderings(column),
@@ -12325,6 +12926,34 @@ class $$TasksTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get syncedListId => $composableBuilder(
+    column: $table.syncedListId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get syncedListName => $composableBuilder(
+    column: $table.syncedListName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get syncedListAccount => $composableBuilder(
+    column: $table.syncedListAccount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isRoutine =>
+      $composableBuilder(column: $table.isRoutine, builder: (column) => column);
+
+  GeneratedColumn<String> get lastDoneAt => $composableBuilder(
+    column: $table.lastDoneAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastDoneBy => $composableBuilder(
+    column: $table.lastDoneBy,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get externalSource => $composableBuilder(
     column: $table.externalSource,
     builder: (column) => column,
@@ -12442,6 +13071,12 @@ class $$TasksTableTableManager
                 Value<int?> sortOrder = const Value.absent(),
                 Value<String> tags = const Value.absent(),
                 Value<String?> syncTarget = const Value.absent(),
+                Value<int?> syncedListId = const Value.absent(),
+                Value<String?> syncedListName = const Value.absent(),
+                Value<String?> syncedListAccount = const Value.absent(),
+                Value<bool> isRoutine = const Value.absent(),
+                Value<String?> lastDoneAt = const Value.absent(),
+                Value<String?> lastDoneBy = const Value.absent(),
                 Value<String> externalSource = const Value.absent(),
                 Value<String?> createdAt = const Value.absent(),
                 Value<bool> pendingDelete = const Value.absent(),
@@ -12473,6 +13108,12 @@ class $$TasksTableTableManager
                 sortOrder: sortOrder,
                 tags: tags,
                 syncTarget: syncTarget,
+                syncedListId: syncedListId,
+                syncedListName: syncedListName,
+                syncedListAccount: syncedListAccount,
+                isRoutine: isRoutine,
+                lastDoneAt: lastDoneAt,
+                lastDoneBy: lastDoneBy,
                 externalSource: externalSource,
                 createdAt: createdAt,
                 pendingDelete: pendingDelete,
@@ -12506,6 +13147,12 @@ class $$TasksTableTableManager
                 Value<int?> sortOrder = const Value.absent(),
                 Value<String> tags = const Value.absent(),
                 Value<String?> syncTarget = const Value.absent(),
+                Value<int?> syncedListId = const Value.absent(),
+                Value<String?> syncedListName = const Value.absent(),
+                Value<String?> syncedListAccount = const Value.absent(),
+                Value<bool> isRoutine = const Value.absent(),
+                Value<String?> lastDoneAt = const Value.absent(),
+                Value<String?> lastDoneBy = const Value.absent(),
                 Value<String> externalSource = const Value.absent(),
                 Value<String?> createdAt = const Value.absent(),
                 Value<bool> pendingDelete = const Value.absent(),
@@ -12537,6 +13184,12 @@ class $$TasksTableTableManager
                 sortOrder: sortOrder,
                 tags: tags,
                 syncTarget: syncTarget,
+                syncedListId: syncedListId,
+                syncedListName: syncedListName,
+                syncedListAccount: syncedListAccount,
+                isRoutine: isRoutine,
+                lastDoneAt: lastDoneAt,
+                lastDoneBy: lastDoneBy,
                 externalSource: externalSource,
                 createdAt: createdAt,
                 pendingDelete: pendingDelete,
@@ -14246,6 +14899,8 @@ typedef $$CalendarEventsTableCreateCompanionBuilder =
       Value<bool?> userModified,
       Value<bool?> hasReminder,
       Value<String?> sourceKey,
+      Value<bool> isMarker,
+      Value<String?> birthdayPeople,
       Value<int> rowid,
     });
 typedef $$CalendarEventsTableUpdateCompanionBuilder =
@@ -14283,6 +14938,8 @@ typedef $$CalendarEventsTableUpdateCompanionBuilder =
       Value<bool?> userModified,
       Value<bool?> hasReminder,
       Value<String?> sourceKey,
+      Value<bool> isMarker,
+      Value<String?> birthdayPeople,
       Value<int> rowid,
     });
 
@@ -14457,6 +15114,16 @@ class $$CalendarEventsTableFilterComposer
 
   ColumnFilters<String> get sourceKey => $composableBuilder(
     column: $table.sourceKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isMarker => $composableBuilder(
+    column: $table.isMarker,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get birthdayPeople => $composableBuilder(
+    column: $table.birthdayPeople,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -14634,6 +15301,16 @@ class $$CalendarEventsTableOrderingComposer
     column: $table.sourceKey,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get isMarker => $composableBuilder(
+    column: $table.isMarker,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get birthdayPeople => $composableBuilder(
+    column: $table.birthdayPeople,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CalendarEventsTableAnnotationComposer
@@ -14781,6 +15458,14 @@ class $$CalendarEventsTableAnnotationComposer
 
   GeneratedColumn<String> get sourceKey =>
       $composableBuilder(column: $table.sourceKey, builder: (column) => column);
+
+  GeneratedColumn<bool> get isMarker =>
+      $composableBuilder(column: $table.isMarker, builder: (column) => column);
+
+  GeneratedColumn<String> get birthdayPeople => $composableBuilder(
+    column: $table.birthdayPeople,
+    builder: (column) => column,
+  );
 }
 
 class $$CalendarEventsTableTableManager
@@ -14853,6 +15538,8 @@ class $$CalendarEventsTableTableManager
                 Value<bool?> userModified = const Value.absent(),
                 Value<bool?> hasReminder = const Value.absent(),
                 Value<String?> sourceKey = const Value.absent(),
+                Value<bool> isMarker = const Value.absent(),
+                Value<String?> birthdayPeople = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CalendarEventsCompanion(
                 eventId: eventId,
@@ -14888,6 +15575,8 @@ class $$CalendarEventsTableTableManager
                 userModified: userModified,
                 hasReminder: hasReminder,
                 sourceKey: sourceKey,
+                isMarker: isMarker,
+                birthdayPeople: birthdayPeople,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -14925,6 +15614,8 @@ class $$CalendarEventsTableTableManager
                 Value<bool?> userModified = const Value.absent(),
                 Value<bool?> hasReminder = const Value.absent(),
                 Value<String?> sourceKey = const Value.absent(),
+                Value<bool> isMarker = const Value.absent(),
+                Value<String?> birthdayPeople = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CalendarEventsCompanion.insert(
                 eventId: eventId,
@@ -14960,6 +15651,8 @@ class $$CalendarEventsTableTableManager
                 userModified: userModified,
                 hasReminder: hasReminder,
                 sourceKey: sourceKey,
+                isMarker: isMarker,
+                birthdayPeople: birthdayPeople,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import '../api/server_version.dart';
 import '../auth/auth_controller.dart';
 import '../providers.dart';
 
@@ -10,6 +11,23 @@ const taskHistoryPageSize = 50;
 
 /// How many completions of a series the task shows.
 const taskSeriesHistorySize = 10;
+
+/// The ranges the numbers of the days can show, as in the web app.
+const taskStatsRanges = [7, 30, 90];
+
+/// How many tasks were done on one day of the household.
+typedef TaskDayCount = ({DateTime date, int count});
+
+/// The days of `GET /tasks/stats`, the oldest first.
+List<TaskDayCount> taskDaysOf(dynamic answer) => switch (answer) {
+  {'data': {'days': final List days}} => [
+    for (final day in days)
+      if (day case {'date': final String date, 'count': final int count})
+        if (DateTime.tryParse(date) case final date?)
+          (date: date, count: count),
+  ],
+  _ => const [],
+};
 
 /// Why the history could not be read.
 enum TaskHistoryFailure { offline, ended, refused }
@@ -158,6 +176,14 @@ class TaskHistory {
     return taskHistoryPageOf(answer);
   }
 
+  /// How many tasks were done on each of the last [days] days; `null` for
+  /// a server before v2.104.0, which does not count them.
+  Future<List<TaskDayCount>?> perDay(int days) => _call(
+    (api) async => await serverAtLeast(api, 2, 104)
+        ? taskDaysOf(await api.get('/tasks/stats', query: {'days': '$days'}))
+        : null,
+  );
+
   /// The last completions of the whole series the task with [serverId]
   /// belongs to.
   Future<List<TaskCompletion>> series(int serverId) async => _entriesOf(
@@ -169,7 +195,7 @@ class TaskHistory {
     ),
   );
 
-  Future<dynamic> _call(Future<dynamic> Function(ApiClient api) send) async {
+  Future<T> _call<T>(Future<T> Function(ApiClient api) send) async {
     var api = _ref.read(apiClientProvider);
     if (api == null) {
       // The sign-in may still be on its way when a page opens.

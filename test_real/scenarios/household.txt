@@ -30,7 +30,11 @@ ben PUT /preferences {"tasks_default_visibility":"private"}
 ben PUT /preferences {"calendar_default_reminders":[15,60],"calendar_default_assign_me":true}
 ben PUT /preferences {"module_order":["tasks","calendar","notes"]}
 ben PUT /preferences {"visible_meal_types":["lunch","dinner"]}
+ben PUT /preferences {"large_text":true}
+ben PUT /preferences {"large_text":"ja"} !400
+ada GET /preferences
 ben GET /preferences
+ben PUT /preferences {"large_text":false}
 admin PUT /preferences {"date_format":"dmy","time_format":"24h","currency":"EUR"}
 admin PUT /preferences {"timezone":"Europe/Berlin","language":"de"}
 admin PUT /preferences {"disabled_modules":["pantry"]}

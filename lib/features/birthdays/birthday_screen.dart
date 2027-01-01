@@ -263,6 +263,8 @@ class BirthdayView extends StatelessWidget {
             ),
             birthdayWhen(l, birthday.nameDayDaysUntil(today)!),
           ),
+        if (birthdayPeopleText(birthday) case final people?)
+          entry(Icons.people_outline, people, l.yearlyDayPeople),
         entry(
           Icons.notifications_outlined,
           birthdayReminderText(l, birthday),

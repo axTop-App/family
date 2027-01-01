@@ -12,12 +12,28 @@ admin GET /calendar/caldav/accounts/{dav}/calendars
 admin POST /calendar/caldav/sync
 admin GET /calendar/caldav/accounts
 ben GET /calendar/caldav/accounts !403
+# The sign-in is changed: name alone, another path, a new password.
+admin PUT /calendar/caldav/accounts/{dav} {"name":"Familie","caldavUrl":"http://host.docker.internal:5232","username":"anna"}
+admin GET /calendar/caldav/accounts
+admin PUT /calendar/caldav/accounts/{dav} {"name":"Radicale","caldavUrl":"http://host.docker.internal:5232/anna/","username":"anna"}
+admin PUT /calendar/caldav/accounts/{dav} {"name":"Radicale","caldavUrl":"http://host.docker.internal:5232","username":"anna","password":"anna-pass-123"}
+admin GET /calendar/caldav/accounts/{dav}/calendars
+ben PUT /calendar/caldav/accounts/{dav} {"name":"Meins"} !403
+# Whether a sign-in outside has run out every account may read.
+ben GET /calendar/google/status
+ben GET /calendar/outlook/status
 ben GET /calendar/sync-targets
 admin GET /calendar/caldav/accounts/{dav}/reminder-lists > list=data.0.listUrl
 admin PATCH /calendar/caldav/accounts/{dav}/reminder-lists {"listUrl":"{list}","enabled":true,"targetModule":"tasks","defaultAssigneeUserIds":[2]}
 admin POST /calendar/caldav/reminders/sync
 admin GET /calendar/caldav/accounts/{dav}/reminder-lists
 ben GET /tasks/sync-targets
+# A task written into the list names it.
+ben POST /tasks {"title":"Aus der Liste","sync_target":"caldav:{dav}|{list}"} > mirrored
+admin POST /calendar/caldav/reminders/sync
+ben GET /tasks/{mirrored}
+ben DELETE /tasks/{mirrored}
+admin POST /calendar/caldav/reminders/sync
 admin PATCH /calendar/external-calendars {"source":"caldav","external_id":"{url}","default_assignee_user_ids":[2]}
 admin GET /calendar/external-calendars/default-assignee-backfill > count=data.count,token=data.token
 admin POST /calendar/external-calendars/default-assignee-backfill {"expected_count":"{count}","expected_token":"{token}","moves":[]}

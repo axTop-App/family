@@ -10,6 +10,7 @@ import '../../core/providers.dart';
 import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
+import 'budget_conversion_note.dart';
 import 'budget_providers.dart';
 import 'budget_screen.dart' show BudgetMonthName;
 
@@ -302,6 +303,15 @@ class _BudgetStatsScreenState extends ConsumerState<BudgetStatsScreen> {
               ),
             ],
           ),
+        ),
+      ),
+      BudgetConversionNote(budgetConversionText(l, stats.conversion)),
+      BudgetConversionNote(
+        budgetPreviousConversionText(
+          l,
+          stats.comparisonConversion,
+          l.budgetCompared,
+          current: stats.conversion,
         ),
       ),
       if (empty)

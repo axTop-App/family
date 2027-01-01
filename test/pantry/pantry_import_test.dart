@@ -8,6 +8,7 @@ import 'package:yuvomi_mobile/core/api/api_client.dart';
 import 'package:yuvomi_mobile/core/api/auth_api.dart';
 import 'package:yuvomi_mobile/core/auth/session.dart';
 import 'package:yuvomi_mobile/core/db/database.dart';
+import 'package:yuvomi_mobile/core/areas/day_keys.dart' show dayKey;
 import 'package:yuvomi_mobile/core/pantry/pantry.dart';
 import 'package:yuvomi_mobile/core/pantry/pantry_import.dart';
 import 'package:yuvomi_mobile/core/providers.dart';
@@ -418,6 +419,186 @@ void main() {
       expect(find.text('3 Artikel in Keller übernommen.'), findsOneWidget);
       expect(find.text('Milch'), findsOneWidget);
       expect(server.items[ids.milk], isNotNull);
+    });
+
+    testWidgets('an item goes into the row the person picks; its place and '
+        'date stay those of the row', (tester) async {
+      final ids = seed();
+      final butter = server.addPantryItem(
+        'Buttermilch',
+        unit: 'l',
+        location: 4,
+        expiresOn: '2027-03-01',
+      );
+      server.addPantryItem('Milchpulver', unit: 'g');
+      await show(
+        tester,
+        ShoppingListScreen(listId: await localList(tester, ids.list)),
+      );
+      await tap(tester, byKey('shopping to pantry'));
+      final milk = await localItem(tester, ids.milk);
+      // A date chosen first does not go to a row that has its own.
+      await tap(tester, byKey('to pantry expires $milk'));
+      await tap(tester, find.text('OK'));
+      await tap(tester, byKey('to pantry target $milk'));
+      expect(find.textContaining('Andere Einheit'), findsOneWidget);
+      expect(byKey('pantry target $butter'), findsOneWidget);
+      await tester.enterText(byKey('pantry target search'), 'zuck');
+      await settle(tester);
+      expect(byKey('pantry target $butter'), findsNothing);
+      expect(find.textContaining('Zucker'), findsOneWidget);
+      await tester.enterText(byKey('pantry target search'), '');
+      await settle(tester);
+      await tap(tester, byKey('pantry target $butter'));
+      expect(byKey('to pantry location $milk'), findsNothing);
+      expect(byKey('to pantry expires $milk'), findsNothing);
+      expect(
+        find.textContaining('Buttermilch · 1 l · Keller · MHD'),
+        findsOneWidget,
+      );
+
+      // Opened again, the choice is marked, and only it.
+      await tap(tester, byKey('to pantry target $milk'));
+      expect(
+        find.descendant(
+          of: byKey('pantry target $butter'),
+          matching: find.byIcon(Icons.check),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: byKey('pantry target auto'),
+          matching: find.byIcon(Icons.check),
+        ),
+        findsNothing,
+      );
+      await tap(tester, byKey('pantry target $butter'));
+
+      // In another unit it does not add up: nothing goes out.
+      await choose(tester, 'to pantry unit $milk', 'ml');
+      expect(
+        find.text(
+          'Die gewählte Zeile nutzt l, nicht ml. Ändere die Einheit oder '
+          'lege eine neue Zeile an.',
+        ),
+        findsOneWidget,
+      );
+      await tap(tester, byKey('to pantry apply'));
+      expect(server.requests, isNot(contains('POST /pantry/import-shopping')));
+
+      await choose(tester, 'to pantry unit $milk', 'l');
+      await tap(tester, byKey('to pantry apply'));
+      expect(
+        (server.bodies['POST /pantry/import-shopping']!['items'] as List).first,
+        {
+          'shopping_item_id': ids.milk,
+          'quantity': 1.0,
+          'unit': 'l',
+          'location_id': null,
+          'target_item_id': butter,
+        },
+      );
+      expect(
+        server.pantryItems.firstWhere((p) => p['id'] == butter)['quantity'],
+        2,
+      );
+    });
+
+    testWidgets('an item split: a part with a date of its own, one as a new '
+        'row; a part can go again', (tester) async {
+      final ids = seed();
+      await show(
+        tester,
+        ShoppingListScreen(listId: await localList(tester, ids.list)),
+      );
+      await tap(tester, byKey('shopping to pantry'));
+      final milk = await localItem(tester, ids.milk);
+      await tap(tester, byKey('to pantry split $milk'));
+      await tap(tester, byKey('to pantry split $milk'));
+      expect(byKey('to pantry row $milk.2'), findsOneWidget);
+      await tap(tester, byKey('to pantry unsplit $milk.2'));
+      expect(byKey('to pantry row $milk.2'), findsNothing);
+      expect(find.textContaining('3 eingekaufte Artikel'), findsOneWidget);
+
+      // The new part waits for its amount.
+      await tap(tester, byKey('to pantry apply'));
+      expect(find.text('Bitte eine Menge über 0 eingeben.'), findsOneWidget);
+      await tester.enterText(byKey('to pantry quantity $milk.1'), '2');
+      await choose(tester, 'to pantry location $milk.1', 'Gefrierschrank');
+      await tap(tester, byKey('to pantry expires $milk.1'));
+      await tap(tester, find.text('OK'));
+      await tap(tester, byKey('to pantry target $milk'));
+      await tap(tester, byKey('pantry target new'));
+      expect(byKey('to pantry location $milk'), findsOneWidget);
+      await tap(tester, byKey('to pantry apply'));
+      final sent =
+          server.bodies['POST /pantry/import-shopping']!['items'] as List;
+      expect(sent, hasLength(4));
+      expect(sent[0], {
+        'shopping_item_id': ids.milk,
+        'quantity': 1.0,
+        'unit': 'l',
+        'location_id': 2,
+        'create_new': true,
+      });
+      final now = DateTime.now();
+      expect(sent[1], {
+        'shopping_item_id': ids.milk,
+        'quantity': 2.0,
+        'unit': 'l',
+        'location_id': 3,
+        'expires_on': dayKey(now),
+      });
+      expect(server.pantryItems.where((p) => p['name'] == 'Milch').length, 3);
+      expect(find.text('Milch'), findsNothing);
+
+      // Back on the list once, not once for each part.
+      await tester.tap(find.text('Rückgängig'));
+      await settle(tester);
+      expect(find.text('Abgehakt (3)'), findsOneWidget);
+      expect(server.pantryItems.where((p) => p['name'] == 'Milch').length, 1);
+    });
+
+    testWidgets('a picked row that is gone: the page stays and says so', (
+      tester,
+    ) async {
+      final ids = seed();
+      await show(
+        tester,
+        ShoppingListScreen(listId: await localList(tester, ids.list)),
+      );
+      await tap(tester, byKey('shopping to pantry'));
+      final milk = await localItem(tester, ids.milk);
+      final row = server.pantryItems.first['id'];
+      await tap(tester, byKey('to pantry target $milk'));
+      await tap(tester, byKey('pantry target $row'));
+      server.pantryItems.removeWhere((p) => p['id'] == row);
+      await tap(tester, byKey('to pantry apply'));
+      expect(
+        find.text(
+          'Die gewählte Vorratszeile gibt es nicht mehr. Wähle eine andere.',
+        ),
+        // At the field, and above the button as the server's answer.
+        findsNWidgets(2),
+      );
+      expect(byKey('to pantry apply'), findsOneWidget);
+    });
+
+    testWidgets('an older server finds the row on its own; a date goes along', (
+      tester,
+    ) async {
+      server.version = '2.95.0';
+      final ids = seed();
+      await show(
+        tester,
+        ShoppingListScreen(listId: await localList(tester, ids.list)),
+      );
+      await tap(tester, byKey('shopping to pantry'));
+      final milk = await localItem(tester, ids.milk);
+      expect(byKey('to pantry target $milk'), findsNothing);
+      expect(byKey('to pantry expires $milk'), findsOneWidget);
+      expect(byKey('to pantry split $milk'), findsOneWidget);
     });
 
     testWidgets('offline nothing is taken over', (tester) async {

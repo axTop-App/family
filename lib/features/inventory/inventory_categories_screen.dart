@@ -5,20 +5,25 @@ import '../../core/auth/auth_controller.dart';
 import '../../core/inventory/inventory.dart';
 import '../../core/inventory/inventory_failure.dart';
 import '../../core/inventory/inventory_held.dart';
+import '../../core/api/server_since.dart';
+import '../../core/icons/category_icon.dart';
+import '../../core/icons/lucide.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/reorderable_keyed_list.dart';
 import 'inventory_name_sheet.dart';
 import 'inventory_providers.dart';
 
-/// The categories of the inventory: their names and their order.
+/// The categories of the inventory: their names, icons and order.
 class InventoryCategoriesScreen extends ConsumerWidget {
   const InventoryCategoriesScreen({super.key});
 
   Future<void> _open(
     BuildContext context,
-    WidgetRef ref, [
+    WidgetRef ref, {
+    required bool chooseIcon,
     InventoryCategory? category,
-  ]) {
+  }) {
+    String? icon;
     final l = context.l10n;
     final label = category == null ? '' : inventoryCategoryName(l, category);
     return showModalBottomSheet<void>(
@@ -45,8 +50,12 @@ class InventoryCategoriesScreen extends ConsumerWidget {
           final writer = ref.read(inventoryWriterProvider);
           if (writer == null) return InventoryFailure.signedOut;
           return category == null
-              ? writer.createCategory(name, key: key)
-              : writer.renameCategory(category, name);
+              ? writer.createCategory(name, icon: icon, key: key)
+              : writer.changeCategory(
+                  category,
+                  name: name == label ? null : name,
+                  icon: icon,
+                );
         },
         // What is left of a deleted category falls to this one: it stays.
         onDelete: category == null || category.key == 'other'
@@ -58,6 +67,16 @@ class InventoryCategoriesScreen extends ConsumerWidget {
               },
         deleteTitle: l.contactCategoryDeleteTitle(label),
         deleteBody: l.inventoryCategoryDeleteBody,
+        extra: !chooseIcon
+            ? null
+            : StatefulBuilder(
+                builder: (context, setState) => CategoryIconField(
+                  name: icon ?? category?.icon,
+                  fallback: packageIcon,
+                  onChosen: (chosen) => setState(() => icon = chosen),
+                ),
+              ),
+        extraChanged: () => icon != null && icon != category?.icon,
       ),
     );
   }
@@ -67,6 +86,8 @@ class InventoryCategoriesScreen extends ConsumerWidget {
     final l = context.l10n;
     final held = ref.watch(inventoryHeldProvider);
     final writer = ref.watch(inventoryWriterProvider);
+    // Older servers change the icon of a category only with its name.
+    final chooseIcon = ref.watch(serverSinceProvider((2, 104))).value ?? false;
     final canWrite =
         (ref.watch(authProvider).value?.canWrite(inventoryArea) ?? false) &&
         writer != null;
@@ -74,7 +95,7 @@ class InventoryCategoriesScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(l.inventoryCategories)),
       floatingActionButton: canWrite && held != null
           ? FloatingActionButton.extended(
-              onPressed: () => _open(context, ref),
+              onPressed: () => _open(context, ref, chooseIcon: chooseIcon),
               icon: const Icon(Icons.add),
               label: Text(l.contactCategoryNew),
             )
@@ -84,7 +105,12 @@ class InventoryCategoriesScreen extends ConsumerWidget {
           : InventoryCategoriesView(
               categories: held.categories,
               canWrite: canWrite,
-              onOpen: (category) => _open(context, ref, category),
+              onOpen: (category) => _open(
+                context,
+                ref,
+                chooseIcon: chooseIcon,
+                category: category,
+              ),
               onReorder: (order) async => writer?.reorderCategories(order),
             ),
     );
@@ -119,7 +145,7 @@ class InventoryCategoriesView extends StatelessWidget {
       canWrite: canWrite,
       hint: l.inventoryCategoriesHint,
       moveTooltip: l.contactCategoryMove,
-      leading: (_) => const Icon(Icons.label_outline),
+      leading: (category) => LucideIcon(iconOr(category.icon, packageIcon)),
       title: (category) => inventoryCategoryName(l, category),
       onOpen: onOpen,
       onReorder: onReorder,

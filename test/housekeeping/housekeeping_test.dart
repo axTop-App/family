@@ -376,9 +376,11 @@ void main() {
         hourlyRate: 15,
         schedule: 'daily',
       );
+      // Of another help: on the first of a month this visit is today's.
+      final petra = server.addHousekeeper('Petra');
       final earlier = DateTime(now.year, now.month, 1, 9);
       server.addHousekeepingVisit(
-        maria,
+        petra,
         earlier,
         checkOut: earlier.add(const Duration(hours: 4)),
         paidAt: earlier.add(const Duration(hours: 5)),

@@ -14,12 +14,14 @@ recipe_providers_sync_certificate # Schon das Verbinden prüft das Zertifikat; e
 
 # --- Zeit und Gleichzeitigkeit ---
 idempotency_in_progress # Zwei gleiche Anfragen müssten sich überholen.
+caldav_account_changed # Das Konto müsste sich in drei Verbindungstests nacheinander ändern.
 refresh_in_progress # Zwei Abrufe derselben Quelle müssten sich überholen.
 rewards_reopen_expired # Erst zehn Minuten nach der Entscheidung.
 next_run_not_after_last_booking # Erst nach der stündlichen Buchung einer Dauerbuchung.
 
 # --- Mengen ---
 balance_too_large # Der höchste Stand braucht rund 9.000 Buchungen.
+task_template_too_large # Erst ab 101 Teilschritten; am 31.12.2026 an 2.104.0 von Hand gemessen.
 kitchen_transfer_too_large # Erst über 1.000 Zutaten in einer Übernahme.
 account_balance_invalid # JSON trägt keine unendliche Zahl; alles andere hält das Schema ab.
 

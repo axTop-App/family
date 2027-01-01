@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -5,10 +7,14 @@ import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../db/database.dart';
 import '../sync/outbox.dart';
+import '../look/clock.dart' show HouseholdFormats, timeFormatKey;
+import '../sync/sync_engine.dart' show householdTimezoneKey;
 import '../sync/sync_lock.dart';
+import 'daily_summary.dart';
 import 'reminder_notifier.dart';
 import 'reminder_planner.dart';
 import 'reminder_texts.dart';
+import 'reward_notices.dart';
 import 'server_reminder.dart';
 
 /// What bringing the plan in line with the server came to.
@@ -52,6 +58,9 @@ class ReminderService {
     required this.notifier,
     required this.settings,
     this.api,
+    this.me,
+    this.name = '',
+    this.decides = false,
     SyncLock? lock,
     DateTime Function()? clock,
     AppLocalizations Function()? texts,
@@ -66,6 +75,15 @@ class ReminderService {
 
   /// `null` while nobody is signed in; nothing can be read then.
   final ApiClient? api;
+
+  /// The id of the signed-in person, whose daily summary is planned.
+  final int? me;
+
+  /// Their name, by which the server says who decided.
+  final String name;
+
+  /// Whether requests for rewards wait for them.
+  final bool decides;
   final SyncLock lock;
   final DateTime Function() _clock;
   final AppLocalizations Function() _texts;
@@ -114,7 +132,7 @@ class ReminderService {
         await db.writeMeta(_accessKey, _accessDenied);
         return RefreshOutcome.noAccess;
       }
-      await (db.delete(db.meta)..where((m) => m.key.equals(_accessKey))).go();
+      await _forgetMeta(_accessKey);
 
       final l = _texts();
       if (_preparedLocale != l.localeName) {
@@ -132,6 +150,8 @@ class ReminderService {
       for (final step in steps) {
         await _apply(step, exact: rights.exactTiming);
       }
+      await _planSummaries(api, l, exact: rights.exactTiming);
+      await _tellRewards(l);
       await _followTiming(rights.exactTiming, steps);
       return RefreshOutcome.refreshed;
     } finally {
@@ -185,6 +205,7 @@ class ReminderService {
           (r) => r.state.isIn([ReminderState.planned, ReminderState.snoozed]),
         ))
         .go();
+    await _forgetMeta(dailySummaryPlannedKey);
   }
 
   /// Takes back what is planned and leaves alone what already appeared.
@@ -201,7 +222,120 @@ class ReminderService {
     for (final step in steps) {
       await _apply(step, exact: false);
     }
+    await _handOver(const {}, exact: false);
+    // Once they are on again, what came meanwhile is no news.
+    await _forgetMeta(rewardNoticesKey);
   }
+
+  // ------------------------------------------------- the daily summary
+
+  /// Reads the choice of the account where the server has one, and plans
+  /// the messages of the days ahead. Without an answer the choice last read
+  /// counts.
+  Future<void> _planSummaries(
+    ApiClient api,
+    AppLocalizations l, {
+    required bool exact,
+  }) async {
+    final me = this.me;
+    DailySummary? summary;
+    try {
+      summary = DailySummary.of(await api.get('/push/daily-summary'));
+      if (summary != null) {
+        await db.writeMeta(dailySummaryKey, summary.encode());
+      }
+    } on ApiException catch (e) {
+      if (e.kind == ApiErrorKind.unauthorized) rethrow;
+      // An older server has none.
+      if (e.kind == ApiErrorKind.notFound) {
+        await _forgetMeta(dailySummaryKey);
+      } else {
+        summary = DailySummary.decode(await db.readMeta(dailySummaryKey));
+      }
+    }
+    final messages = summary == null || me == null || !summary.enabled
+        ? const <DaySummary>[]
+        : daySummaries(
+            summary: summary,
+            events: await db.select(db.calendarEvents).get(),
+            tasks: await db.select(db.tasks).get(),
+            me: me,
+            now: _clock(),
+            l: l,
+            formats: HouseholdFormats(
+              time: await db.readMeta(timeFormatKey) ?? '24h',
+            ),
+            zone: await db.readMeta(householdTimezoneKey),
+          );
+    await _handOver({
+      for (final message in messages)
+        message.id: (at: message.at, notification: message.notification(l)),
+    }, exact: exact);
+  }
+
+  /// Puts [wanted] in the place of the summaries the system holds. One that
+  /// has appeared stays where it is.
+  Future<void> _handOver(
+    Map<int, ({DateTime at, ReminderNotification notification})> wanted, {
+    required bool exact,
+  }) async {
+    final held = switch (await db.readMeta(dailySummaryPlannedKey)) {
+      final String kept => jsonDecode(kept) as Map<String, dynamic>,
+      null => const <String, dynamic>{},
+    };
+    final now = _clock();
+    for (final MapEntry(:key, :value) in held.entries) {
+      final id = int.parse(key);
+      final at = DateTime.fromMillisecondsSinceEpoch(
+        (value as List<dynamic>).first as int,
+      );
+      if (!wanted.containsKey(id) && at.isAfter(now)) await notifier.cancel(id);
+    }
+    final planned = <String, List<Object>>{};
+    for (final MapEntry(key: id, value: message) in wanted.entries) {
+      final mark = <Object>[
+        message.at.millisecondsSinceEpoch,
+        message.notification.title,
+        message.notification.body,
+        exact,
+      ];
+      if (jsonEncode(held['$id']) != jsonEncode(mark)) {
+        await notifier.schedule(message.notification, message.at, exact: exact);
+      }
+      planned['$id'] = mark;
+    }
+    if (planned.isEmpty) {
+      if (held.isNotEmpty) await _forgetMeta(dailySummaryPlannedKey);
+    } else {
+      await db.writeMeta(dailySummaryPlannedKey, jsonEncode(planned));
+    }
+  }
+
+  /// Says which requests were decided and that others wait, as far as the
+  /// last sync brought something new.
+  Future<void> _tellRewards(AppLocalizations l) async {
+    final held = await readOwnRequests(db);
+    if (held == null) return _forgetMeta(rewardNoticesKey);
+    final news = rewardNews(
+      seen: RewardsSeen.decode(await db.readMeta(rewardNoticesKey)),
+      waiting: decides ? held.waiting : 0,
+      own: held.own,
+      myName: name,
+    );
+    await db.writeMeta(rewardNoticesKey, news.seen.encode());
+    final now = _clock();
+    for (final request in news.decided) {
+      await notifier.show(rewardDecisionNotice(l, request, now));
+    }
+    if (news.waiting case final count?) {
+      await notifier.show(rewardRequestNotice(l, count, now));
+    } else if (news.seen.waiting == 0) {
+      await notifier.cancel(rewardRequestNoticeId);
+    }
+  }
+
+  Future<void> _forgetMeta(String key) =>
+      (db.delete(db.meta)..where((m) => m.key.equals(key))).go();
 
   Future<void> _apply(PlanStep step, {required bool exact}) async {
     // The system first, the note about it second: a step that fails is
@@ -360,6 +494,10 @@ class ReminderService {
   /// The person tapped the notification: the reminder is settled here and,
   /// through the outbox, on the server.
   Future<void> answered(ReminderPayload reminder) async {
+    // The server knows no reminder behind what the device says itself.
+    if (madeOnDevice(reminder.entityType)) {
+      return notifier.cancel(reminder.id);
+    }
     await db.transaction(() => _markDismissed(reminder));
     await notifier.cancel(reminder.id);
   }

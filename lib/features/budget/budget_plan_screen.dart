@@ -8,6 +8,7 @@ import '../../core/budget/budget_writer.dart';
 import '../../core/providers.dart';
 import '../../core/time/clock.dart';
 import '../../core/widgets/common.dart';
+import 'budget_conversion_note.dart';
 import 'budget_providers.dart';
 import 'budget_screen.dart' show BudgetMonthBar;
 
@@ -142,6 +143,10 @@ class _BudgetPlanScreenState extends ConsumerState<BudgetPlanScreen> {
               ? () => _edit(budgetSavingsKey, savings.planned)
               : null,
         ),
+      BudgetConversionNote(
+        budgetConversionText(l, plan.conversion),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      ),
       SectionHeader(l.budgetPlanCategories),
       if (plan.rows.isEmpty)
         EmptyState(

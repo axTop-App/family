@@ -1,20 +1,28 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart' as system;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/db/database.dart';
 import '../../core/providers.dart';
+import '../../core/auth/auth_controller.dart';
+import '../../core/tasks/task_filter.dart';
 import '../../core/tasks/task_history.dart';
 import '../../core/widgets/common.dart';
 import 'task_history_view.dart';
-import 'tasks_screen.dart' show membersProvider;
+import 'task_stats_section.dart';
+import 'tasks_repository.dart';
+import 'tasks_screen.dart' show allTasksProvider, membersProvider;
 
 /// Who did which task when, by day, for everyone or one person; read from
 /// the server page by page.
 class TaskHistoryScreen extends ConsumerStatefulWidget {
-  const TaskHistoryScreen({super.key});
+  const TaskHistoryScreen({super.key, this.selection = const TaskSelection()});
+
+  /// What the list of tasks shows; the three numbers count that.
+  final TaskSelection selection;
 
   @override
   ConsumerState<TaskHistoryScreen> createState() => _TaskHistoryScreenState();
@@ -33,10 +41,76 @@ class _TaskHistoryScreenState extends ConsumerState<TaskHistoryScreen> {
   /// under a later one.
   var _read = 0;
 
+  /// How many days the chart shows, and the days; `null` until they are
+  /// read, or where the server does not count them.
+  var _range = 30;
+  List<TaskDayCount>? _days;
+  var _counted = false;
+  var _statsFailed = false;
+  var _statsRead = 0;
+
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    unawaited(_loadStats());
+  }
+
+  Future<void> _reload() => Future.wait([_load(), _loadStats()]);
+
+  /// Only the latest range asked for is shown.
+  Future<void> _loadStats() async {
+    final read = ++_statsRead;
+    setState(() => _statsFailed = false);
+    try {
+      final days = await ref.read(taskHistoryProvider).perDay(_range);
+      if (!mounted || read != _statsRead) return;
+      setState(() {
+        _days = days;
+        _counted = days != null;
+      });
+    } on TaskHistoryException {
+      if (!mounted || read != _statsRead) return;
+      setState(() {
+        _days = null;
+        _statsFailed = true;
+      });
+    }
+  }
+
+  void _chooseRange(int range) {
+    if (range == _range) return;
+    setState(() {
+      _range = range;
+      _days = null;
+    });
+    unawaited(_loadStats());
+  }
+
+  Widget _stats() {
+    final me = ref.watch(authProvider).value?.account.user.id;
+    final today = dayKey(system.clock.now());
+    final selection = widget.selection.anyStatus;
+    final counted = [
+      for (final task in ref.watch(allTasksProvider).value ?? const <TaskRow>[])
+        // The server counts no routines: every turn done would be one more.
+        if (!task.isRoutine && selection.matches(task, today: today, me: me))
+          task.status,
+    ];
+    int of(String status) => counted.where((s) => s == status).length;
+    return TaskStatsSection(
+      counts: (
+        open: of(TaskStatus.open),
+        inProgress: of(TaskStatus.inProgress),
+        done: of(TaskStatus.done),
+      ),
+      filtered: selection.narrows,
+      days: _days,
+      range: _range,
+      failed: _statsFailed,
+      onRange: _chooseRange,
+      onRetry: _loadStats,
+    );
   }
 
   Future<void> _load() async {
@@ -119,6 +193,8 @@ class _TaskHistoryScreenState extends ConsumerState<TaskHistoryScreen> {
     final l = context.l10n;
     final members = ref.watch(membersProvider).value ?? const <MemberRow>[];
     final byId = {for (final m in members) m.id: m};
+    // Where nothing can be read at all, the history says so once.
+    final stats = _counted || _statsFailed ? _stats() : null;
 
     final Widget body;
     if (_loading && _entries.isEmpty) {
@@ -135,27 +211,27 @@ class _TaskHistoryScreenState extends ConsumerState<TaskHistoryScreen> {
                   ? l.adminErrorOffline
                   : l.taskLoadErrorHint,
             ),
-            OutlinedButton(onPressed: _load, child: Text(l.retry)),
+            OutlinedButton(onPressed: _reload, child: Text(l.retry)),
           ],
         ),
       );
     } else if (_entries.isEmpty) {
-      body = ScrollableFill(
-        child: EmptyState(
-          icon: Icons.history,
-          title: _person == null
-              ? l.taskHistoryEmpty
-              : l.taskHistoryEmptyPerson,
-          description: _person == null
-              ? '${l.taskHistoryEmptyDescription}\n\n${l.taskHistoryEmptyHint}'
-              : l.taskHistoryEmptyDescription,
-        ),
+      final empty = EmptyState(
+        icon: Icons.history,
+        title: _person == null ? l.taskHistoryEmpty : l.taskHistoryEmptyPerson,
+        description: _person == null
+            ? '${l.taskHistoryEmptyDescription}\n\n${l.taskHistoryEmptyHint}'
+            : l.taskHistoryEmptyDescription,
       );
+      body = stats == null
+          ? ScrollableFill(child: empty)
+          : ListView(children: [stats, empty]);
     } else {
       final days = completionsByDay(_entries);
       body = ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
+          ?stats,
           for (final (day, entries) in days) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -223,7 +299,7 @@ class _TaskHistoryScreenState extends ConsumerState<TaskHistoryScreen> {
               ),
             ),
           Expanded(
-            child: RefreshIndicator(onRefresh: _load, child: body),
+            child: RefreshIndicator(onRefresh: _reload, child: body),
           ),
         ],
       ),

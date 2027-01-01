@@ -270,11 +270,11 @@ void main() {
         'currency': 'EUR',
       });
       expect(
-        await writer.reverseSplitSettlement(group: 1, settlement: 1),
+        (await writer.reverseSplitSettlement(group: 1, settlement: 1)).failure,
         isNull,
       );
       expect(
-        await writer.reverseSplitSettlement(group: 1, settlement: 1),
+        (await writer.reverseSplitSettlement(group: 1, settlement: 1)).failure,
         isNull,
       );
       expect(server.splitWrites.last.path, 'groups/1/settlements/1/reverse');

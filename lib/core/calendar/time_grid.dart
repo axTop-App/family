@@ -158,6 +158,17 @@ List<String> gridDays(String first, int count) {
   ];
 }
 
+/// The week of the year of the whole week [day] lies in, where weeks start
+/// on [firstWeekday]. One that starts on a Sunday reaches into two weeks
+/// of ISO 8601; its Thursday decides, and with it most of its days, as in
+/// the web app.
+int weekNumberOf(String day, int firstWeekday) => isoWeek(
+  shiftDay(
+    weekStartOf(day, firstWeekday),
+    (DateTime.thursday - firstWeekday + 7) % 7,
+  ),
+);
+
 /// The first day of the week of [day], where weeks start on
 /// [firstWeekday] (1 Monday … 7 Sunday).
 String weekStartOf(String day, int firstWeekday) {

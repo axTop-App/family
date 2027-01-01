@@ -120,6 +120,7 @@ class MemorySessionStore implements SessionStore {
   int? idle;
   bool clock = true;
   bool cover = false;
+  bool nightOnly = false;
 
   @override
   Future<int?> screensaverIdle() async => idle;
@@ -138,4 +139,10 @@ class MemorySessionStore implements SessionStore {
 
   @override
   Future<void> setScreensaverCover(bool on) async => cover = on;
+
+  @override
+  Future<bool> screensaverNightOnly() async => nightOnly;
+
+  @override
+  Future<void> setScreensaverNightOnly(bool on) async => nightOnly = on;
 }

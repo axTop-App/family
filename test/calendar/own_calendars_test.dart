@@ -97,6 +97,46 @@ void main() {
       expect((await readOwnCalendars(api)).last.name, 'Büro');
     });
 
+    test('says what new appointments start with, and only what changed of '
+        'it', () async {
+      const parents = NewEventPresets(people: [2], visibility: 'assignees');
+      expect(
+        await writer.create('Eltern', '#EA580C', key: 'k1', newEvents: parents),
+        isNull,
+      );
+      expect(server.bodies['POST /calendar/calendars'], {
+        'name': 'Eltern',
+        'color': '#EA580C',
+        'default_assignee_user_ids': [2],
+        'default_visibility': 'assignees',
+      });
+      final made = (await readOwnCalendars(api)).last;
+      expect(made.newEvents!.people, [2]);
+      expect(made.newEvents!.visibility, 'assignees');
+
+      await writer.change(
+        made,
+        name: made.name,
+        color: made.color,
+        newEvents: const NewEventPresets(people: [2]).changeFrom(parents),
+      );
+      expect(server.bodies['PUT /calendar/calendars/${made.id}'], {
+        'default_visibility': 'all',
+      });
+      // Somebody who left the household does not fall out by itself.
+      expect(
+        const NewEventPresets(people: [2])
+            .changeFrom(const NewEventPresets(people: [9, 2]).among({1, 2})),
+        isEmpty,
+      );
+    });
+
+    test('an older server keeps no such thing', () async {
+      server.version = '2.95.0';
+      await writer.create('Eltern', '#EA580C', key: 'k1');
+      expect((await readOwnCalendars(api)).last.newEvents, isNull);
+    });
+
     test('deleting moves the appointments to the default calendar; one '
         'already gone counts as deleted', () async {
       await writer.create('Arbeit', '#EA580C', key: 'k1');

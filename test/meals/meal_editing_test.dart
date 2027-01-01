@@ -433,6 +433,29 @@ void main() {
       expect(find.text('2 Zutaten'), findsOneWidget);
     });
 
+    testWidgets('a meal of nothing but the usual puts nothing on the list', (
+      tester,
+    ) async {
+      server.addUsual('Salz');
+      await list(tester, 'Wocheneinkauf');
+      final id = server.addMeal(
+        day(1),
+        'dinner',
+        'Ei',
+        ingredients: [('Salz', null)],
+      );
+      await show(tester);
+      await tap(tester, byKey('meal $id'));
+      await tap(tester, byKey('meal to shopping'));
+      expect(
+        find.text(
+          'Nichts zu übernehmen: Was noch offen ist, ist meist zu Hause.',
+        ),
+        findsOneWidget,
+      );
+      expect(server.items, isEmpty);
+    });
+
     testWidgets('an amount on the list goes up and back with "Undo"', (
       tester,
     ) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart' as system;
 import 'package:collection/collection.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +16,9 @@ import '../../core/tasks/task_archive.dart';
 import '../../core/tasks/task_bulk.dart';
 import '../../core/tasks/task_filter.dart';
 import '../../core/tasks/recent_filters.dart';
+import '../../core/tasks/routine.dart';
+import '../../core/tasks/task_repeat.dart';
+import '../../core/api/server_since.dart';
 import '../../core/tasks/task_tags.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/widgets/common.dart';
@@ -27,7 +32,10 @@ import 'task_finish.dart';
 import 'task_order.dart';
 import 'task_archive_screen.dart' show taskArchiveErrorText;
 import 'task_order_sheet.dart';
+import 'task_history_view.dart' show historyDayLabel;
 import 'task_reminder.dart';
+import 'task_repeat_sheet.dart' show describeTaskRepeat;
+import 'task_templates_screen.dart';
 import 'tasks_repository.dart';
 import '../../core/look/clock.dart';
 import '../../core/widgets/search_field.dart';
@@ -131,7 +139,8 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   /// The tags a task must all carry to be listed; none for all.
   var _tags = const <String>[];
 
-  /// How the open tasks are grouped, [_byDue] or [_byCategory]; the device
+  /// How the open tasks are grouped, [_byDue] or [_byCategory], or another
+  /// view, [_kanban] or [_routines]; the device
   /// keeps it, as the web app keeps it in the browser.
   var _groupMode = _byDue;
 
@@ -146,9 +155,33 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   var _selected = <int>{};
 
   /// The filter as it counts here: on the board the columns are the
-  /// status, so a chosen status waits for the list.
-  TaskFilter get _shown =>
-      _groupMode == _kanban ? _filter.copyWith(statuses: const {}) : _filter;
+  /// status, and the routines are the open ones, so a chosen status waits
+  /// for the list.
+  /// A reminder list no task is in any more is let go.
+  TaskFilter get _shown {
+    final lists = _filter.lists.isEmpty
+        ? const <int>{}
+        : {for (final list in _lists()) list.id};
+    return _filter.copyWith(
+      statuses: _withStatus ? null : const {},
+      // Every open routine is listed, also one that only starts later.
+      showPlanned: _groupMode == _routines ? false : null,
+      lists: _filter.lists.intersection(lists),
+    );
+  }
+
+  bool get _withStatus => _groupMode != _kanban && _groupMode != _routines;
+
+  List<TaskReminderList> _lists() =>
+      taskReminderLists(ref.read(allTasksProvider).value ?? const []);
+
+  /// What the page lists of [all].
+  TaskSelection _selection(List<TaskRow> all) => TaskSelection(
+    filter: _shown,
+    onlyMine: _onlyMine,
+    tags: _chosenTags(all),
+    routines: _groupMode == _routines,
+  );
 
   /// Whether the done ones stand open: asked for, or chosen as a status.
   bool get _doneOpen => _showDone || _filter.statuses.contains(TaskStatus.done);
@@ -398,8 +431,10 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     showDragHandle: true,
     isScrollControlled: true,
     builder: (context) => _TaskFilterSheet(
-      filter: _filter,
-      withStatus: _groupMode != _kanban,
+      filter: _filter.copyWith(lists: _shown.lists),
+      lists: _lists(),
+      withStatus: _withStatus,
+      withPlanned: _groupMode != _routines,
       members: ref.read(membersProvider).value ?? const [],
       categories: ref.read(taskCategoriesProvider).value ?? const [],
       creators: (ref.read(taskCreatorShownProvider).value ?? false)
@@ -433,7 +468,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     super.initState();
     ref.read(databaseProvider).readMeta(_groupModeKey).then((mode) {
       if (mounted &&
-          (mode == _byDue || mode == _byCategory || mode == _kanban)) {
+          const [_byDue, _byCategory, _kanban, _routines].contains(mode)) {
         setState(() => _groupMode = mode!);
       }
     });
@@ -445,6 +480,14 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
         setState(() => _filter = _filter.copyWith(showPlanned: true));
       }
     });
+  }
+
+  /// Opens the task made from a template, where the device has it.
+  Future<void> _fromTemplate() async {
+    final made = await context.push<int>(taskTemplatesPath);
+    if (made != null && made > 0 && mounted) {
+      unawaited(context.push('/tasks/$made'));
+    }
   }
 
   void _setGroupMode(String mode) {
@@ -460,6 +503,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     final canWrite = session?.canWrite('tasks') ?? false;
     final me = session?.account.user.id;
     final tasks = ref.watch(allTasksProvider);
+    final since104 = ref.watch(serverSinceProvider((2, 104))).value ?? false;
     final members = {
       for (final m in ref.watch(membersProvider).value ?? const <MemberRow>[])
         m.id: m,
@@ -487,11 +531,11 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                     PopupMenuButton<String>(
                       key: const ValueKey('task view'),
                       tooltip: l.taskViewLabel,
-                      icon: Icon(
-                        _groupMode == _kanban
-                            ? Icons.view_column_outlined
-                            : Icons.view_agenda_outlined,
-                      ),
+                      icon: Icon(switch (_groupMode) {
+                        _kanban => Icons.view_column_outlined,
+                        _routines => Icons.rotate_right,
+                        _ => Icons.view_agenda_outlined,
+                      }),
                       initialValue: _groupMode,
                       onSelected: _setGroupMode,
                       itemBuilder: (context) => [
@@ -499,6 +543,9 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                           (_byDue, l.taskViewListDue),
                           (_byCategory, l.taskViewListCategory),
                           (_kanban, l.taskViewKanban),
+                          // Older servers know no routines.
+                          if (since104 || _groupMode == _routines)
+                            (_routines, l.taskRoutinesView),
                         ])
                           CheckedPopupMenuItem(
                             key: ValueKey('task view $mode'),
@@ -517,7 +564,15 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                               _selecting = true;
                               _selected = {};
                             })
-                          : context.push(path),
+                          : path == taskTemplatesPath
+                          ? _fromTemplate()
+                          // The history counts what the list shows.
+                          : context.push(
+                              path,
+                              extra: path == '/tasks/history'
+                                  ? _selection(tasks.value ?? const []).listed
+                                  : null,
+                            ),
                       itemBuilder: (context) => [
                         // The selection is there for changing, so only for whoever
                         // may write tasks.
@@ -550,6 +605,15 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                         // Renaming a tag changes it for the whole household, so
                         // only for whoever may write tasks.
                         if (canWrite) ...[
+                          if (since104)
+                            PopupMenuItem(
+                              value: taskTemplatesPath,
+                              child: ListTile(
+                                leading: const Icon(Icons.copy_outlined),
+                                title: Text(l.taskTemplateNew),
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
                           PopupMenuItem(
                             value: '/tasks/categories',
                             child: ListTile(
@@ -575,7 +639,12 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
               ),
         floatingActionButton: canWrite && !_selecting
             ? FloatingActionButton.extended(
-                onPressed: () => context.push('/tasks/new'),
+                // From the routines a new one starts as a routine.
+                onPressed: () => context.push(
+                  _groupMode == _routines
+                      ? '/tasks/new?routine=1'
+                      : '/tasks/new',
+                ),
                 icon: const Icon(Icons.add),
                 label: Text(l.newTask),
               )
@@ -776,18 +845,25 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     final today = dayKey(system.clock.now());
     // A task that only starts later is no task of the list yet, as the
     // server leaves it out there; "Geplante anzeigen" brings it back.
-    final top = all.where((t) => t.parentId == null).where((t) {
-      if (!_filter.showPlanned && isPlannedTask(t, today: today)) return false;
-      return !_onlyMine || decodeIds(t.assigneeIds).contains(me);
-    }).toList();
-    final chosen = _chosenTags(all);
+    final selection = _selection(all);
+    final top = [
+      for (final task in all)
+        if (selection.inScope(task, today: today, me: me)) task,
+    ];
     final tagged = [
       for (final task in top)
-        if ((chosen.isEmpty || hasAllTags(decodeTags(task.tags), chosen)) &&
-            _shown.matches(task, today: today))
-          task,
+        if (selection.matches(task, today: today, me: me)) task,
     ];
 
+    if (top.isEmpty && _groupMode == _routines) {
+      return ScrollableFill(
+        child: EmptyState(
+          icon: Icons.rotate_right,
+          title: l.taskRoutinesEmpty,
+          description: l.taskRoutinesEmptyHint,
+        ),
+      );
+    }
     if (top.isEmpty) {
       return ScrollableFill(
         child: EmptyState(
@@ -817,6 +893,34 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
           icon: Icons.sell_outlined,
           title: l.taskTagFilterEmpty,
         ),
+      );
+    }
+
+    if (_groupMode == _routines) {
+      final groups = sortRoutines(tagged, today: today);
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 96),
+        children: [
+          for (final (title, routines) in [
+            (l.taskRoutinesNow, groups.now),
+            (l.taskRoutinesLater, groups.later),
+          ])
+            if (routines.isNotEmpty) ...[
+              SectionHeader(title, trailing: Text('${routines.length}')),
+              ...rowGroupSlices([
+                for (final task in routines)
+                  _tile(
+                    task,
+                    subtasks[task.id] ?? const [],
+                    members: members,
+                    canWrite: canWrite,
+                    today: today,
+                    routineFacts: true,
+                  ),
+              ], indent: taskTileIndent),
+            ],
+        ],
       );
     }
 
@@ -852,9 +956,10 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       final due = task.dueDate;
       final key = due == null
           ? 'none'
-          : due.compareTo(today) < 0
+          : isOverdueTask(task, today: today)
           ? 'overdue'
-          : due == today
+          // A routine whose day has passed waits, it is not overdue.
+          : due.compareTo(today) <= 0
           ? 'today'
           : due.compareTo(soon) <= 0
           ? 'upcoming'
@@ -942,6 +1047,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     required Map<int, MemberRow> members,
     required bool canWrite,
     required String today,
+    bool routineFacts = false,
   }) {
     final l = context.l10n;
     final open =
@@ -959,6 +1065,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       selecting: _selecting,
       selected: _selected.contains(task.id),
       onSelect: () => _toggle(task.id),
+      routineFacts: routineFacts,
       more: offered
           ? IconButton(
               key: ValueKey('task subtasks ${task.id}'),
@@ -1109,9 +1216,11 @@ class _TaskFilterSheet extends StatefulWidget {
   const _TaskFilterSheet({
     required this.filter,
     this.withStatus = true,
+    this.withPlanned = true,
     required this.members,
     required this.categories,
     this.creators = const {},
+    this.lists = const [],
     required this.onChanged,
     this.recent = const [],
   });
@@ -1124,9 +1233,16 @@ class _TaskFilterSheet extends StatefulWidget {
   /// Who set up the tasks of the list, where the household shows it.
   final Set<int> creators;
 
+  /// The reminder lists the tasks are kept in.
+  final List<TaskReminderList> lists;
+
   /// Whether the status can be chosen; not on the board, whose columns are
   /// the status.
   final bool withStatus;
+
+  /// Whether the planned ones can be asked for; the routines list them
+  /// anyway.
+  final bool withPlanned;
   final List<MemberRow> members;
   final List<TaskCategoryRow> categories;
   final ValueChanged<TaskFilter> onChanged;
@@ -1202,6 +1318,8 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
         if (recent.creator case final creator?)
           for (final m in widget.members)
             if (m.id == creator) '${l.taskCreatedByLabel}: ${m.displayName}',
+        for (final list in widget.lists)
+          if (recent.lists.contains(list.id)) list.label,
       ];
       return parts.isEmpty ? null : parts.join(' · ');
     }
@@ -1247,6 +1365,9 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                             people: filter.people,
                             categories: filter.categories,
                             creator: filter.creator,
+                            lists: filter.lists.intersection({
+                              for (final list in widget.lists) list.id,
+                            }),
                           ),
                         ),
                       ),
@@ -1262,13 +1383,14 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
               value: _filter.dueToday,
               onChanged: (on) => _set(_filter.copyWith(dueToday: on)),
             ),
-            SwitchListTile(
-              key: const ValueKey('filter planned'),
-              secondary: const Icon(Icons.not_started_outlined),
-              title: Text(l.taskShowPlanned),
-              value: _filter.showPlanned,
-              onChanged: (on) => _set(_filter.copyWith(showPlanned: on)),
-            ),
+            if (widget.withPlanned)
+              SwitchListTile(
+                key: const ValueKey('filter planned'),
+                secondary: const Icon(Icons.not_started_outlined),
+                title: Text(l.taskShowPlanned),
+                value: _filter.showPlanned,
+                onChanged: (on) => _set(_filter.copyWith(showPlanned: on)),
+              ),
             if (widget.withStatus) ...[
               heading(l.taskFilterStatus),
               chips('status', _filter.statuses, [
@@ -1312,6 +1434,12 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                 for (final c in widget.categories)
                   (c.key, taskCategoryLabel(l, c.key, c.name)),
               ], (values) => _filter.copyWith(categories: values)),
+            ],
+            if (widget.lists.isNotEmpty) ...[
+              heading(l.taskSyncTargetLabel),
+              chips('list', _filter.lists, [
+                for (final list in widget.lists) (list.id, list.label),
+              ], (values) => _filter.copyWith(lists: values)),
             ],
             const SizedBox(height: 8),
             Padding(
@@ -1416,6 +1544,7 @@ const _showPlannedKey = 'tasks_show_planned';
 const _byDue = 'due';
 const _byCategory = 'category';
 const _kanban = 'kanban';
+const _routines = 'routines';
 
 /// Where the title of a [TaskTile] begins: behind its circle.
 const taskTileIndent = 68.0;
@@ -1433,6 +1562,7 @@ class TaskTile extends ConsumerWidget {
     this.selecting = false,
     this.selected = false,
     this.onSelect,
+    this.routineFacts = false,
     this.more,
   });
 
@@ -1447,6 +1577,10 @@ class TaskTile extends ConsumerWidget {
   final bool selecting;
   final bool selected;
   final VoidCallback? onSelect;
+
+  /// Whether the line of a routine says how often it comes round and when
+  /// it was last done.
+  final bool routineFacts;
 
   /// Stands at the end of the line, behind who does it.
   final Widget? more;
@@ -1470,6 +1604,7 @@ class TaskTile extends ConsumerWidget {
       subtasks,
       today,
       reminder: ref.watch(taskBellsProvider).value?.contains(task.id) ?? false,
+      routineFacts: routineFacts,
     );
     // Who set it up, where the household shows that and is more than one.
     final creator =
@@ -1602,6 +1737,32 @@ class TaskTile extends ConsumerWidget {
   }
 }
 
+/// When the turn of a routine is, in place of a due date: waiting, today,
+/// tomorrow or in so many days.
+String routineTurnText(
+  BuildContext context,
+  TaskRow task, {
+  required String today,
+}) {
+  final l = context.l10n;
+  final left = routineDaysLeft(task, today: today) ?? 0;
+  if (left < 0) return l.taskRoutineWaiting(-left);
+  if (left > 1) return l.taskRoutineInDays(left);
+  return left == 0 ? l.today : l.tomorrow;
+}
+
+/// Who did a routine last and when, or that nobody has yet.
+String routineLastDoneText(BuildContext context, TaskRow task) {
+  final l = context.l10n;
+  final at = DateTime.tryParse(task.lastDoneAt ?? '')?.toLocal();
+  if (at == null) return l.taskRoutineNeverDone;
+  final day = historyDayLabel(context, at);
+  return switch (task.lastDoneBy) {
+    final name? => l.taskRoutineLastDone(day, name),
+    null => l.taskRoutineLastDoneOn(day),
+  };
+}
+
 /// What the line under a task says: when it is due, whether it is under
 /// way, repeats, reminds the signed-in person ([reminder]), has subtasks,
 /// its priority, who sees it, the lock, its tags and points. [withStatus]
@@ -1613,13 +1774,15 @@ List<Widget> _taskMeta(
   String today, {
   bool withStatus = true,
   bool reminder = false,
+  bool routineFacts = false,
 }) {
   final scheme = Theme.of(context).colorScheme;
   final l = context.l10n;
   final done = task.status == TaskStatus.done;
   final muted = scheme.onSurfaceVariant;
   final due = task.dueDate;
-  final overdue = !done && due != null && due.compareTo(today) < 0;
+  final overdue = isOverdueTask(task, today: today);
+  final routine = task.isRoutine && !done;
   final flag = done ? null : priorityColor(scheme, task.priority);
   final subDone = subtasks.where((s) => s.status == TaskStatus.done).length;
   return <Widget>[
@@ -1639,7 +1802,10 @@ List<Widget> _taskMeta(
       _Meta(
         icon: Icons.event_outlined,
         text: [
-          formatDay(context, due),
+          if (routine)
+            routineTurnText(context, task, today: today)
+          else
+            formatDay(context, due),
           if (task.dueTime case final time?)
             clockOfText(time, context.l10n.localeName),
         ].join(', '),
@@ -1651,7 +1817,19 @@ List<Widget> _taskMeta(
         text: l.statusInProgress,
         color: scheme.primary,
       ),
-    if (task.isRecurring) _Meta(icon: Icons.repeat, color: muted),
+    if (routine && routineFacts) ...[
+      _Meta(
+        icon: Icons.repeat,
+        text: describeTaskRepeat(l, taskRepeatOf(task.recurrenceRule)),
+        color: muted,
+      ),
+      _Meta(
+        icon: Icons.history,
+        text: routineLastDoneText(context, task),
+        color: muted,
+      ),
+    ] else if (task.isRecurring)
+      _Meta(icon: Icons.repeat, color: muted),
     // A done task reminds nobody; the server says so too once it knows.
     if (reminder && !done)
       _Meta(
@@ -1860,8 +2038,8 @@ class _TaskBoardState extends State<_TaskBoard>
     for (final task in widget.tasks) {
       (byStatus[task.status] ?? byStatus[TaskStatus.open]!).add(task);
     }
-    byStatus[TaskStatus.open]!.sort(compareTasksByDue);
-    byStatus[TaskStatus.inProgress]!.sort(compareTasksByDue);
+    byStatus[TaskStatus.open]!.sort(tasksByDueOn(widget.today));
+    byStatus[TaskStatus.inProgress]!.sort(tasksByDueOn(widget.today));
     byStatus[TaskStatus.done]!.sort((a, b) => b.id.compareTo(a.id));
     String name(String status) => switch (status) {
       TaskStatus.inProgress => l.taskKanbanInProgress,

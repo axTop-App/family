@@ -97,8 +97,12 @@ void main() {
     return db.close();
   });
 
-  Future<void> pump(WidgetTester tester, Widget page) async {
-    tester.view.physicalSize = const Size(1080, 2400);
+  Future<void> pump(
+    WidgetTester tester,
+    Widget page, {
+    double height = 2400,
+  }) async {
+    tester.view.physicalSize = Size(1080, height);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -159,6 +163,126 @@ void main() {
       expect(find.text('+2.500,00\u00a0€'), findsOne);
       // The household shares its budget: no choice of view.
       expect(find.text('Meine'), findsNothing);
+    });
+
+    testWidgets('accounts in other currencies: what is converted, what '
+        'lacks, also the month before and what is expected', (tester) async {
+      final franc = server.addBudgetAccount('Franken', currency: 'CHF');
+      server
+        ..addBudgetEntry('Zug', -30, '2026-12-08', accountId: franc)
+        ..addBudgetEntry('Hotel', -70, '2026-11-08', accountId: franc)
+        ..addBudgetEntry(
+          'Maut',
+          -40,
+          '2026-12-22',
+          pending: true,
+          accountId: franc,
+        );
+      await engine.run(fresh: true);
+      await month(tester);
+      const lacks = 'Nicht enthalten, weil ein Wechselkurs fehlt:';
+      expect(find.text('$lacks −30,00\u00a0CHF'), findsOne);
+      expect(find.text('Nov: $lacks −70,00\u00a0CHF'), findsOne);
+      expect(find.text('$lacks −40,00\u00a0CHF'), findsOne);
+      expect(find.text('−999,37\u00a0€'), findsOne);
+    });
+
+    testWidgets('an older server names no rate: the budget\'s own currency '
+        'counts as it is', (tester) async {
+      server.version = '2.95.0';
+      final giro = server.addBudgetAccount('Giro');
+      server.addBudgetEntry('Zug', -30, '2026-12-08', accountId: giro);
+      await engine.run(fresh: true);
+      await pump(tester, const Scaffold(body: BudgetMonthView()), height: 6000);
+      final held = ProviderScope.containerOf(
+        tester.element(find.byType(BudgetMonthView)),
+      ).read(budgetHeldProvider);
+      expect(
+        held.householdCents(
+          held.month!.entries.firstWhere((entry) => entry.title == 'Zug'),
+        ),
+        -3000,
+      );
+    });
+
+    testWidgets('an entry stands in the currency of its account; what the '
+        'page adds up counts with the rate', (tester) async {
+      final franc = server.addBudgetAccount('Franken', currency: 'CHF');
+      final crowns = server.addBudgetAccount('Kronen', currency: 'SEK');
+      server
+        ..budgetSubscriptionRates['CHF>EUR'] = 1.1
+        ..addBudgetEntry(
+          'Zug',
+          -30,
+          '2026-12-08',
+          category: 'housing',
+          subcategory: 'fuel',
+          accountId: franc,
+        )
+        ..addBudgetEntry(
+          'Tanken',
+          -50,
+          '2026-12-09',
+          category: 'housing',
+          subcategory: 'fuel',
+        )
+        ..addBudgetEntry(
+          'Fähre',
+          -200,
+          '2026-12-10',
+          category: 'housing',
+          subcategory: 'fuel',
+          accountId: crowns,
+        )
+        ..addBudgetEntry(
+          'Maut',
+          -90,
+          '2026-12-11',
+          category: 'housing',
+          subcategory: 'parking',
+          accountId: crowns,
+        );
+      await engine.run(fresh: true);
+      await pump(tester, const Scaffold(body: BudgetMonthView()), height: 6000);
+      expect(find.text('−30,00\u00a0CHF'), findsOne);
+      expect(find.text('−50,00\u00a0€'), findsOne);
+      expect(find.text('−200,00\u00a0kr'), findsOne);
+
+      final held = ProviderScope.containerOf(
+        tester.element(find.byType(BudgetMonthView)),
+      ).read(budgetHeldProvider);
+      expect(
+        held.householdCents(
+          held.month!.entries.firstWhere((entry) => entry.title == 'Zug'),
+        ),
+        -3300,
+      );
+      final chip = find.widgetWithText(ChoiceChip, 'Wohnen / Zuhause');
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      String sub(String key) => tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byKey(ValueKey('budget sub $key')),
+              matching: find.byType(Text),
+            ),
+          )
+          .data!;
+      expect(sub('fuel'), endsWith(' · −83,00\u00a0€ · −200,00\u00a0kr'));
+      expect(sub('parking'), endsWith(' · −90,00\u00a0kr'));
+      expect(sub('parking'), isNot(contains('€')));
+
+      await tester.tap(find.text('Zug'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('−30,00\u00a0CHF'),
+        ),
+        findsOne,
+      );
     });
 
     testWidgets('a category narrows the list', (tester) async {
@@ -488,6 +612,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('braucht Verbindung zum Server'), findsOne);
     });
+  });
+
+  testWidgets('the evaluation says what is converted, here and before, and '
+      'is not empty where all of it lacks a rate', (tester) async {
+    server.budgetEntries.clear();
+    final franc = server.addBudgetAccount('Franken', currency: 'CHF');
+    server
+      ..addBudgetEntry('Zug', -30, '2026-12-08', accountId: franc)
+      ..addBudgetEntry('Hotel', -70, '2026-11-08', accountId: franc);
+    await pump(tester, const BudgetStatsScreen());
+    const lacks = 'Nicht enthalten, weil ein Wechselkurs fehlt:';
+    expect(find.text('$lacks −30,00\u00a0CHF'), findsOne);
+    expect(find.text('Zeitraum davor: $lacks −70,00\u00a0CHF'), findsOne);
+    expect(find.text('In diesem Zeitraum ist nichts gebucht.'), findsNothing);
   });
 
   group('Budgetmonat ab einem anderen Tag', () {

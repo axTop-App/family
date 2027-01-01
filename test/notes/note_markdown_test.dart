@@ -110,6 +110,60 @@ void main() {
       expect(blocks[2].raw, '   * [x] Sonnencreme');
     });
 
+    test('an entry set further in belongs to a list inside the one above, '
+        'four deep at most, and each list counts for itself', () {
+      final blocks = noteBlocks(
+        '1. Eins\n  1. Innen\n\t- Tief\n      - [ ] Haken\n          - Mehr\n'
+        '  1. Wieder\n2. Zwei\n\n  - Neu',
+      );
+
+      expect(
+        [for (final b in blocks) (b.kind, b.depth, b.number, b.text)],
+        [
+          (NoteBlockKind.numbered, 0, 1, 'Eins'),
+          (NoteBlockKind.numbered, 1, 1, 'Innen'),
+          (NoteBlockKind.bullet, 2, 0, 'Tief'),
+          (NoteBlockKind.check, 3, 0, 'Haken'),
+          (NoteBlockKind.bullet, 3, 0, 'Mehr'),
+          (NoteBlockKind.numbered, 1, 2, 'Wieder'),
+          (NoteBlockKind.numbered, 0, 2, 'Zwei'),
+          (NoteBlockKind.bullet, 0, 0, 'Neu'),
+        ],
+      );
+    });
+
+    test('what stands between two fences is one piece, as it is written', () {
+      final blocks = noteBlocks(
+        'Vor\n  ```dart\n  # **kein** Kopf\n\n    - [ ] x\n```\nNach',
+      );
+
+      expect(
+        [for (final b in blocks) (b.kind, b.line, b.text)],
+        [
+          (NoteBlockKind.paragraph, 0, 'Vor'),
+          (NoteBlockKind.code, 1, '# **kein** Kopf\n\n  - [ ] x'),
+          (NoteBlockKind.paragraph, 6, 'Nach'),
+        ],
+      );
+      expect(blocks[1].plain, blocks[1].text);
+      expect(blocks[1].spans, [NoteSpan(blocks[1].text, code: true)]);
+    });
+
+    test('an underlining runs on over lines and pieces until it ends', () {
+      final blocks = noteBlocks('<u>eins\nzwei\n\n- drei</u> vier\n- fünf');
+
+      expect(blocks[0].spans, const [
+        NoteSpan('eins', underline: true),
+        NoteSpan('\n'),
+        NoteSpan('zwei', underline: true),
+      ]);
+      expect(blocks[1].spans, const [
+        NoteSpan('drei', underline: true),
+        NoteSpan(' vier'),
+      ]);
+      expect(blocks[2].spans, const [NoteSpan('fünf')]);
+    });
+
     test('a heading, a quote or a list ends the paragraph before it', () {
       expect(read('Text\n# Kopf\nmehr\n> Zitat\nnoch\n- Punkt\nEnde'), [
         (NoteBlockKind.paragraph, 0, 'Text'),
@@ -174,10 +228,22 @@ void main() {
         NoteSpan('**kein** Fett', code: true),
         NoteSpan(' ein'),
       ]);
-      expect(noteSpans('`<u>x</u>` und `[a](https://b.example)`'), const [
-        NoteSpan('<u>x</u>', code: true),
-        NoteSpan(' und '),
-        NoteSpan('[a](https://b.example)', code: true),
+      expect(
+        noteSpans('`[x](https://a.example)` und `[a](https://b.example)`'),
+        const [
+          NoteSpan('[x](https://a.example)', code: true),
+          NoteSpan(' und '),
+          NoteSpan('[a](https://b.example)', code: true),
+        ],
+      );
+    });
+
+    test('only an underlining also begins and ends inside code', () {
+      expect(noteSpans('`a <u>b` c</u> d'), const [
+        NoteSpan('a ', code: true),
+        NoteSpan('b', code: true, underline: true),
+        NoteSpan(' c', underline: true),
+        NoteSpan(' d'),
       ]);
     });
 

@@ -11,6 +11,42 @@ bool isPlannedTask(TaskRow task, {required String today}) {
   return start.substring(0, start.length.clamp(0, 10)).compareTo(today) > 0;
 }
 
+/// A reminder list tasks are kept in; [account] only where another list
+/// has the same name.
+class TaskReminderList {
+  const TaskReminderList(this.id, this.name, this.account);
+
+  final int id;
+  final String name;
+  final String? account;
+
+  String get label => account == null ? name : '$name · $account';
+
+  /// The list of [task], or `null` where it is in none.
+  static TaskReminderList? of(TaskRow task) =>
+      switch ((task.syncedListId, task.syncedListName)) {
+        (final id?, final name?) => TaskReminderList(
+          id,
+          name,
+          task.syncedListAccount,
+        ),
+        _ => null,
+      };
+}
+
+/// The reminder lists of [tasks], by name.
+List<TaskReminderList> taskReminderLists(Iterable<TaskRow> tasks) {
+  final lists = <int, TaskReminderList>{};
+  for (final task in tasks) {
+    if (task.parentId != null) continue;
+    if (TaskReminderList.of(task) case final list?) lists[list.id] = list;
+  }
+  return lists.values.toList()..sort((a, b) {
+    final byName = a.label.toLowerCase().compareTo(b.label.toLowerCase());
+    return byName != 0 ? byName : a.id.compareTo(b.id);
+  });
+}
+
 /// What the list of tasks is narrowed to, as the web app's search and
 /// filter sheet narrow it: several values of a group count with OR, the
 /// groups together with AND. Kept for the visit only, but for
@@ -25,6 +61,7 @@ class TaskFilter {
     this.people = const {},
     this.categories = const {},
     this.creator,
+    this.lists = const {},
   });
 
   /// Found in the title, the description or a tag, in any case.
@@ -48,6 +85,9 @@ class TaskFilter {
   /// Set up by this member; `null` for anybody.
   final int? creator;
 
+  /// Kept in one of these reminder lists, by the id of the server.
+  final Set<int> lists;
+
   /// How many groups of the sheet narrow the list; the search is not one.
   int get active => [
     dueToday,
@@ -57,6 +97,7 @@ class TaskFilter {
     people.isNotEmpty,
     categories.isNotEmpty,
     creator != null,
+    lists.isNotEmpty,
   ].where((on) => on).length;
 
   bool get isEmpty => query.trim().isEmpty && active == 0;
@@ -69,6 +110,7 @@ class TaskFilter {
     Set<String>? priorities,
     Set<int>? people,
     Set<String>? categories,
+    Set<int>? lists,
   }) => TaskFilter(
     query: query ?? this.query,
     dueToday: dueToday ?? this.dueToday,
@@ -78,6 +120,7 @@ class TaskFilter {
     people: people ?? this.people,
     categories: categories ?? this.categories,
     creator: creator,
+    lists: lists ?? this.lists,
   );
 
   /// The same filter for what [member] set up, or anybody for `null`.
@@ -90,6 +133,7 @@ class TaskFilter {
     people: people,
     categories: categories,
     creator: member,
+    lists: lists,
   );
 
   /// The same filter with the sheet's groups taken away, the search kept.
@@ -122,6 +166,7 @@ class TaskFilter {
       return false;
     }
     if (creator != null && task.createdBy != creator) return false;
+    if (lists.isNotEmpty && !lists.contains(task.syncedListId)) return false;
     return true;
   }
 
@@ -129,4 +174,61 @@ class TaskFilter {
     final decoded = jsonDecode(task.assigneeIds);
     return decoded is List ? decoded.whereType<int>() : const [];
   }
+}
+
+/// What the page of the tasks lists: its filter, the own tasks alone, and
+/// the tags a task must all carry. [routines] asks for the open routines
+/// instead, whatever their status and start.
+class TaskSelection {
+  const TaskSelection({
+    this.filter = const TaskFilter(),
+    this.onlyMine = false,
+    this.tags = const [],
+    this.routines = false,
+  });
+
+  final TaskFilter filter;
+  final bool onlyMine;
+  final List<String> tags;
+  final bool routines;
+
+  /// Whether [task] is one of the list before it is narrowed: no subtask,
+  /// none that only starts later unless asked for, and one of [me] where
+  /// only the own ones are shown. Routines have a view of their own; only
+  /// among what is due by today do they stand with the rest.
+  bool inScope(TaskRow task, {required String today, required int? me}) {
+    if (task.parentId != null) return false;
+    if (routines) {
+      if (!task.isRoutine || task.status == 'done') return false;
+    } else {
+      if (task.isRoutine && !filter.dueToday) return false;
+      if (!filter.showPlanned && isPlannedTask(task, today: today)) {
+        return false;
+      }
+    }
+    return !onlyMine || TaskFilter._assignees(task).contains(me);
+  }
+
+  bool matches(TaskRow task, {required String today, required int? me}) =>
+      inScope(task, today: today, me: me) &&
+      (tags.isEmpty || hasAllTags(decodeTags(task.tags), tags)) &&
+      filter.matches(task, today: today);
+
+  /// Whether anything but the status and the planned ones, which take
+  /// nothing away, narrows the list.
+  bool get narrows =>
+      onlyMine ||
+      tags.isNotEmpty ||
+      !filter.copyWith(statuses: const {}, showPlanned: false).isEmpty;
+
+  /// What the list itself shows of this, away from the view of the routines.
+  TaskSelection get listed =>
+      TaskSelection(filter: filter, onlyMine: onlyMine, tags: tags);
+
+  /// The same list with every status.
+  TaskSelection get anyStatus => TaskSelection(
+    filter: filter.copyWith(statuses: const {}),
+    onlyMine: onlyMine,
+    tags: tags,
+  );
 }

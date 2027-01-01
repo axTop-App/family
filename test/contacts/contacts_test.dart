@@ -192,6 +192,27 @@ void main() {
     expect(found('gibt es nicht'), isEmpty);
   });
 
+  test('the name as shown, with the title where it belongs', () {
+    Contact read(Map<String, dynamic> more) => Contact.fromRow({
+      'id': 1,
+      'name': 'Erika Muster',
+      'first_name': 'Erika',
+      'last_name': 'Muster',
+      ...more,
+    })!;
+    expect(read(const {}).fullName, 'Erika Muster');
+    expect(read(const {'display_name': 'Erika Muster'}).shownName, isNull);
+    expect(read(const {'name_prefix': 'Dr.'}).fullName, 'Dr. Erika Muster');
+    final turned = read(const {
+      'display_name': 'Muster Erika',
+      'name_prefix': 'Dr.',
+    });
+    expect(turned.fullName, 'Muster Erika, Dr.');
+    // Both ways of writing it are found.
+    expect(contactMatches(turned, 'muster erika'), isTrue);
+    expect(contactMatches(turned, 'erika muster'), isTrue);
+  });
+
   test('the date of a linked birthday is read with its link, and shown '
       'where the contact has none of its own', () {
     Contact read(Map<String, dynamic> more) =>

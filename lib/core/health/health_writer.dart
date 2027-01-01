@@ -553,6 +553,9 @@ class HealthWriter {
           HealthFailure.outOfRange ||
           HealthFailure.invalidUnit ||
           HealthFailure.typeGone ||
+          HealthFailure.noServings ||
+          HealthFailure.recipeGone ||
+          HealthFailure.noRecipes ||
           HealthFailure.refused:
         break;
     }

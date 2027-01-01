@@ -4,8 +4,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yuvomi_mobile/core/db/database.dart';
 import 'package:yuvomi_mobile/core/look/clock.dart';
-import 'package:yuvomi_mobile/core/tasks/task_comments.dart';
-import 'package:yuvomi_mobile/features/tasks/task_comments_section.dart';
+import 'package:yuvomi_mobile/core/comments/comments.dart';
+import 'package:yuvomi_mobile/features/comments/comments_section.dart';
 import 'package:yuvomi_mobile/features/tasks/tasks_screen.dart';
 import 'package:yuvomi_mobile/l10n/app_localizations.dart';
 
@@ -14,8 +14,8 @@ const _ben = MemberRow(id: 2, displayName: 'Ben', avatarColor: '#0A84FF');
 
 final _monday = DateTime(2026, 12, 14, 8, 5);
 
-TaskComment _comment(int id, String text, {int by = 1, DateTime? edited}) =>
-    TaskComment(
+Comment _comment(int id, String text, {int by = 1, DateTime? edited}) =>
+    Comment(
       id: id,
       userId: by,
       text: text,
@@ -24,21 +24,21 @@ TaskComment _comment(int id, String text, {int by = 1, DateTime? edited}) =>
       authorName: const {1: 'Ada', 2: 'Ben'}[by],
     );
 
-class _Comments implements TaskComments {
+class _Comments implements Comments {
   _Comments(this.comments);
 
-  List<TaskComment> comments;
-  TaskCommentFailure? failing;
+  List<Comment> comments;
+  CommentFailure? failing;
   final added = <(String, String?)>[];
   final edited = <(int, String)>[];
   final removed = <int>[];
 
   void _fail() {
-    if (failing case final failure?) throw TaskCommentException(failure);
+    if (failing case final failure?) throw CommentException(failure);
   }
 
   @override
-  Future<List<TaskComment>> list(int taskId) async {
+  Future<List<Comment>> list(int taskId) async {
     _fail();
     return comments;
   }
@@ -80,8 +80,8 @@ void main() {
 
   Future<_Comments> show(
     WidgetTester tester, {
-    List<TaskComment> comments = const [],
-    TaskCommentFailure? failing,
+    List<Comment> comments = const [],
+    CommentFailure? failing,
     bool canWrite = true,
     String locale = 'de',
   }) async {
@@ -104,7 +104,7 @@ void main() {
           home: Scaffold(
             body: ListView(
               children: [
-                TaskCommentsSection(taskId: 70, canWrite: canWrite, me: 1),
+                CommentsSection(recordId: 70, canWrite: canWrite, me: 1),
               ],
             ),
           ),
@@ -164,7 +164,7 @@ void main() {
     final service = await show(
       tester,
       comments: [_comment(1, 'Hallo')],
-      failing: TaskCommentFailure.offline,
+      failing: CommentFailure.offline,
     );
 
     expect(
@@ -209,7 +209,7 @@ void main() {
   testWidgets('not sent without a connection: the text stays, and the '
       'next try is the same', (tester) async {
     final service = await show(tester);
-    service.failing = TaskCommentFailure.offline;
+    service.failing = CommentFailure.offline;
 
     await tester.enterText(find.byType(TextField), 'Hallo');
     await tester.pumpAndSettle();

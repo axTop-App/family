@@ -130,7 +130,7 @@ class DocumentOpener {
     }
   }
 
-  /// The thumbnail the DMS of [document] has, as the server passes it on.
+  /// The thumbnail the storage of [document] has, as the server passes it on.
   /// `null` where there is none; [offline] says whether that is only for
   /// now.
   Future<({Uint8List? bytes, bool offline})> thumbnail(

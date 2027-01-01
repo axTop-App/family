@@ -8,6 +8,9 @@ import '../../core/contacts/contact_draft.dart';
 import '../../core/contacts/contact_failure.dart';
 import '../../core/contacts/contacts.dart';
 import '../../core/contacts/contacts_held.dart';
+import '../../core/api/server_since.dart';
+import '../../core/icons/category_icon.dart';
+import '../../core/icons/lucide.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/reorderable_keyed_list.dart';
 import 'contacts_providers.dart';
@@ -19,9 +22,10 @@ class ContactCategoriesScreen extends ConsumerWidget {
 
   Future<void> _open(
     BuildContext context,
-    WidgetRef ref, [
+    WidgetRef ref, {
+    required bool chooseIcon,
     ContactCategory? category,
-  ]) {
+  }) {
     final l = context.l10n;
     // Names one try to file a category: the same one sent again is filed
     // once.
@@ -35,16 +39,27 @@ class ContactCategoriesScreen extends ConsumerWidget {
       builder: (context) => ContactCategorySheet(
         category: category,
         label: category == null ? '' : contactCategoryLabel(l, category),
-        onSave: (name, color) async {
+        chooseIcon: chooseIcon,
+        onSave: (name, color, icon) async {
           final writer = ref.read(contactWriterProvider);
           if (writer == null) return signedOut;
           if (category != null) {
-            return writer.changeCategory(category, name: name, color: color);
+            return writer.changeCategory(
+              category,
+              name: name,
+              color: color,
+              icon: icon,
+            );
           }
-          final print = '$name\u0000$color';
+          final print = '$name\u0000$color\u0000$icon';
           if (sent != null && sent != print) key = const Uuid().v4();
           sent = print;
-          return writer.createCategory(name ?? '', color: color, key: key);
+          return writer.createCategory(
+            name ?? '',
+            color: color,
+            icon: icon,
+            key: key,
+          );
         },
         onDelete: category == null
             ? null
@@ -63,6 +78,8 @@ class ContactCategoriesScreen extends ConsumerWidget {
     final l = context.l10n;
     final held = ref.watch(contactsHeldProvider);
     final writer = ref.watch(contactWriterProvider);
+    // Older servers take no icon of a category.
+    final chooseIcon = ref.watch(serverSinceProvider((2, 104))).value ?? false;
     final canWrite =
         (ref.watch(authProvider).value?.canWrite(contactsArea) ?? false) &&
         writer != null;
@@ -70,7 +87,7 @@ class ContactCategoriesScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(l.contactsCategories)),
       floatingActionButton: canWrite && held != null
           ? FloatingActionButton.extended(
-              onPressed: () => _open(context, ref),
+              onPressed: () => _open(context, ref, chooseIcon: chooseIcon),
               icon: const Icon(Icons.add),
               label: Text(l.contactCategoryNew),
             )
@@ -80,11 +97,29 @@ class ContactCategoriesScreen extends ConsumerWidget {
           : ContactCategoriesView(
               categories: held.categories,
               canWrite: canWrite,
-              onOpen: (category) => _open(context, ref, category),
+              onOpen: (category) => _open(
+                context,
+                ref,
+                chooseIcon: chooseIcon,
+                category: category,
+              ),
               onReorder: (order) async => writer?.reorderCategories(order),
             ),
     );
   }
+}
+
+/// The icon of a category in its tone.
+class ContactCategoryMark extends StatelessWidget {
+  const ContactCategoryMark({super.key, required this.category});
+
+  final ContactCategory category;
+
+  @override
+  Widget build(BuildContext context) => LucideIcon(
+    contactCategoryIcon(category),
+    color: contactCategoryTone(Theme.of(context).colorScheme, category.color),
+  );
 }
 
 /// A round mark in the tone of a category; a ring where it has none.
@@ -138,7 +173,7 @@ class ContactCategoriesView extends StatelessWidget {
       canWrite: canWrite,
       hint: l.contactCategoriesHint,
       moveTooltip: l.contactCategoryMove,
-      leading: (category) => ContactCategoryDot(color: category.color),
+      leading: (category) => ContactCategoryMark(category: category),
       title: (category) => contactCategoryLabel(l, category),
       onOpen: onOpen,
       onReorder: onReorder,
@@ -147,7 +182,7 @@ class ContactCategoriesView extends StatelessWidget {
   }
 }
 
-/// Name and tone of one category, to file it or to change it, and the way
+/// Name, tone and icon of one category, to file it or to change it, and the way
 /// to delete it.
 class ContactCategorySheet extends StatefulWidget {
   const ContactCategorySheet({
@@ -156,7 +191,11 @@ class ContactCategorySheet extends StatefulWidget {
     required this.label,
     required this.onSave,
     this.onDelete,
+    this.chooseIcon = false,
   });
+
+  /// Whether the server takes an icon for a category.
+  final bool chooseIcon;
 
   /// The category to change; `null` for a new one.
   final ContactCategory? category;
@@ -164,9 +203,14 @@ class ContactCategorySheet extends StatefulWidget {
   /// Its name as the app shows it.
   final String label;
 
-  /// Sends name and tone; the name is `null` where it stays. Answers
-  /// `null` when it went through.
-  final Future<ContactFailure?> Function(String? name, String? color) onSave;
+  /// Sends name, tone and icon; name and icon are `null` where they stay.
+  /// Answers `null` when it went through.
+  final Future<ContactFailure?> Function(
+    String? name,
+    String? color,
+    String? icon,
+  )
+  onSave;
   final Future<ContactFailure?> Function()? onDelete;
 
   @override
@@ -176,6 +220,9 @@ class ContactCategorySheet extends StatefulWidget {
 class _ContactCategorySheetState extends State<ContactCategorySheet> {
   late final _name = TextEditingController(text: widget.label);
   late String? _color = widget.category?.color;
+
+  /// The icon chosen here.
+  String? _icon;
   bool _busy = false;
   bool _nameMissing = false;
   ContactFailure? _failure;
@@ -222,7 +269,7 @@ class _ContactCategorySheetState extends State<ContactCategorySheet> {
       );
       if (!sure || !mounted) return;
     }
-    await _run(() => widget.onSave(renamed ? name : null, _color));
+    await _run(() => widget.onSave(renamed ? name : null, _color, _icon));
   }
 
   Future<void> _delete() async {
@@ -321,6 +368,14 @@ class _ContactCategorySheetState extends State<ContactCategorySheet> {
                   ),
               ],
             ),
+            if (widget.chooseIcon) ...[
+              const SizedBox(height: 16),
+              CategoryIconField(
+                name: _icon ?? widget.category?.icon,
+                fallback: tagIcon,
+                onChosen: (icon) => setState(() => _icon = icon),
+              ),
+            ],
             if (failure != null && !taken) ...[
               const SizedBox(height: 12),
               Text(

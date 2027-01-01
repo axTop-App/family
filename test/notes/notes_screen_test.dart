@@ -358,6 +358,17 @@ void main() {
     );
   });
 
+  test('a card sets in what stands inside another list and shows code as it '
+      'is written', () {
+    expect(
+      notePreview(
+        '- Obst\n  - Äpfel\n    1. Boskoop\n      - [x] da\n```\na **b**\n```',
+      ),
+      '• Obst\n\u2003• Äpfel\n\u2003\u20031. Boskoop\n'
+      '\u2003\u2003\u2003☑ da\na **b**',
+    );
+  });
+
   group('one note', () {
     final packing = note(
       2,
@@ -369,6 +380,7 @@ void main() {
     Widget view(
       Note note, {
       bool canCheck = true,
+      bool canCheckDeep = true,
       bool foreign = false,
       List<(int, bool)>? ticked,
       Future<bool> Function(Uri uri)? open,
@@ -377,6 +389,7 @@ void main() {
         note: note,
         foreign: foreign,
         canCheck: canCheck,
+        canCheckDeep: canCheckDeep,
         onCheck: (line, checked) => ticked?.add((line.index, checked)),
         open: open ?? (uri) async => true,
       ),
@@ -410,6 +423,42 @@ void main() {
       await tester.tap(find.text('Pässe'));
       await tester.tap(find.text('Sonnencreme'));
       expect(ticked, [(1, true), (2, false)]);
+    });
+
+    testWidgets('a list inside a list stands further in, and code keeps its '
+        'signs', (tester) async {
+      await show(
+        tester,
+        view(
+          note(
+            9,
+            '- Obst\n  - Apfel\n- [ ] Koffer\n  - [ ] Hemd\n'
+            '```\na **b**\n```',
+          ),
+        ),
+      );
+
+      double left(String text) => tester.getTopLeft(find.text(text)).dx;
+      expect(left('Apfel') - left('Obst'), 24);
+      expect(left('Hemd') - left('Koffer'), 24);
+      expect(
+        tester.widget<Text>(find.text('a **b**')).style?.fontFamily,
+        'monospace',
+      );
+    });
+
+    testWidgets('an entry far in takes a tap only where the server ticks '
+        'it', (tester) async {
+      final far = note(9, '- [ ] Koffer\n    - [ ] Hemd');
+      final ticked = <(int, bool)>[];
+      await show(tester, view(far, ticked: ticked, canCheckDeep: false));
+      await tester.tap(find.text('Koffer'));
+      await tester.tap(find.text('Hemd'));
+      expect(ticked, [(0, true)]);
+
+      await show(tester, view(far, ticked: ticked));
+      await tester.tap(find.text('Hemd'));
+      expect(ticked, [(0, true), (1, true)]);
     });
 
     testWidgets('names its categories with whose they are', (tester) async {

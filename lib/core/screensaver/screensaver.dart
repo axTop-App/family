@@ -31,17 +31,25 @@ final screensaverEnabledProvider = StreamProvider<bool>((ref) {
       .distinct();
 });
 
-/// The waits to choose, in seconds; five minutes unless chosen.
+/// The waits to choose, in seconds, never among them; five minutes unless
+/// chosen.
 const screensaverIdleSteps = displayIdleSteps;
 const screensaverIdleDefault = 300;
 
-/// How the screensaver behaves on this device.
-typedef ScreensaverLook = ({int idleSeconds, bool clock, bool cover});
+/// How the screensaver behaves on this device. With [nightOnly] it starts
+/// by itself only in the night hours.
+typedef ScreensaverLook = ({
+  int idleSeconds,
+  bool clock,
+  bool cover,
+  bool nightOnly,
+});
 
 const defaultScreensaverLook = (
   idleSeconds: screensaverIdleDefault,
   clock: true,
   cover: false,
+  nightOnly: false,
 );
 
 /// The choice of this device, kept beside the wall mode; for every account
@@ -57,6 +65,7 @@ class OwnScreensaver extends AsyncNotifier<ScreensaverLook> {
           : screensaverIdleDefault,
       clock: await store.screensaverClock(),
       cover: await store.screensaverCover(),
+      nightOnly: await store.screensaverNightOnly(),
     );
   }
 
@@ -67,6 +76,7 @@ class OwnScreensaver extends AsyncNotifier<ScreensaverLook> {
       idleSeconds: seconds,
       clock: _now.clock,
       cover: _now.cover,
+      nightOnly: _now.nightOnly,
     ));
     await ref
         .read(sessionStoreProvider)
@@ -78,6 +88,7 @@ class OwnScreensaver extends AsyncNotifier<ScreensaverLook> {
       idleSeconds: _now.idleSeconds,
       clock: on,
       cover: _now.cover,
+      nightOnly: _now.nightOnly,
     ));
     await ref.read(sessionStoreProvider).setScreensaverClock(on);
   }
@@ -87,8 +98,19 @@ class OwnScreensaver extends AsyncNotifier<ScreensaverLook> {
       idleSeconds: _now.idleSeconds,
       clock: _now.clock,
       cover: on,
+      nightOnly: _now.nightOnly,
     ));
     await ref.read(sessionStoreProvider).setScreensaverCover(on);
+  }
+
+  Future<void> setNightOnly(bool on) async {
+    state = AsyncData((
+      idleSeconds: _now.idleSeconds,
+      clock: _now.clock,
+      cover: _now.cover,
+      nightOnly: on,
+    ));
+    await ref.read(sessionStoreProvider).setScreensaverNightOnly(on);
   }
 }
 
@@ -106,6 +128,7 @@ final screensaverLookProvider = Provider<ScreensaverLook>((ref) {
             idleSeconds: settings.idleSeconds,
             clock: settings.showClock,
             cover: settings.coverPhoto,
+            nightOnly: settings.nightOnly,
           );
   }
   return ref.watch(ownScreensaverProvider).value ?? defaultScreensaverLook;

@@ -61,6 +61,23 @@ void main() {
 
   tearDown(() => db.close());
 
+  test('the order of the names the household wants is kept, and the names '
+      'follow it', () async {
+    server.addContact('Erika Muster', firstName: 'Erika', lastName: 'Muster');
+    Future<Contact> erika() async => [
+      for (final row in await store.read(contactsArea)) ?Contact.fromRow(row),
+    ].singleWhere((c) => c.name == 'Erika Muster');
+    await engine.run();
+    expect(await db.readMeta(contactNameOrderKey), givenNameFirst);
+    expect((await erika()).fullName, 'Erika Muster');
+
+    server.contactNameOrder = familyNameFirst;
+    await engine.run(fresh: true);
+    expect(await db.readMeta(contactNameOrderKey), familyNameFirst);
+    expect((await erika()).fullName, 'Muster Erika');
+    expect((await erika()).name, 'Erika Muster');
+  });
+
   int reads() => server.requests.where((r) => r == 'GET /contacts').length;
   int details() => server.requests
       .where((r) => RegExp(r'^GET /contacts/\d+$').hasMatch(r))

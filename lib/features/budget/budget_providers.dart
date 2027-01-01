@@ -313,6 +313,14 @@ String budgetWriteFailureText(AppLocalizations l, BudgetWriteFailure failure) =>
       BudgetWriteFailure.history => l.splitGroupHasHistory,
       BudgetWriteFailure.usernameTaken => l.membersUsernameTaken,
       BudgetWriteFailure.emailInUse => l.splitEmailInUse,
+      BudgetWriteFailure.endBeforeStart => l.budgetSeriesEndEarly,
+      BudgetWriteFailure.splitInvalid => l.budgetSplitFailed,
+      BudgetWriteFailure.splitNotMember => l.budgetSplitNotMember,
+      BudgetWriteFailure.splitArchived => l.budgetSplitArchived,
+      BudgetWriteFailure.incomeExists => l.splitIncomeExists,
+      BudgetWriteFailure.paymentReversed => l.splitIncomeReversed,
+      BudgetWriteFailure.incomeEdited => l.splitIncomeEdited,
+      BudgetWriteFailure.incomeTied => l.splitIncomeTied,
       BudgetWriteFailure.refused => l.budgetWriteRefused,
     };
 
@@ -374,7 +382,14 @@ String budgetFailureText(AppLocalizations l, Object error) =>
       BudgetFailure.noAccess => l.budgetFailNoAccess,
     };
 
-/// An amount in cents in the household's currency: "−900,00 €",
+/// The currency of what is booked on [accountId]: that of the account, else
+/// the household's.
+String budgetCurrencyOf(WidgetRef ref, int? accountId) =>
+    ref.watch(budgetHeldProvider).currencyOf(accountId) ??
+    ref.watch(householdCurrencyProvider).value ??
+    'EUR';
+
+/// An amount in cents of [currency]: "−900,00 €",
 /// "+2.500,00 €" with [sign].
 String budgetAmountText(
   int cents,

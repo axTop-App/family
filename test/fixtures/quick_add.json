@@ -1,0 +1,1089 @@
+{
+ "units": [
+  "pcs",
+  "pc",
+  "stück",
+  "stk",
+  "g",
+  "kg",
+  "ml",
+  "l",
+  "pkg",
+  "pack",
+  "packung",
+  "packungen",
+  "dose",
+  "dosen",
+  "can",
+  "cans",
+  "flasche",
+  "flaschen",
+  "bottle",
+  "glas",
+  "beutel",
+  "tube",
+  "rolle",
+  "karton",
+  "portion"
+ ],
+ "dateTime": [
+  {
+   "text": "Zahnarzt Dienstag 16 Uhr",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Zahnarzt",
+    "2026-12-22",
+    "16:00"
+   ]
+  },
+  {
+   "text": "Steuer morgen 9 Uhr",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Steuer",
+    "2026-12-17",
+    "09:00"
+   ]
+  },
+  {
+   "text": "Elternabend 7 Uhr",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Elternabend",
+    null,
+    "19:00"
+   ]
+  },
+  {
+   "text": "Montagabend Kino um 7",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Montagabend Kino",
+    null,
+    "19:00"
+   ]
+  },
+  {
+   "text": "Montag morgen Müll",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Müll",
+    "2026-12-21",
+    null
+   ]
+  },
+  {
+   "text": "heute Abend Kino 7 Uhr",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Abend Kino",
+    "2026-12-16",
+    "19:00"
+   ]
+  },
+  {
+   "text": "Flug 6:15, Hotel am Abend",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Flug , Hotel am Abend",
+    null,
+    "06:15"
+   ]
+  },
+  {
+   "text": "halb vier Kaffee",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Kaffee",
+    null,
+    "15:30"
+   ]
+  },
+  {
+   "text": "um halb 8 abends Training",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Training",
+    null,
+    "19:30"
+   ]
+  },
+  {
+   "text": "jeden Montag Sport",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "Sport jeden Montag 18 Uhr",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Sport jeden Montag",
+    null,
+    "18:00"
+   ]
+  },
+  {
+   "text": "Team-am Montag",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Team",
+    "2026-12-21",
+    null
+   ]
+  },
+  {
+   "text": "Museum 16 Uhr",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Museum",
+    null,
+    "16:00"
+   ]
+  },
+  {
+   "text": "am 15.05. Geburtstag",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Geburtstag",
+    "2027-05-15",
+    null
+   ]
+  },
+  {
+   "text": "1.1. Neujahr",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Neujahr",
+    "2027-01-01",
+    null
+   ]
+  },
+  {
+   "text": "31.02. nichts",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "15. Mai 2027 Feier",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Feier",
+    "2027-05-15",
+    null
+   ]
+  },
+  {
+   "text": "Feier am 3. März",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Feier",
+    "2027-03-03",
+    null
+   ]
+  },
+  {
+   "text": "so mache ich das",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "am So. Brunch",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Brunch",
+    "2026-12-20",
+    null
+   ]
+  },
+  {
+   "text": "Do morgen",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Do",
+    "2026-12-17",
+    null
+   ]
+  },
+  {
+   "text": "Mittag essen",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "essen",
+    null,
+    "12:00"
+   ]
+  },
+  {
+   "text": "Mitternacht Feuerwerk",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Feuerwerk",
+    null,
+    "00:00"
+   ]
+  },
+  {
+   "text": "nächsten Freitag um vier",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "",
+    "2026-12-18",
+    "16:00"
+   ]
+  },
+  {
+   "text": "Arzt um 07:30",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Arzt",
+    null,
+    "07:30"
+   ]
+  },
+  {
+   "text": "Arzt 7:30",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Arzt",
+    null,
+    "07:30"
+   ]
+  },
+  {
+   "text": "Arzt um 7",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Arzt",
+    null,
+    "19:00"
+   ]
+  },
+  {
+   "text": "Abendessen 7 Uhr",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Abendessen",
+    null,
+    "19:00"
+   ]
+  },
+  {
+   "text": "Zug um 24 Uhr",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "Zug 25:10",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "2027-02-29 x",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "2028-02-29 Schalttag",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Schalttag",
+    "2028-02-29",
+    null
+   ]
+  },
+  {
+   "text": "gestern Notiz",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Notiz",
+    "2026-12-15",
+    null
+   ]
+  },
+  {
+   "text": "übermorgen, 14 Uhr, Werkstatt",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Werkstatt",
+    "2026-12-18",
+    "14:00"
+   ]
+  },
+  {
+   "text": "- Montag -",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "",
+    "2026-12-21",
+    null
+   ]
+  },
+  {
+   "text": "Mittwoch",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "",
+    "2026-12-23",
+    null
+   ]
+  },
+  {
+   "text": "",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "  ",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "ab Montag Urlaub",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Urlaub",
+    "2026-12-21",
+    null
+   ]
+  },
+  {
+   "text": "3 Uhr nachmittags",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "",
+    null,
+    "15:00"
+   ]
+  },
+  {
+   "text": "13 Uhr morgens",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "Samstag.",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "",
+    "2026-12-19",
+    null
+   ]
+  },
+  {
+   "text": "Sonnabend 10 Uhr",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "",
+    "2026-12-19",
+    "10:00"
+   ]
+  },
+  {
+   "text": "Sonntag Vormittag 11 Uhr",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Vormittag",
+    "2026-12-20",
+    "11:00"
+   ]
+  },
+  {
+   "text": "für Freitag Kuchen backen",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Kuchen backen",
+    "2026-12-18",
+    null
+   ]
+  },
+  {
+   "text": "Apr 5 Kino",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Kino",
+    "2027-04-05",
+    null
+   ]
+  },
+  {
+   "text": "5 Apr 2026",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "",
+    "2026-04-05",
+    null
+   ]
+  },
+  {
+   "text": "Montag morgen Zahnarzt um 7",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Zahnarzt",
+    "2026-12-21",
+    "07:00"
+   ]
+  },
+  {
+   "text": "Kino Montag. Danach heim",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Kino Danach heim",
+    "2026-12-21",
+    null
+   ]
+  },
+  {
+   "text": "Kino abends um 9",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Kino abends",
+    null,
+    "21:00"
+   ]
+  },
+  {
+   "text": "Kino um 9 am Abend",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Kino am Abend",
+    null,
+    "21:00"
+   ]
+  },
+  {
+   "text": "Lauf morgens um 6",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Lauf morgens",
+    null,
+    "06:00"
+   ]
+  },
+  {
+   "text": "Montagabend Kino um 9",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Montagabend Kino",
+    null,
+    "21:00"
+   ]
+  },
+  {
+   "text": "Heute Abend Kino um 9",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Abend Kino",
+    "2026-12-16",
+    "21:00"
+   ]
+  },
+  {
+   "text": "Code 12:75 Uhr",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "Fest um 15.05.",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Fest um",
+    "2027-05-15",
+    null
+   ]
+  },
+  {
+   "text": "Kur ab 15 Mai 2027",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Kur",
+    "2027-05-15",
+    null
+   ]
+  },
+  {
+   "text": "Kino Montag. Morgen Arzt um 7",
+   "locale": "de",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Kino Montag. Arzt",
+    "2026-12-17",
+    "19:00"
+   ]
+  },
+  {
+   "text": "Dentist Tuesday at four",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Dentist",
+    "2026-12-22",
+    "16:00"
+   ]
+  },
+  {
+   "text": "Pay taxes tomorrow at 9",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Pay taxes",
+    "2026-12-17",
+    "09:00"
+   ]
+  },
+  {
+   "text": "Call mom 3pm",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Call mom",
+    null,
+    "15:00"
+   ]
+  },
+  {
+   "text": "5/6 party",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "party",
+    "2027-05-06",
+    null
+   ]
+  },
+  {
+   "text": "12/24/2027 Xmas",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "Xmas",
+    "2027-12-24",
+    null
+   ]
+  },
+  {
+   "text": "May 15, 2027 trip",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "trip",
+    "2027-05-15",
+    null
+   ]
+  },
+  {
+   "text": "next Friday noon",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "",
+    "2026-12-18",
+    "12:00"
+   ]
+  },
+  {
+   "text": "sun cream",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "on Sun brunch",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "brunch",
+    "2026-12-20",
+    null
+   ]
+  },
+  {
+   "text": "every Monday gym",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "midnight snack",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "snack",
+    null,
+    "00:00"
+   ]
+  },
+  {
+   "text": "8 o'clock news",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "news",
+    null,
+    "08:00"
+   ]
+  },
+  {
+   "text": "12 am start",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "start",
+    null,
+    "00:00"
+   ]
+  },
+  {
+   "text": "12pm lunch",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "lunch",
+    null,
+    "12:00"
+   ]
+  },
+  {
+   "text": "13pm",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "at 7 dinner",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "dinner",
+    null,
+    "19:00"
+   ]
+  },
+  {
+   "text": "07:15 run",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "run",
+    null,
+    "07:15"
+   ]
+  },
+  {
+   "text": "7:15 run",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "run",
+    null,
+    "19:15"
+   ]
+  },
+  {
+   "text": "wed. call",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "call",
+    "2026-12-23",
+    null
+   ]
+  },
+  {
+   "text": "today",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "",
+    "2026-12-16",
+    null
+   ]
+  },
+  {
+   "text": "for tomorrow cake",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "cake",
+    "2026-12-17",
+    null
+   ]
+  },
+  {
+   "text": "5/6 party",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": true,
+   "out": [
+    "party",
+    "2027-06-05",
+    null
+   ]
+  },
+  {
+   "text": "25/6 party",
+   "locale": "en",
+   "today": "2026-12-16",
+   "dayFirst": true,
+   "out": [
+    "party",
+    "2027-06-25",
+    null
+   ]
+  },
+  {
+   "text": "Montag",
+   "locale": "fr",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "Montag",
+   "locale": "de-AT",
+   "today": "2026-12-16",
+   "dayFirst": false,
+   "out": [
+    "",
+    "2026-12-21",
+    null
+   ]
+  },
+  {
+   "text": "1.1.",
+   "locale": "de",
+   "today": "2026-01-01",
+   "dayFirst": false,
+   "out": [
+    "",
+    "2026-01-01",
+    null
+   ]
+  },
+  {
+   "text": "29.02. x",
+   "locale": "de",
+   "today": "2027-03-01",
+   "dayFirst": false,
+   "out": null
+  },
+  {
+   "text": "morgen x",
+   "locale": "de",
+   "today": "2026-12-31",
+   "dayFirst": false,
+   "out": [
+    "x",
+    "2027-01-01",
+    null
+   ]
+  }
+ ],
+ "shopping": [
+  {
+   "text": "3 l Milch",
+   "out": [
+    "Milch",
+    "3 l"
+   ]
+  },
+  {
+   "text": "2x Brot",
+   "out": [
+    "Brot",
+    "2"
+   ]
+  },
+  {
+   "text": "2 x Brot",
+   "out": [
+    "Brot",
+    "2"
+   ]
+  },
+  {
+   "text": "4 Äpfel",
+   "out": [
+    "Äpfel",
+    "4"
+   ]
+  },
+  {
+   "text": "Mehl 500 g",
+   "out": [
+    "Mehl",
+    "500 g"
+   ]
+  },
+  {
+   "text": "Mehl 500g",
+   "out": [
+    "Mehl",
+    "500 g"
+   ]
+  },
+  {
+   "text": "500g Mehl",
+   "out": [
+    "Mehl",
+    "500 g"
+   ]
+  },
+  {
+   "text": "iPhone 15",
+   "out": null
+  },
+  {
+   "text": "2 kg",
+   "out": null
+  },
+  {
+   "text": "7 Up",
+   "out": [
+    "Up",
+    "7"
+   ]
+  },
+  {
+   "text": "0 Eier",
+   "out": null
+  },
+  {
+   "text": "0,5 l Sahne",
+   "out": [
+    "Sahne",
+    "0,5 l"
+   ]
+  },
+  {
+   "text": "1.5 kg Kartoffeln",
+   "out": [
+    "Kartoffeln",
+    "1.5 kg"
+   ]
+  },
+  {
+   "text": "2 Dosen Tomaten",
+   "out": [
+    "Tomaten",
+    "2 Dosen"
+   ]
+  },
+  {
+   "text": "2 Dosen. Tomaten",
+   "out": [
+    "Tomaten",
+    "2 Dosen."
+   ]
+  },
+  {
+   "text": "Tomaten 2 Dosen",
+   "out": [
+    "Tomaten",
+    "2 Dosen"
+   ]
+  },
+  {
+   "text": "Cola 1,5 l",
+   "out": [
+    "Cola",
+    "1,5 l"
+   ]
+  },
+  {
+   "text": "2 × Seife",
+   "out": [
+    "Seife",
+    "2"
+   ]
+  },
+  {
+   "text": "3",
+   "out": null
+  },
+  {
+   "text": "Milch",
+   "out": null
+  },
+  {
+   "text": "",
+   "out": null
+  },
+  {
+   "text": "10 kg",
+   "out": null
+  },
+  {
+   "text": "Batterien AA 4",
+   "out": null
+  },
+  {
+   "text": "4 AA Batterien",
+   "out": [
+    "AA Batterien",
+    "4"
+   ]
+  },
+  {
+   "text": "1,000 g Mehl",
+   "out": [
+    "Mehl",
+    "1,000 g"
+   ]
+  },
+  {
+   "text": "2 Stk Seife",
+   "out": [
+    "Seife",
+    "2 Stk"
+   ]
+  },
+  {
+   "text": "00 g Mehl",
+   "out": null
+  },
+  {
+   "text": "Regal 3 links",
+   "out": null
+  },
+  {
+   "text": "Saft 2 x",
+   "out": null
+  }
+ ]
+}

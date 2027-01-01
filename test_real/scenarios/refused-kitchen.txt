@@ -14,6 +14,10 @@ ben POST /shopping/categories {"name":"Garten"} !
 ben POST /shopping/stores {"name":"Rewe"} > store
 ben POST /shopping/stores {"name":"Rewe"} !
 ben PATCH /shopping/items/{milk} {"store_id":987654} !
+ben PATCH /shopping/items/{milk} {"planned_store_id":987654} !
+ben POST /shopping/{list}/items {"name":"Tee","planned_store_id":987654} !
+ben POST /shopping/usual-ingredients {"name":"  "} !
+ben DELETE /shopping/usual-ingredients/987654 !
 ben PATCH /shopping/items/{milk} {"list_id":987654} !
 ben PATCH /shopping/items/{milk} {"price_cents":-1} !
 # Recipes and what they put on a list.
@@ -22,10 +26,28 @@ ben POST /recipes/{pancakes}/to-shopping-list {"listId":987654} !
 ben POST /recipes/{pancakes}/to-shopping-list {"listId":"{list}","ingredientIds":[987654],"quantities":["1 kg"]} !409
 ben POST /recipes/{pancakes}/to-shopping-list {"listId":"{list}","quantities":["1 kg"]} !
 ben POST /recipes/{pancakes}/take-from-pantry {"ingredient_ids":[987654]} !
+ben POST /recipes {"title":"Suppe","nutrition_fat_g":-1} !400
+ben POST /recipes {"title":"Suppe","nutrition_fat_g":100001} !400
+ben POST /recipes {"title":"Suppe","nutrition_fat_g":"viel"} !400
+ben POST /recipes/from-url {"url":"kochen"} !400
+ben POST /recipes/from-url {"url":"ftp://example.org/x"} !400
+ben POST /recipes/from-url {"url":"http://127.0.0.1/x"} !400
+ben POST /recipes/from-url {"url":"http://192.168.1.1/x"} !400
+ben POST /recipes/from-url {"url":"https://gibt-es-nicht.invalid/x"} !
+ben POST /health/nutrition/entries/from-recipe {"recipe_id":"{pancakes}","portions":1,"consumed_at":"{today}T12:00"} !400
+ben POST /health/nutrition/entries/from-recipe {"recipe_id":987654,"portions":1,"consumed_at":"{today}T12:00"} !
+ben POST /health/nutrition/entries/from-recipe {"recipe_id":"{pancakes}","portions":0,"consumed_at":"{today}T12:00"} !400
+ben POST /health/nutrition/entries/from-recipe {"recipe_id":"{pancakes}","portions":100,"consumed_at":"{today}T12:00"} !400
+ben POST /health/nutrition/entries/from-recipe {"recipe_id":"{pancakes}","portions":1,"consumed_at":"{today}T12:00","user_id":1} !403
 ben POST /meals/apply-plan {"assignments":[],"skip_occupied":true} !
 ben POST /meals {"date":"{today}","meal_type":"dinner","title":"Leer","recipe_id":987654} !
 ben POST /meals {"date":"{today}","meal_type":"dinner","title":"Nudeln","ingredients":[{"name":"Nudeln"}]} > noodles
 ben PUT /meals/{noodles} {"cook_user_id":987654} !
+ben POST /reminders {"entity_type":"meal","entity_id":987654,"remind_at":"{today+1}T08:00:00Z"} !
+ben POST /meals {"date":"{today}","meal_type":"lunch","title":"Suppe","repeat_weekly":true} > weekly
+ben GET /meals?week={today+7}
+ben PUT /meals/{weekly} {"date":"{today+7}"} !409
+ben DELETE /meals/{weekly}?scope=series
 ben POST /meals/{noodles}/to-shopping-list {"listId":987654} !
 # The pantry: places and products.
 ben POST /pantry {"name":"Salz","quantity":1,"unit":"pkg"} > salt,product=data.product_id
@@ -35,6 +57,12 @@ ben PATCH /pantry/{salt} {"quantity":5,"expected_version":7} !409
 ben POST /pantry/{salt}/take {"amount":5} !
 ben POST /pantry/locations {"name":"Garage"} > garage
 ben POST /pantry/locations {"name":"Garage"} !
+ben PUT /pantry/locations/{garage} {"icon":"box"}
+ben PUT /pantry/locations/{garage} {"name":"Garage links"}
+ben PUT /pantry/locations/{garage} {"icon":"Box!"} !
+ben POST /pantry/locations {"name":"Weinregal","icon":"wine"} > wine
+ben DELETE /pantry/locations/{wine}
+ben POST /shopping/categories {"name":"Hof","icon":"Hof!"} !
 ben DELETE /pantry/locations/{garage}
 ben DELETE /pantry/locations/1 !
 ben DELETE /pantry/locations/2 !
@@ -42,6 +70,24 @@ ben DELETE /pantry/locations/3 !
 ben DELETE /pantry/locations/4 !
 ben DELETE /pantry/locations/5 !
 ben GET /pantry/locations
+# A product as a whole, and the row a shopping item goes into.
+ben POST /pantry {"name":"Mehl","quantity":1,"unit":"kg"} > flour,flourproduct=data.product_id
+ben POST /pantry {"name":"Mehl","quantity":1,"unit":"g"} > grams,gramsproduct=data.product_id
+ben POST /pantry {"name":"Mehl","quantity":1,"unit":"kg","purchased_on":"{today+2}"} !
+ben PATCH /pantry/{flour} {"purchased_on":"{today+2}"} !
+ben PATCH /pantry/products/{gramsproduct} {"unit":"kg"} !409
+ben PATCH /pantry/products/{gramsproduct} {"name":" "} !
+ben PATCH /pantry/products/{gramsproduct} {"category":"Gibt es nicht"} !
+ben PATCH /pantry/products/987654 {"name":"Mehl"} !404
+ben POST /pantry/products/{gramsproduct}/merge {"into":"{flourproduct}"} !409
+ben POST /pantry/products/{gramsproduct}/merge {"into":"{gramsproduct}"} !
+ben POST /pantry/products/{gramsproduct}/merge {"into":987654} !404
+ben DELETE /pantry/products/{flourproduct}?batches=2 !409
+ben DELETE /pantry/products/987654?batches=2 !404
+ben PATCH /shopping/items/{milk} {"is_checked":1}
+ben POST /pantry/import-shopping {"list_id":"{list}","items":[{"shopping_item_id":"{milk}","quantity":1,"unit":"l","target_item_id":"{flour}"}]} !
+ben POST /pantry/import-shopping {"list_id":"{list}","items":[{"shopping_item_id":"{milk}","quantity":1,"unit":"l","target_item_id":987654}]} !
+ben POST /pantry/import-shopping {"list_id":"{list}","items":[{"shopping_item_id":"{milk}","quantity":1,"unit":"kg","target_item_id":"{flour}","create_new":true}]} !
 # The last one of its kind stays.
 ben GET /shopping/categories > c0=data.0.id,c1=data.1.id,c2=data.2.id,c3=data.3.id,c4=data.4.id,c5=data.5.id,c6=data.6.id,c7=data.7.id,c8=data.8.id,c9=data.9.id
 ben DELETE /shopping/categories/{c1}

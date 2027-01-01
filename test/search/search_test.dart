@@ -106,8 +106,8 @@ void main() {
       expect((item.id, item.title, item.listId), (1, 'Steuermarken', 5));
       final event = found.hits[SearchKind.events]!.single;
       expect(
-        (event.allDay, event.startDay, event.nameDay),
-        (true, '2026-12-20', false),
+        (event.allDay, event.startDay, event.birthdayKind),
+        (true, '2026-12-20', 'birthday'),
       );
       expect(found.hits[SearchKind.notes]!.single.excerpt, isNull);
     });

@@ -25,8 +25,8 @@ class HolidayMarks extends StatelessWidget {
         for (final holiday in holidays)
           Semantics(
             label: holiday.school
-                ? l.scheduleHolidaySchool(holiday.name)
-                : l.scheduleHolidayPublic(holiday.name),
+                ? l.scheduleHolidaySchool(holiday.spoken)
+                : l.scheduleHolidayPublic(holiday.spoken),
             excludeSemantics: true,
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -40,7 +40,7 @@ class HolidayMarks extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                Flexible(child: Text(holiday.name, style: style)),
+                Flexible(child: Text(holiday.title, style: style)),
               ],
             ),
           ),

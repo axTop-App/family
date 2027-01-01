@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../api/api_exception.dart';
+import '../icons/lucide.dart';
 import '../look/clock.dart';
 
 const appVersion = '0.1.0';
@@ -141,12 +142,16 @@ class SectionHeader extends StatelessWidget {
     this.title, {
     super.key,
     this.icon,
+    this.lucide,
     this.color,
     this.trailing,
   });
 
   final String title;
   final IconData? icon;
+
+  /// A name of the Lucide set, in place of [icon].
+  final String? lucide;
   final Color? color;
   final Widget? trailing;
 
@@ -158,7 +163,10 @@ class SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 20, 12, 6),
       child: Row(
         children: [
-          if (icon != null) ...[
+          if (lucide case final lucide?) ...[
+            LucideIcon(lucide, size: 18, color: tone),
+            const SizedBox(width: 8),
+          ] else if (icon != null) ...[
             Icon(icon, size: 18, color: tone),
             const SizedBox(width: 8),
           ],

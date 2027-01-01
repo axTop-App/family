@@ -456,9 +456,10 @@ class _Program extends StatelessWidget {
 /// own, the word above them.
 const wallTimerNarrowWidth = 560.0;
 
-/// Counts the kitchen timer down by the second while the wall shows, and
-/// rings once when it runs out here. A timer that ran out while the wall
-/// was away shows "Fertig" on return, without a tone, as in the web app.
+/// Counts the kitchen timer down by the second while the wall shows, rings
+/// when it runs out here and then every [chimeEvery] seconds until somebody
+/// turns it off. A timer that ran out while the wall was away shows "Fertig"
+/// on return and rings after as many seconds, as in the web app.
 class _TimerTicks extends ConsumerStatefulWidget {
   const _TimerTicks({required this.ends, required this.builder});
 
@@ -472,6 +473,9 @@ class _TimerTicks extends ConsumerStatefulWidget {
 class _TimerTicksState extends ConsumerState<_TimerTicks> {
   Timer? _seconds;
   late WallTimerState _timer;
+
+  /// Since the last tones of a timer that ran out.
+  int _sinceChime = 0;
 
   @override
   void initState() {
@@ -498,21 +502,30 @@ class _TimerTicksState extends ConsumerState<_TimerTicks> {
   WallTimerState _read() =>
       wallTimerState(widget.ends, ref.read(timerNowProvider)());
 
-  /// Ticks only while it runs: an idle or finished timer has nothing to
-  /// count.
+  /// Ticks unless none runs; a finished one counts to its next tones.
   void _arm() {
     _seconds?.cancel();
-    _seconds = _timer is TimerRunning
-        ? Timer.periodic(const Duration(seconds: 1), (_) => _tick())
-        : null;
+    _seconds = _timer is TimerIdle
+        ? null
+        : Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    _sinceChime = 0;
+  }
+
+  void _ring() {
+    _sinceChime = 0;
+    ref.read(chimeProvider)();
   }
 
   void _tick() {
     final next = _read();
+    if (_timer is TimerDone && next is TimerDone) {
+      // Not from behind another page: there is no button to turn it off.
+      if (!TickerMode.valuesOf(context).enabled) return;
+      if (++_sinceChime >= chimeEvery) _ring();
+      return;
+    }
     if (next is TimerDone) {
-      _seconds?.cancel();
-      _seconds = null;
-      ref.read(chimeProvider)();
+      _ring();
       // The tones are the message for the hall, this one for the screen
       // reader: the display itself does not speak.
       announce(context, context.l10n.wallTimerDone);
@@ -612,8 +625,8 @@ class _TimerDisplayState extends State<_TimerDisplay>
   }
 }
 
-/// The five buttons while none runs; then the way to cancel it or, once it
-/// ran out, to turn it off.
+/// The five buttons while none runs; then a minute more and the way to
+/// cancel it or, once it ran out, to turn it off.
 class _TimerControls extends ConsumerWidget {
   const _TimerControls({
     required this.timer,
@@ -635,7 +648,7 @@ class _TimerControls extends ConsumerWidget {
     );
     if (timer is! TimerIdle) {
       final done = timer is TimerDone;
-      return TextButton.icon(
+      final stop = TextButton.icon(
         key: const Key('wall timer stop'),
         onPressed: () {
           ref.read(wallTimerProvider.notifier).clear();
@@ -645,6 +658,30 @@ class _TimerControls extends ConsumerWidget {
         icon: Icon(done ? Icons.check : Icons.close),
         label: Text(done ? l.wallTimerAcknowledge : l.wallTimerCancel),
         style: style,
+      );
+      if (done) return stop;
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.center,
+        children: [
+          TextButton(
+            key: const Key('wall timer more'),
+            onPressed: () async {
+              final now = ref.read(timerNowProvider)();
+              final ends = await ref
+                  .read(wallTimerProvider.notifier)
+                  .extend(now);
+              if (ends == null || !context.mounted) return;
+              announce(
+                context,
+                l.wallTimerStarted(formatWallTimer(ends.difference(now))),
+              );
+            },
+            style: style,
+            child: Text('+${l.wallTimerMinutes(1)}'),
+          ),
+          stop,
+        ],
       );
     }
     // The word is there to be seen: five capsules "3 Min" to "30 Min"

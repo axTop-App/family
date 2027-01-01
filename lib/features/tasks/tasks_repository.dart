@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart' as system;
 import 'package:drift/drift.dart';
 
 import '../../core/account/own_defaults.dart';
@@ -9,6 +10,7 @@ import '../../core/tasks/task_tags.dart';
 import '../../core/db/database.dart';
 import '../../core/notes/notes.dart' show noteLines, noteWithCheck;
 import '../../core/reminders/reminder_planner.dart' show ReminderState;
+import '../../core/areas/day_keys.dart' show dayKey;
 import '../../core/reminders/reminder_service.dart';
 import '../../core/sync/outbox.dart';
 import 'task_reminder.dart';
@@ -54,6 +56,7 @@ class TaskDraft {
     this.rotation,
     this.tags,
     this.syncTarget,
+    this.routine,
   });
 
   factory TaskDraft.of(TaskRow task) => TaskDraft(
@@ -77,6 +80,7 @@ class TaskDraft {
     rotation: TaskRotation.of(task.rotationMode, task.rotationPool),
     tags: decodeTags(task.tags),
     syncTarget: task.syncTarget ?? '',
+    routine: task.isRoutine,
   );
 
   /// The same draft under another title, for renaming alone.
@@ -98,6 +102,7 @@ class TaskDraft {
     rotation: rotation,
     tags: tags,
     syncTarget: syncTarget,
+    routine: routine,
   );
 
   /// The same draft due on [date] at [time], or not due at all; without a
@@ -120,6 +125,7 @@ class TaskDraft {
     rotation: rotation,
     tags: tags,
     syncTarget: syncTarget,
+    routine: routine,
   );
 
   final String title;
@@ -173,6 +179,10 @@ class TaskDraft {
   /// a task has and gives a new one none.
   final String? syncTarget;
 
+  /// Whether it is a routine: only a series can be one. `null` as for
+  /// [repeat].
+  final bool? routine;
+
   /// The fields as the API names them.
   Map<String, dynamic> toFields() => {
     'title': title,
@@ -200,6 +210,7 @@ class TaskDraft {
     'rotation_pool': (rotation?.isOn ?? false) ? rotation!.pool : null,
     'tags': tags,
     'sync_target': syncTarget,
+    'is_routine': routine,
   };
 }
 
@@ -447,8 +458,13 @@ class TasksRepository {
     final tags = parentId == null
         ? normalizeTags(draft.tags ?? const [])
         : const <String>[];
-    // A subtask belongs to its parent and has no list of its own.
-    final target = parentId == null ? draft.syncTarget ?? '' : '';
+    final routine = rule != null && (draft.routine ?? false);
+    // A subtask belongs to its parent and has no list of its own; a routine
+    // is kept in none, where it would turn overdue.
+    final target = parentId == null && !routine ? draft.syncTarget ?? '' : '';
+    // The server gives a routine without a day its turn today.
+    final dueDate =
+        draft.dueDate ?? (routine ? dayKey(system.clock.now()) : null);
     // Only a top-level task counts down, and only to a due date.
     final countdown =
         parentId == null && (draft.countdown ?? false) && draft.dueDate != null;
@@ -463,7 +479,7 @@ class TasksRepository {
               category: Value(draft.category),
               priority: Value(draft.priority),
               startDate: Value(parentId == null ? draft.startDate : null),
-              dueDate: Value(draft.dueDate),
+              dueDate: Value(dueDate),
               dueTime: Value(draft.dueDate == null ? null : draft.dueTime),
               assigneeIds: Value(jsonEncode(draft.assigneeIds)),
               // A subtask carries no points on the server.
@@ -480,6 +496,7 @@ class TasksRepository {
               rotationPool: Value(jsonEncode(rotation.pool)),
               tags: Value(jsonEncode(tags)),
               syncTarget: Value(target.isEmpty ? null : target),
+              isRoutine: Value(routine),
             ),
           );
       await queue.add(OutboxEntity.task, id, OutboxOp.create, {
@@ -489,7 +506,7 @@ class TasksRepository {
           'category': draft.category,
           'priority': draft.priority,
           'start_date': ?fields['start_date'],
-          'due_date': ?fields['due_date'],
+          'due_date': ?dueDate,
           'due_time': ?fields['due_time'],
           if (draft.assigneeIds.isNotEmpty) 'assigned_to': draft.assigneeIds,
           if (draft.points != suggestedPoints) 'points': draft.points,
@@ -502,6 +519,7 @@ class TasksRepository {
             'is_recurring': true,
             'recurrence_rule': rule,
             'recurrence_from_completion': fromCompletion,
+            if (routine) 'is_routine': true,
             if (rotation.isOn) ...{
               'rotation_mode': rotation.mode,
               'rotation_pool': rotation.pool,
@@ -542,6 +560,7 @@ class TasksRepository {
     final rotation = endsSeries
         ? TaskRotation.none
         : draft.rotation ?? kept.rotation!;
+    final routine = ruleOf(repeat) != null && (draft.routine ?? kept.routine!);
     // Another order or spelling alone is no change of the tags.
     final tags = switch (draft.tags) {
       final tags? when !sameTags(normalizeTags(tags), kept.tags!) =>
@@ -555,7 +574,8 @@ class TasksRepository {
       priority: draft.priority,
       // A subtask keeps what it has: the form has no field for it.
       startDate: task.parentId == null ? draft.startDate : task.startDate,
-      dueDate: draft.dueDate,
+      // A routine always has a turn, as the server sees to.
+      dueDate: draft.dueDate ?? (routine ? dayKey(system.clock.now()) : null),
       dueTime: draft.dueTime,
       assigneeIds: draft.assigneeIds,
       points: draft.points,
@@ -572,7 +592,11 @@ class TasksRepository {
       // and a subtask has none.
       syncTarget: task.externalSource == 'caldav' || task.parentId != null
           ? kept.syncTarget
+          // The server drops the list a routine was still waiting for.
+          : routine
+          ? ''
           : draft.syncTarget ?? kept.syncTarget,
+      routine: routine,
     ).toFields();
     final patch = <String, dynamic>{
       for (final entry in after.entries)
@@ -636,6 +660,7 @@ class TasksRepository {
               final String target when target.isNotEmpty => target,
               _ => null,
             }),
+            isRoutine: Value(routine),
             // Another category takes the task out of the household's order,
             // as the server does.
             sortOrder: draft.category == task.category

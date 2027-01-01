@@ -22709,7 +22709,7 @@ abstract class AppLocalizations {
   /// No description provided for @feedPageDescription.
   ///
   /// In de, this message translates to:
-  /// **'Termine, Geburtstage, Fristen, Schichten, Abholungen und Zyklus schreibgeschützt in der eigenen Kalender-App abonnieren.'**
+  /// **'Termine, Geburtstage, Mahlzeiten, Fristen, Schichten, Abholungen und Zyklus schreibgeschützt in der eigenen Kalender-App abonnieren.'**
   String get feedPageDescription;
 
   /// No description provided for @feedSubscribeNone.
@@ -33066,6 +33066,2315 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Datum'**
   String get yearlyDayDate;
+
+  /// No description provided for @yearlyDayKind.
+  ///
+  /// In de, this message translates to:
+  /// **'Art'**
+  String get yearlyDayKind;
+
+  /// No description provided for @yearlyDayBirthday.
+  ///
+  /// In de, this message translates to:
+  /// **'Geburtstag'**
+  String get yearlyDayBirthday;
+
+  /// No description provided for @yearlyDayNewTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Neuer Eintrag'**
+  String get yearlyDayNewTitle;
+
+  /// No description provided for @yearlyDayCreated.
+  ///
+  /// In de, this message translates to:
+  /// **'Eintrag gespeichert.'**
+  String get yearlyDayCreated;
+
+  /// No description provided for @yearlyDayPeople.
+  ///
+  /// In de, this message translates to:
+  /// **'Betrifft'**
+  String get yearlyDayPeople;
+
+  /// No description provided for @birthdayPeopleHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle sehen den Geburtstag weiter. Für den Filter hier und im Kalender. Leer lassen für alle.'**
+  String get birthdayPeopleHint;
+
+  /// No description provided for @yearlyDayPeopleHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle sehen den Eintrag weiter. Für den Filter hier und im Kalender. Leer lassen für alle.'**
+  String get yearlyDayPeopleHint;
+
+  /// No description provided for @yearlyDayContactHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Verknüpft diesen Eintrag mit einem Kontakt.'**
+  String get yearlyDayContactHint;
+
+  /// No description provided for @birthdaysOnlyMine.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur meine'**
+  String get birthdaysOnlyMine;
+
+  /// No description provided for @birthdaysOnlyMineEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Geburtstage für dich'**
+  String get birthdaysOnlyMineEmpty;
+
+  /// No description provided for @birthdaysOnlyMineReset.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Geburtstage anzeigen'**
+  String get birthdaysOnlyMineReset;
+
+  /// No description provided for @birthdayFailPersonMissing.
+  ///
+  /// In de, this message translates to:
+  /// **'Eine ausgewählte Person gehört nicht mehr zum Haushalt.'**
+  String get birthdayFailPersonMissing;
+
+  /// No description provided for @eventAnniversaryOf.
+  ///
+  /// In de, this message translates to:
+  /// **'Jahrestag: {name}'**
+  String eventAnniversaryOf(String name);
+
+  /// No description provided for @eventAnniversaryYears.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{Jahrestag: {name} ({count} Jahr)} other{Jahrestag: {name} ({count} Jahre)}}'**
+  String eventAnniversaryYears(int count, String name);
+
+  /// No description provided for @eventMemorialOf.
+  ///
+  /// In de, this message translates to:
+  /// **'Gedenktag: {name}'**
+  String eventMemorialOf(String name);
+
+  /// No description provided for @eventMemorialYears.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{Gedenktag: {name} ({count} Jahr)} other{Gedenktag: {name} ({count} Jahre)}}'**
+  String eventMemorialYears(int count, String name);
+
+  /// No description provided for @eventYearlyDayOf.
+  ///
+  /// In de, this message translates to:
+  /// **'Jährlicher Tag: {name}'**
+  String eventYearlyDayOf(String name);
+
+  /// No description provided for @eventYearlyDayYears.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{Jährlicher Tag: {name} ({count} Jahr)} other{Jährlicher Tag: {name} ({count} Jahre)}}'**
+  String eventYearlyDayYears(int count, String name);
+
+  /// No description provided for @mealsStart.
+  ///
+  /// In de, this message translates to:
+  /// **'Beginn'**
+  String get mealsStart;
+
+  /// No description provided for @mealsUsualTime.
+  ///
+  /// In de, this message translates to:
+  /// **'wie üblich ({time})'**
+  String mealsUsualTime(String time);
+
+  /// No description provided for @mealsUsualTimeSet.
+  ///
+  /// In de, this message translates to:
+  /// **'Übliche Zeit nehmen'**
+  String get mealsUsualTimeSet;
+
+  /// No description provided for @mealsDuration.
+  ///
+  /// In de, this message translates to:
+  /// **'Dauer (Minuten)'**
+  String get mealsDuration;
+
+  /// No description provided for @mealsDurationRead.
+  ///
+  /// In de, this message translates to:
+  /// **'Dauer'**
+  String get mealsDurationRead;
+
+  /// No description provided for @mealsDurationValue.
+  ///
+  /// In de, this message translates to:
+  /// **'{minutes} Min.'**
+  String mealsDurationValue(int minutes);
+
+  /// No description provided for @mealsDurationInvalid.
+  ///
+  /// In de, this message translates to:
+  /// **'Gib eine Dauer von 1 bis 1440 Minuten ein.'**
+  String get mealsDurationInvalid;
+
+  /// No description provided for @mealsReminder.
+  ///
+  /// In de, this message translates to:
+  /// **'Erinnerung'**
+  String get mealsReminder;
+
+  /// No description provided for @mealsReminderSet.
+  ///
+  /// In de, this message translates to:
+  /// **'Erinnerung setzen'**
+  String get mealsReminderSet;
+
+  /// No description provided for @mealsReminderDate.
+  ///
+  /// In de, this message translates to:
+  /// **'Datum'**
+  String get mealsReminderDate;
+
+  /// No description provided for @mealsReminderTime.
+  ///
+  /// In de, this message translates to:
+  /// **'Uhrzeit'**
+  String get mealsReminderTime;
+
+  /// No description provided for @mealsReminderBadge.
+  ///
+  /// In de, this message translates to:
+  /// **'Erinnerung gesetzt'**
+  String get mealsReminderBadge;
+
+  /// No description provided for @mealsReminderNote.
+  ///
+  /// In de, this message translates to:
+  /// **'Erinnerungshinweis'**
+  String get mealsReminderNote;
+
+  /// No description provided for @mealsReminderNoteHint.
+  ///
+  /// In de, this message translates to:
+  /// **'z. B. Fleisch auftauen'**
+  String get mealsReminderNoteHint;
+
+  /// No description provided for @mealsReminderSingle.
+  ///
+  /// In de, this message translates to:
+  /// **'Gilt nur für diese geplante Mahlzeit, nicht für die ganze Serie.'**
+  String get mealsReminderSingle;
+
+  /// No description provided for @mealsReminderReadOnly.
+  ///
+  /// In de, this message translates to:
+  /// **'Erinnerungen gehören zum Kalender. Ohne Schreibrecht dort bleibt diese Einstellung unverändert.'**
+  String get mealsReminderReadOnly;
+
+  /// No description provided for @mealsReminderUnknown.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Erinnerung ließ sich nicht laden. Sie bleibt, wie sie ist.'**
+  String get mealsReminderUnknown;
+
+  /// No description provided for @mealsReminderFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Mahlzeit ist gespeichert, die Erinnerung nicht.'**
+  String get mealsReminderFailed;
+
+  /// No description provided for @mealsFailDayTaken.
+  ///
+  /// In de, this message translates to:
+  /// **'An diesem Tag steht schon eine Mahlzeit dieser Serie. Wähle einen anderen Tag.'**
+  String get mealsFailDayTaken;
+
+  /// No description provided for @feedMealsTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Feed für den Essensplan'**
+  String get feedMealsTitle;
+
+  /// No description provided for @feedMealsDescription.
+  ///
+  /// In de, this message translates to:
+  /// **'Abonniere die geplanten Mahlzeiten in deiner eigenen Kalender-App.'**
+  String get feedMealsDescription;
+
+  /// No description provided for @feedMealsHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Wer diesen Link kennt, kann den Essensplan sehen, samt Rezepten, Notizen und wer kocht. Nur mit eigenen Geräten teilen.'**
+  String get feedMealsHint;
+
+  /// No description provided for @eventRepeatNthLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'An einem Wochentag im Monat'**
+  String get eventRepeatNthLabel;
+
+  /// No description provided for @eventRepeatNth.
+  ///
+  /// In de, this message translates to:
+  /// **'{choice, select, SU1{Am ersten Sonntag} SU2{Am zweiten Sonntag} SU3{Am dritten Sonntag} SU4{Am vierten Sonntag} SUlast{Am letzten Sonntag} MO1{Am ersten Montag} MO2{Am zweiten Montag} MO3{Am dritten Montag} MO4{Am vierten Montag} MOlast{Am letzten Montag} TU1{Am ersten Dienstag} TU2{Am zweiten Dienstag} TU3{Am dritten Dienstag} TU4{Am vierten Dienstag} TUlast{Am letzten Dienstag} WE1{Am ersten Mittwoch} WE2{Am zweiten Mittwoch} WE3{Am dritten Mittwoch} WE4{Am vierten Mittwoch} WElast{Am letzten Mittwoch} TH1{Am ersten Donnerstag} TH2{Am zweiten Donnerstag} TH3{Am dritten Donnerstag} TH4{Am vierten Donnerstag} THlast{Am letzten Donnerstag} FR1{Am ersten Freitag} FR2{Am zweiten Freitag} FR3{Am dritten Freitag} FR4{Am vierten Freitag} FRlast{Am letzten Freitag} SA1{Am ersten Samstag} SA2{Am zweiten Samstag} SA3{Am dritten Samstag} SA4{Am vierten Samstag} SAlast{Am letzten Samstag} other{}}'**
+  String eventRepeatNth(String choice);
+
+  /// No description provided for @eventRepeatNthOrdinal.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorkommen'**
+  String get eventRepeatNthOrdinal;
+
+  /// No description provided for @eventRepeatNthWeekday.
+  ///
+  /// In de, this message translates to:
+  /// **'Wochentag'**
+  String get eventRepeatNthWeekday;
+
+  /// No description provided for @eventRepeatNthFirst.
+  ///
+  /// In de, this message translates to:
+  /// **'Das eingegebene Datum {startDate} ist kein eigener Termin. Der erste Termin ist am {firstDate}.'**
+  String eventRepeatNthFirst(String startDate, String firstDate);
+
+  /// No description provided for @eventMarkerToggle.
+  ///
+  /// In de, this message translates to:
+  /// **'Als Markierung anzeigen'**
+  String get eventMarkerToggle;
+
+  /// No description provided for @eventMarkerHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Zeichnet in der Monatsansicht ein schmales Band statt eines Eintrags und zählt nicht zu \"+N\" - nur hier, nicht bei deinem Kalenderanbieter.'**
+  String get eventMarkerHint;
+
+  /// No description provided for @eventMarkerDetail.
+  ///
+  /// In de, this message translates to:
+  /// **'Wird als schmales Band angezeigt'**
+  String get eventMarkerDetail;
+
+  /// No description provided for @eventDuplicate.
+  ///
+  /// In de, this message translates to:
+  /// **'Duplizieren'**
+  String get eventDuplicate;
+
+  /// No description provided for @eventCommentEventGone.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Termin ist auf dem Server nicht mehr zu sehen.'**
+  String get eventCommentEventGone;
+
+  /// No description provided for @ownCalendarNewEventsPeople.
+  ///
+  /// In de, this message translates to:
+  /// **'Personen für neue Termine'**
+  String get ownCalendarNewEventsPeople;
+
+  /// No description provided for @ownCalendarNewEventsVisibility.
+  ///
+  /// In de, this message translates to:
+  /// **'Sichtbarkeit neuer Termine'**
+  String get ownCalendarNewEventsVisibility;
+
+  /// No description provided for @ownCalendarNewEventsHint.
+  ///
+  /// In de, this message translates to:
+  /// **'So startet ein neuer Termin in diesem Kalender. Bestehende Termine bleiben, wie sie sind.'**
+  String get ownCalendarNewEventsHint;
+
+  /// No description provided for @calendarWeekForm.
+  ///
+  /// In de, this message translates to:
+  /// **'Darstellung der Woche'**
+  String get calendarWeekForm;
+
+  /// No description provided for @calendarWeekHours.
+  ///
+  /// In de, this message translates to:
+  /// **'Stunden'**
+  String get calendarWeekHours;
+
+  /// No description provided for @calendarWeekBlocks.
+  ///
+  /// In de, this message translates to:
+  /// **'Blöcke'**
+  String get calendarWeekBlocks;
+
+  /// No description provided for @calendarWeekPeople.
+  ///
+  /// In de, this message translates to:
+  /// **'Personen'**
+  String get calendarWeekPeople;
+
+  /// No description provided for @calendarWholeFamily.
+  ///
+  /// In de, this message translates to:
+  /// **'Ganze Familie'**
+  String get calendarWholeFamily;
+
+  /// No description provided for @calendarWeekOfYear.
+  ///
+  /// In de, this message translates to:
+  /// **'Kalenderwoche {week}'**
+  String calendarWeekOfYear(String week);
+
+  /// No description provided for @calendarOpenDayOf.
+  ///
+  /// In de, this message translates to:
+  /// **'Tagesansicht für {date} öffnen'**
+  String calendarOpenDayOf(String date);
+
+  /// No description provided for @calendarNewEventAt.
+  ///
+  /// In de, this message translates to:
+  /// **'Neuer Termin, {where}'**
+  String calendarNewEventAt(String where);
+
+  /// No description provided for @calendarPrevDays.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorherige Tage'**
+  String get calendarPrevDays;
+
+  /// No description provided for @calendarNextDays.
+  ///
+  /// In de, this message translates to:
+  /// **'Nächste Tage'**
+  String get calendarNextDays;
+
+  /// No description provided for @caldavEdit.
+  ///
+  /// In de, this message translates to:
+  /// **'CalDAV-Konto bearbeiten'**
+  String get caldavEdit;
+
+  /// No description provided for @caldavEditAction.
+  ///
+  /// In de, this message translates to:
+  /// **'Bearbeiten'**
+  String get caldavEditAction;
+
+  /// No description provided for @caldavPasswordKeepHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Leer lassen, um das gespeicherte Passwort zu behalten.'**
+  String get caldavPasswordKeepHint;
+
+  /// No description provided for @caldavUpdated.
+  ///
+  /// In de, this message translates to:
+  /// **'Konto aktualisiert'**
+  String get caldavUpdated;
+
+  /// No description provided for @caldavPasswordRequired.
+  ///
+  /// In de, this message translates to:
+  /// **'Für einen anderen Server oder Benutzernamen gib das Passwort erneut ein.'**
+  String get caldavPasswordRequired;
+
+  /// No description provided for @caldavAccountChanged.
+  ///
+  /// In de, this message translates to:
+  /// **'Das Konto wurde gerade an anderer Stelle geändert. Bitte erneut speichern.'**
+  String get caldavAccountChanged;
+
+  /// No description provided for @holidayExtraTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Weitere Regionen'**
+  String get holidayExtraTitle;
+
+  /// No description provided for @holidayExtraHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Weitere Länder oder Regionen mit jeweils eigener Farbe hinzufügen. Die beiden Schalter oben gelten für alle Regionen.'**
+  String get holidayExtraHint;
+
+  /// No description provided for @holidayExtraEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine weiteren Regionen hinzugefügt.'**
+  String get holidayExtraEmpty;
+
+  /// No description provided for @holidayExtraAdd.
+  ///
+  /// In de, this message translates to:
+  /// **'Region hinzufügen'**
+  String get holidayExtraAdd;
+
+  /// No description provided for @holidayExtraAddTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Feiertagsregion hinzufügen'**
+  String get holidayExtraAddTitle;
+
+  /// No description provided for @holidayExtraEditTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Feiertagsregion bearbeiten'**
+  String get holidayExtraEditTitle;
+
+  /// No description provided for @holidayExtraRemove.
+  ///
+  /// In de, this message translates to:
+  /// **'{region} entfernen'**
+  String holidayExtraRemove(String region);
+
+  /// No description provided for @holidayExtraDuplicate.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Region ist bereits hinzugefügt.'**
+  String get holidayExtraDuplicate;
+
+  /// No description provided for @holidayExtraLimit.
+  ///
+  /// In de, this message translates to:
+  /// **'Du kannst höchstens {max} weitere Regionen hinzufügen.'**
+  String holidayExtraLimit(int max);
+
+  /// No description provided for @holidayExtraPrimaryRequired.
+  ///
+  /// In de, this message translates to:
+  /// **'Wähle zuerst oben ein Land aus.'**
+  String get holidayExtraPrimaryRequired;
+
+  /// No description provided for @holidayExtraCountryNone.
+  ///
+  /// In de, this message translates to:
+  /// **'Land auswählen'**
+  String get holidayExtraCountryNone;
+
+  /// No description provided for @holidayCountryRequired.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte zuerst ein Land auswählen.'**
+  String get holidayCountryRequired;
+
+  /// No description provided for @holidaySchoolRegionHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne Region erscheinen nur Schulferien, die im ganzen Land gelten. Wähle oben deine Region, um ihre Ferien zu sehen.'**
+  String get holidaySchoolRegionHint;
+
+  /// No description provided for @holidaySyncIncomplete.
+  ///
+  /// In de, this message translates to:
+  /// **'Gespeichert. Nicht alle Feiertage konnten geladen werden. Später wird es automatisch erneut versucht.'**
+  String get holidaySyncIncomplete;
+
+  /// No description provided for @calReauthNotice.
+  ///
+  /// In de, this message translates to:
+  /// **'{provider}: Anmeldung abgelaufen. Bis zum neuen Verbinden wird nicht synchronisiert.'**
+  String calReauthNotice(String provider);
+
+  /// No description provided for @calReauthLater.
+  ///
+  /// In de, this message translates to:
+  /// **'Später'**
+  String get calReauthLater;
+
+  /// No description provided for @categoryIconNamed.
+  ///
+  /// In de, this message translates to:
+  /// **'Symbol für {name} wählen'**
+  String categoryIconNamed(String name);
+
+  /// No description provided for @categoryIconNew.
+  ///
+  /// In de, this message translates to:
+  /// **'Symbol für den neuen Eintrag wählen'**
+  String get categoryIconNew;
+
+  /// No description provided for @categoryIconSaved.
+  ///
+  /// In de, this message translates to:
+  /// **'Symbol geändert'**
+  String get categoryIconSaved;
+
+  /// No description provided for @taskStatsRange.
+  ///
+  /// In de, this message translates to:
+  /// **'Zeitraum'**
+  String get taskStatsRange;
+
+  /// No description provided for @taskStatsDays.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{{count} Tag} other{{count} Tage}}'**
+  String taskStatsDays(int count);
+
+  /// No description provided for @taskStatsPerDay.
+  ///
+  /// In de, this message translates to:
+  /// **'Erledigt pro Tag'**
+  String get taskStatsPerDay;
+
+  /// No description provided for @taskStatsMax.
+  ///
+  /// In de, this message translates to:
+  /// **'Höchstwert: {count}'**
+  String taskStatsMax(int count);
+
+  /// No description provided for @taskStatsNone.
+  ///
+  /// In de, this message translates to:
+  /// **'In diesen Tagen wurde nichts erledigt.'**
+  String get taskStatsNone;
+
+  /// No description provided for @taskStatsLoadError.
+  ///
+  /// In de, this message translates to:
+  /// **'Statistik konnte nicht geladen werden'**
+  String get taskStatsLoadError;
+
+  /// No description provided for @taskStatsFiltered.
+  ///
+  /// In de, this message translates to:
+  /// **'Die drei Zahlen folgen den Filtern deiner Aufgabenliste, das Diagramm nicht.'**
+  String get taskStatsFiltered;
+
+  /// No description provided for @taskRoutinesView.
+  ///
+  /// In de, this message translates to:
+  /// **'Routinen'**
+  String get taskRoutinesView;
+
+  /// No description provided for @taskRoutineToggle.
+  ///
+  /// In de, this message translates to:
+  /// **'Routine'**
+  String get taskRoutineToggle;
+
+  /// No description provided for @taskRoutineHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Rückt weiter, statt überfällig zu werden, und bleibt aus dem Kalender heraus.'**
+  String get taskRoutineHint;
+
+  /// No description provided for @taskRoutineNeverDone.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch nie erledigt'**
+  String get taskRoutineNeverDone;
+
+  /// No description provided for @taskRoutineLastDone.
+  ///
+  /// In de, this message translates to:
+  /// **'Zuletzt erledigt: {date} von {name}'**
+  String taskRoutineLastDone(String date, String name);
+
+  /// No description provided for @taskRoutineLastDoneOn.
+  ///
+  /// In de, this message translates to:
+  /// **'Zuletzt erledigt: {date}'**
+  String taskRoutineLastDoneOn(String date);
+
+  /// No description provided for @taskRoutinesNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Jetzt dran'**
+  String get taskRoutinesNow;
+
+  /// No description provided for @taskRoutinesLater.
+  ///
+  /// In de, this message translates to:
+  /// **'Demnächst'**
+  String get taskRoutinesLater;
+
+  /// No description provided for @taskRoutinesEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine Routinen'**
+  String get taskRoutinesEmpty;
+
+  /// No description provided for @taskRoutinesEmptyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Mache aus einer wiederkehrenden Aufgabe eine Routine oder lege hier eine neue an.'**
+  String get taskRoutinesEmptyHint;
+
+  /// No description provided for @taskRoutineWaiting.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{Wartet seit {count} Tag} other{Wartet seit {count} Tagen}}'**
+  String taskRoutineWaiting(int count);
+
+  /// No description provided for @taskRoutineInDays.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{In {count} Tag} other{In {count} Tagen}}'**
+  String taskRoutineInDays(int count);
+
+  /// No description provided for @taskTemplateSave.
+  ///
+  /// In de, this message translates to:
+  /// **'Als Vorlage speichern'**
+  String get taskTemplateSave;
+
+  /// No description provided for @taskTemplateName.
+  ///
+  /// In de, this message translates to:
+  /// **'Name der Vorlage'**
+  String get taskTemplateName;
+
+  /// No description provided for @taskTemplateSaved.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorlage gespeichert.'**
+  String get taskTemplateSaved;
+
+  /// No description provided for @taskTemplateSavedPrivate.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorlage gespeichert. Nur du kannst sie sehen.'**
+  String get taskTemplateSavedPrivate;
+
+  /// No description provided for @taskTemplateNew.
+  ///
+  /// In de, this message translates to:
+  /// **'Neu aus Vorlage'**
+  String get taskTemplateNew;
+
+  /// No description provided for @taskTemplatesEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine Vorlagen'**
+  String get taskTemplatesEmpty;
+
+  /// No description provided for @taskTemplatesEmptyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Öffne eine Aufgabe und wähle „Als Vorlage speichern“.'**
+  String get taskTemplatesEmptyHint;
+
+  /// No description provided for @taskTemplateSteps.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Teilschritt} other{{count} Teilschritte}}'**
+  String taskTemplateSteps(int count);
+
+  /// No description provided for @taskTemplateDeleteAsk.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorlage „{name}“ löschen?'**
+  String taskTemplateDeleteAsk(String name);
+
+  /// No description provided for @taskTemplateGone.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Vorlage gibt es nicht mehr.'**
+  String get taskTemplateGone;
+
+  /// No description provided for @taskTemplateTooLarge.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Aufgabe ist zu groß für eine Vorlage: höchstens 100 Teilschritte, jeder Titel höchstens 200 Zeichen.'**
+  String get taskTemplateTooLarge;
+
+  /// No description provided for @taskTemplateCreated.
+  ///
+  /// In de, this message translates to:
+  /// **'Aufgabe erstellt.'**
+  String get taskTemplateCreated;
+
+  /// No description provided for @pantryPurchased.
+  ///
+  /// In de, this message translates to:
+  /// **'Kaufdatum'**
+  String get pantryPurchased;
+
+  /// No description provided for @pantryBoughtToday.
+  ///
+  /// In de, this message translates to:
+  /// **'Heute gekauft'**
+  String get pantryBoughtToday;
+
+  /// No description provided for @pantryBoughtYesterday.
+  ///
+  /// In de, this message translates to:
+  /// **'Gestern gekauft'**
+  String get pantryBoughtYesterday;
+
+  /// No description provided for @pantryBoughtDays.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{Vor {count} Tag gekauft} other{Vor {count} Tagen gekauft}}'**
+  String pantryBoughtDays(int count);
+
+  /// No description provided for @pantryEditProduct.
+  ///
+  /// In de, this message translates to:
+  /// **'Produkt bearbeiten'**
+  String get pantryEditProduct;
+
+  /// No description provided for @pantryProductEditHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Name, Einheit und Kategorie gelten für alle Chargen dieses Produkts. Eine neue Einheit lässt die Mengen, wie sie sind.'**
+  String get pantryProductEditHint;
+
+  /// No description provided for @pantryProductUpdated.
+  ///
+  /// In de, this message translates to:
+  /// **'Produkt aktualisiert.'**
+  String get pantryProductUpdated;
+
+  /// No description provided for @pantryMergeProduct.
+  ///
+  /// In de, this message translates to:
+  /// **'Mit anderem Produkt zusammenführen'**
+  String get pantryMergeProduct;
+
+  /// No description provided for @pantryMergeTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} zusammenführen'**
+  String pantryMergeTitle(String name);
+
+  /// No description provided for @pantryMergeTarget.
+  ///
+  /// In de, this message translates to:
+  /// **'Zusammenführen mit'**
+  String get pantryMergeTarget;
+
+  /// No description provided for @pantryMergeHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Chargen und Rezept-Verknüpfungen von {name} gehen an das gewählte Produkt, das seinen Namen behält. {name} wird danach entfernt. Das lässt sich nicht rückgängig machen.'**
+  String pantryMergeHint(String name);
+
+  /// No description provided for @pantryMergeAction.
+  ///
+  /// In de, this message translates to:
+  /// **'Zusammenführen'**
+  String get pantryMergeAction;
+
+  /// No description provided for @pantryMerged.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} mit {target} zusammengeführt.'**
+  String pantryMerged(String name, String target);
+
+  /// No description provided for @pantryProductExistsMerge.
+  ///
+  /// In de, this message translates to:
+  /// **'{target} gibt es in dieser Einheit schon. {name} damit zusammenführen?'**
+  String pantryProductExistsMerge(String target, String name);
+
+  /// No description provided for @pantryDeleteProductConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{{name} mit seiner Charge löschen?} other{{name} mit seinen {count} Chargen löschen?}}'**
+  String pantryDeleteProductConfirm(int count, String name);
+
+  /// No description provided for @pantryDeleteProductDetail.
+  ///
+  /// In de, this message translates to:
+  /// **'Mit ihm gehen die Ablauf-Erinnerungen seiner Chargen und seine Verknüpfungen in Rezepten.'**
+  String get pantryDeleteProductDetail;
+
+  /// No description provided for @pantryProductDeletedWithBatches.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{Produkt {name} gelöscht, samt seiner Charge.} other{Produkt {name} gelöscht, samt seinen {count} Chargen.}}'**
+  String pantryProductDeletedWithBatches(int count, String name);
+
+  /// No description provided for @pantryErrorProductUnits.
+  ///
+  /// In de, this message translates to:
+  /// **'Die beiden Produkte haben verschiedene Einheiten. Ändere zuerst die Einheit von einem der beiden.'**
+  String get pantryErrorProductUnits;
+
+  /// No description provided for @pantryErrorBatchesChanged.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Chargen dieses Produkts haben sich inzwischen geändert, deshalb wurde es nicht gelöscht.'**
+  String get pantryErrorBatchesChanged;
+
+  /// No description provided for @pantryErrorProductExists.
+  ///
+  /// In de, this message translates to:
+  /// **'Ein anderes Produkt hat schon diesen Namen und diese Einheit.'**
+  String get pantryErrorProductExists;
+
+  /// No description provided for @pantrySimilarOnly.
+  ///
+  /// In de, this message translates to:
+  /// **'Nichts passt genau. Diese Namen sind ähnlich.'**
+  String get pantrySimilarOnly;
+
+  /// No description provided for @pantryNewCategory.
+  ///
+  /// In de, this message translates to:
+  /// **'Neue Kategorie'**
+  String get pantryNewCategory;
+
+  /// No description provided for @pantryNewCategoryPrompt.
+  ///
+  /// In de, this message translates to:
+  /// **'Neue Kategorie (gilt auch im Einkauf)'**
+  String get pantryNewCategoryPrompt;
+
+  /// No description provided for @pantryImportTarget.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorratszeile'**
+  String get pantryImportTarget;
+
+  /// No description provided for @pantryImportTargetAuto.
+  ///
+  /// In de, this message translates to:
+  /// **'Automatisch'**
+  String get pantryImportTargetAuto;
+
+  /// No description provided for @pantryImportTargetAutoHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Zur passenden Zeile am Lagerort dazu, sonst als neue Zeile'**
+  String get pantryImportTargetAutoHint;
+
+  /// No description provided for @pantryImportTargetNew.
+  ///
+  /// In de, this message translates to:
+  /// **'Neue Zeile anlegen'**
+  String get pantryImportTargetNew;
+
+  /// No description provided for @pantryImportTargetNewHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Legt eine eigene Vorratszeile ohne Zusammenführen an'**
+  String get pantryImportTargetNewHint;
+
+  /// No description provided for @pantryImportTargetSearch.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Vorratszeilen durchsuchen'**
+  String get pantryImportTargetSearch;
+
+  /// No description provided for @pantryImportTargetNone.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine passenden Vorratszeilen gefunden.'**
+  String get pantryImportTargetNone;
+
+  /// No description provided for @pantryImportTargetOtherUnit.
+  ///
+  /// In de, this message translates to:
+  /// **'Andere Einheit'**
+  String get pantryImportTargetOtherUnit;
+
+  /// No description provided for @pantryImportTargetUnitError.
+  ///
+  /// In de, this message translates to:
+  /// **'Die gewählte Zeile nutzt {targetUnit}, nicht {entryUnit}. Ändere die Einheit oder lege eine neue Zeile an.'**
+  String pantryImportTargetUnitError(String targetUnit, String entryUnit);
+
+  /// No description provided for @pantryImportTargetGone.
+  ///
+  /// In de, this message translates to:
+  /// **'Die gewählte Vorratszeile gibt es nicht mehr. Wähle eine andere.'**
+  String get pantryImportTargetGone;
+
+  /// No description provided for @pantryImportBestBefore.
+  ///
+  /// In de, this message translates to:
+  /// **'MHD (optional)'**
+  String get pantryImportBestBefore;
+
+  /// No description provided for @pantryImportSplit.
+  ///
+  /// In de, this message translates to:
+  /// **'Aufteilen'**
+  String get pantryImportSplit;
+
+  /// No description provided for @pantryImportSplitHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Einen Teil woanders lagern oder mit einem anderen MHD'**
+  String get pantryImportSplitHint;
+
+  /// No description provided for @pantryImportSplitRemove.
+  ///
+  /// In de, this message translates to:
+  /// **'Teil entfernen'**
+  String get pantryImportSplitRemove;
+
+  /// No description provided for @shoppingPlannedStoreLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Geplanter Laden'**
+  String get shoppingPlannedStoreLabel;
+
+  /// No description provided for @shoppingShopFilterLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Nach Laden filtern'**
+  String get shoppingShopFilterLabel;
+
+  /// No description provided for @shoppingShopFilterAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Läden'**
+  String get shoppingShopFilterAll;
+
+  /// No description provided for @shoppingShopFilterNone.
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne Laden'**
+  String get shoppingShopFilterNone;
+
+  /// No description provided for @shoppingGroupByLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Gruppierung'**
+  String get shoppingGroupByLabel;
+
+  /// No description provided for @shoppingGroupByAisle.
+  ///
+  /// In de, this message translates to:
+  /// **'Nach Gang'**
+  String get shoppingGroupByAisle;
+
+  /// No description provided for @shoppingGroupByShop.
+  ///
+  /// In de, this message translates to:
+  /// **'Nach Laden'**
+  String get shoppingGroupByShop;
+
+  /// No description provided for @shoppingNoItemsForShop.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Artikel für diesen Laden.'**
+  String get shoppingNoItemsForShop;
+
+  /// No description provided for @shoppingShowAllShops.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Läden zeigen'**
+  String get shoppingShowAllShops;
+
+  /// No description provided for @shoppingUsualTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Meist zu Hause'**
+  String get shoppingUsualTitle;
+
+  /// No description provided for @shoppingUsualHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Zutaten, die meist zu Hause sind, bleiben standardmäßig von der Liste. Einzeln lassen sie sich trotzdem anhaken.'**
+  String get shoppingUsualHint;
+
+  /// No description provided for @shoppingUsualPlaceholder.
+  ///
+  /// In de, this message translates to:
+  /// **'z. B. Salz'**
+  String get shoppingUsualPlaceholder;
+
+  /// No description provided for @shoppingUsualEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine Zutaten markiert.'**
+  String get shoppingUsualEmpty;
+
+  /// No description provided for @shoppingUsualRemove.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} entfernen'**
+  String shoppingUsualRemove(String name);
+
+  /// No description provided for @shoppingUsuallyAtHome.
+  ///
+  /// In de, this message translates to:
+  /// **'Zu Hause'**
+  String get shoppingUsuallyAtHome;
+
+  /// No description provided for @shoppingImportMealsChoose.
+  ///
+  /// In de, this message translates to:
+  /// **'Was ihr nicht braucht, könnt ihr abwählen.'**
+  String get shoppingImportMealsChoose;
+
+  /// No description provided for @shoppingImportMealsNoneChosen.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Zutat ausgewählt.'**
+  String get shoppingImportMealsNoneChosen;
+
+  /// No description provided for @kitchenTransferUsualSkipped.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} weggelassen (meist zu Hause).'**
+  String kitchenTransferUsualSkipped(int count);
+
+  /// No description provided for @kitchenTransferAllUsual.
+  ///
+  /// In de, this message translates to:
+  /// **'Nichts zu übernehmen: Was noch offen ist, ist meist zu Hause.'**
+  String get kitchenTransferAllUsual;
+
+  /// No description provided for @recipePreparationHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Ein Schritt je Zeile'**
+  String get recipePreparationHint;
+
+  /// No description provided for @recipeNutrition.
+  ///
+  /// In de, this message translates to:
+  /// **'Nährwerte je Portion'**
+  String get recipeNutrition;
+
+  /// No description provided for @recipeNutritionHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Für eine Portion, wie auf der Packung oder in der Quelle angegeben. Feld leer lassen, wenn unbekannt; 0 heißt keine.'**
+  String get recipeNutritionHint;
+
+  /// No description provided for @recipeNutritionInvalid.
+  ///
+  /// In de, this message translates to:
+  /// **'Gib eine Zahl von 0 bis 100000 ein oder lass das Feld leer.'**
+  String get recipeNutritionInvalid;
+
+  /// No description provided for @recipeAte.
+  ///
+  /// In de, this message translates to:
+  /// **'Als gegessen erfassen'**
+  String get recipeAte;
+
+  /// No description provided for @recipeAteTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} als gegessen erfassen'**
+  String recipeAteTitle(String name);
+
+  /// No description provided for @recipeAtePortions.
+  ///
+  /// In de, this message translates to:
+  /// **'Gegessene Portionen'**
+  String get recipeAtePortions;
+
+  /// No description provided for @recipeAtePerson.
+  ///
+  /// In de, this message translates to:
+  /// **'Für wen'**
+  String get recipeAtePerson;
+
+  /// No description provided for @recipeAteMe.
+  ///
+  /// In de, this message translates to:
+  /// **'Ich'**
+  String get recipeAteMe;
+
+  /// No description provided for @recipeAtePeopleUnknown.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Personenliste konnte nicht geladen werden. Dieser Eintrag wird für dich erfasst.'**
+  String get recipeAtePeopleUnknown;
+
+  /// No description provided for @recipeAtePortionsInvalid.
+  ///
+  /// In de, this message translates to:
+  /// **'Gib 0,01 bis 99 Portionen ein.'**
+  String get recipeAtePortionsInvalid;
+
+  /// No description provided for @recipeAteDone.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} als gegessen erfasst'**
+  String recipeAteDone(String name);
+
+  /// No description provided for @recipeAteNeedsServings.
+  ///
+  /// In de, this message translates to:
+  /// **'Bearbeite zuerst das Rezept und trage ein, wie viele Portionen es ergibt.'**
+  String get recipeAteNeedsServings;
+
+  /// No description provided for @recipeAteNeedsServingsSource.
+  ///
+  /// In de, this message translates to:
+  /// **'Trage zuerst in {provider} ein, wie viele Portionen das Rezept ergibt.'**
+  String recipeAteNeedsServingsSource(String provider);
+
+  /// No description provided for @recipeCookable.
+  ///
+  /// In de, this message translates to:
+  /// **'Kochbar'**
+  String get recipeCookable;
+
+  /// No description provided for @recipeCookableCount.
+  ///
+  /// In de, this message translates to:
+  /// **'Kochbar ({count})'**
+  String recipeCookableCount(int count);
+
+  /// No description provided for @recipeStockIn.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorrätig: {count}'**
+  String recipeStockIn(int count);
+
+  /// No description provided for @recipeStockOut.
+  ///
+  /// In de, this message translates to:
+  /// **'Aufgebraucht: {count}'**
+  String recipeStockOut(int count);
+
+  /// No description provided for @recipeStockUnknown.
+  ///
+  /// In de, this message translates to:
+  /// **'Bestand unbekannt: {count}'**
+  String recipeStockUnknown(int count);
+
+  /// No description provided for @recipeStockBadgeIn.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorrätig'**
+  String get recipeStockBadgeIn;
+
+  /// No description provided for @recipeStockBadgeOut.
+  ///
+  /// In de, this message translates to:
+  /// **'Aufgebraucht'**
+  String get recipeStockBadgeOut;
+
+  /// No description provided for @recipeImportUrl.
+  ///
+  /// In de, this message translates to:
+  /// **'Von URL importieren'**
+  String get recipeImportUrl;
+
+  /// No description provided for @recipeImport.
+  ///
+  /// In de, this message translates to:
+  /// **'Importieren'**
+  String get recipeImport;
+
+  /// No description provided for @recipeImportLoading.
+  ///
+  /// In de, this message translates to:
+  /// **'Rezept wird geladen…'**
+  String get recipeImportLoading;
+
+  /// No description provided for @recipeImportDone.
+  ///
+  /// In de, this message translates to:
+  /// **'Rezept geladen. Bitte Angaben vor dem Speichern prüfen.'**
+  String get recipeImportDone;
+
+  /// No description provided for @recipeImportDuplicate.
+  ///
+  /// In de, this message translates to:
+  /// **'Ein Rezept mit diesem Link existiert bereits: „{title}“.'**
+  String recipeImportDuplicate(String title);
+
+  /// No description provided for @recipeImportInvalidUrl.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte eine gültige http://- oder https://-Adresse eingeben.'**
+  String get recipeImportInvalidUrl;
+
+  /// No description provided for @recipeImportBlocked.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Adresse verweist auf ein privates oder gesperrtes Netzwerk und darf nicht abgerufen werden.'**
+  String get recipeImportBlocked;
+
+  /// No description provided for @recipeImportNoRecipe.
+  ///
+  /// In de, this message translates to:
+  /// **'Auf dieser Seite wurde kein Rezept gefunden.'**
+  String get recipeImportNoRecipe;
+
+  /// No description provided for @recipeImportNotHtml.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Seite ist kein HTML-Dokument.'**
+  String get recipeImportNotHtml;
+
+  /// No description provided for @recipeImportTooLarge.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Seite ist zum Importieren zu groß.'**
+  String get recipeImportTooLarge;
+
+  /// No description provided for @recipeImportHttpStatus.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Webseite hat mit HTTP {status} geantwortet.'**
+  String recipeImportHttpStatus(String status);
+
+  /// No description provided for @recipeImportTimeout.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Webseite hat zu lange nicht geantwortet.'**
+  String get recipeImportTimeout;
+
+  /// No description provided for @recipeImportUnreachable.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Webseite konnte nicht erreicht werden.'**
+  String get recipeImportUnreachable;
+
+  /// No description provided for @recipeImportTooMany.
+  ///
+  /// In de, this message translates to:
+  /// **'Zu viele Importe hintereinander. Warte ein paar Minuten.'**
+  String get recipeImportTooMany;
+
+  /// No description provided for @recipeImportOffline.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Verbindung zum Server. Ohne Netz lässt sich kein Rezept laden.'**
+  String get recipeImportOffline;
+
+  /// No description provided for @recipeImportUnanswered.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Server hat nicht geantwortet. Versuche es noch einmal.'**
+  String get recipeImportUnanswered;
+
+  /// No description provided for @recipeImportReplaceTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Eingaben ersetzen?'**
+  String get recipeImportReplaceTitle;
+
+  /// No description provided for @recipeImportReplaceDetail.
+  ///
+  /// In de, this message translates to:
+  /// **'Was du schon eingetragen hast, wird durch das Rezept der Webseite ersetzt.'**
+  String get recipeImportReplaceDetail;
+
+  /// No description provided for @recipeImportReplace.
+  ///
+  /// In de, this message translates to:
+  /// **'Ersetzen'**
+  String get recipeImportReplace;
+
+  /// No description provided for @recipeImportTruncated.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Seite enthält mehr, als übernommen werden konnte. Vergleiche Zutaten und Zubereitung mit dem Original.'**
+  String get recipeImportTruncated;
+
+  /// No description provided for @budgetSeriesEndsOn.
+  ///
+  /// In de, this message translates to:
+  /// **'Endet am (optional)'**
+  String get budgetSeriesEndsOn;
+
+  /// No description provided for @budgetSeriesEndTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Serie endet am ...'**
+  String get budgetSeriesEndTitle;
+
+  /// No description provided for @budgetSeriesEndOnHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Buchung an diesem Tag bleibt, danach entstehen keine mehr. Spätere offene Buchungen werden entfernt, bestätigte und vor heute gebuchte bleiben. Leer lassen für kein Ende.'**
+  String get budgetSeriesEndOnHint;
+
+  /// No description provided for @budgetSeriesEndNone.
+  ///
+  /// In de, this message translates to:
+  /// **'Kein Ende'**
+  String get budgetSeriesEndNone;
+
+  /// No description provided for @budgetSeriesEndClear.
+  ///
+  /// In de, this message translates to:
+  /// **'Ende entfernen'**
+  String get budgetSeriesEndClear;
+
+  /// No description provided for @budgetSeriesUntil.
+  ///
+  /// In de, this message translates to:
+  /// **'bis {date}'**
+  String budgetSeriesUntil(String date);
+
+  /// No description provided for @budgetSeriesSaved.
+  ///
+  /// In de, this message translates to:
+  /// **'Serie gespeichert'**
+  String get budgetSeriesSaved;
+
+  /// No description provided for @budgetSeriesEndNotRunning.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Serie ist bereits abgeschaltet. Es wurde nichts geändert.'**
+  String get budgetSeriesEndNotRunning;
+
+  /// No description provided for @budgetSeriesEndEarly.
+  ///
+  /// In de, this message translates to:
+  /// **'Das Enddatum darf nicht vor dem Startdatum liegen.'**
+  String get budgetSeriesEndEarly;
+
+  /// No description provided for @budgetSeriesEndEarlyDay.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Serie beginnt am {date}. Wähle diesen Tag oder einen späteren.'**
+  String budgetSeriesEndEarlyDay(String date);
+
+  /// No description provided for @budgetSplitToggle.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Ausgabe aufteilen'**
+  String get budgetSplitToggle;
+
+  /// No description provided for @budgetSplitToggleHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Legt zusätzlich eine geteilte Ausgabe an. Gespeichert wird nur, wenn beides gespeichert werden kann. Alle in der Gruppe sehen Titel, Betrag, Datum und Kategorie.'**
+  String get budgetSplitToggleHint;
+
+  /// No description provided for @budgetSplitGroup.
+  ///
+  /// In de, this message translates to:
+  /// **'Gruppe'**
+  String get budgetSplitGroup;
+
+  /// No description provided for @budgetSplitFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Aufteilung konnte nicht gespeichert werden, deshalb wurde nichts hinzugefügt.'**
+  String get budgetSplitFailed;
+
+  /// No description provided for @budgetSplitNotMember.
+  ///
+  /// In de, this message translates to:
+  /// **'Du, wer bezahlt hat oder jemand aus der Aufteilung gehört nicht zu dieser Gruppe, deshalb wurde nichts hinzugefügt. Wähle eine andere Gruppe oder prüfe ihre Mitglieder.'**
+  String get budgetSplitNotMember;
+
+  /// No description provided for @budgetSplitArchived.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Gruppe ist archiviert, deshalb wurde nichts hinzugefügt. Wähle eine andere Gruppe.'**
+  String get budgetSplitArchived;
+
+  /// No description provided for @budgetSplitAdded.
+  ///
+  /// In de, this message translates to:
+  /// **'Buchung hinzugefügt und aufgeteilt'**
+  String get budgetSplitAdded;
+
+  /// No description provided for @splitExportCsv.
+  ///
+  /// In de, this message translates to:
+  /// **'Als CSV teilen'**
+  String get splitExportCsv;
+
+  /// No description provided for @splitExportJson.
+  ///
+  /// In de, this message translates to:
+  /// **'Als JSON teilen'**
+  String get splitExportJson;
+
+  /// No description provided for @splitExportFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Gruppe ließ sich nicht weitergeben.'**
+  String get splitExportFailed;
+
+  /// No description provided for @splitIncomeAdd.
+  ///
+  /// In de, this message translates to:
+  /// **'Als Einnahme'**
+  String get splitIncomeAdd;
+
+  /// No description provided for @splitIncomeTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Ausgleich als Einnahme im Budget anlegen?'**
+  String get splitIncomeTitle;
+
+  /// No description provided for @splitIncomeHint.
+  ///
+  /// In de, this message translates to:
+  /// **'{payer} an {payee}, {amount}. Bestätige, um dies als Einnahme im Budget zu erfassen, oder überspringe den Schritt.'**
+  String splitIncomeHint(String payer, String payee, String amount);
+
+  /// No description provided for @splitIncomeEntryTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Ausgleich von {payer}'**
+  String splitIncomeEntryTitle(String payer);
+
+  /// No description provided for @splitIncomeLoadFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Zahlung gespeichert. Der Schritt „{action}“ konnte nicht geladen werden, du findest ihn unter „{section}“.'**
+  String splitIncomeLoadFailed(String action, String section);
+
+  /// No description provided for @splitIncomeOwner.
+  ///
+  /// In de, this message translates to:
+  /// **'Person'**
+  String get splitIncomeOwner;
+
+  /// No description provided for @splitIncomeCurrency.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Einnahme wird in einer anderen Währung als {currency} gebucht. Passe den Betrag bei Bedarf an.'**
+  String splitIncomeCurrency(String currency);
+
+  /// No description provided for @splitIncomeLinked.
+  ///
+  /// In de, this message translates to:
+  /// **'Im Budget'**
+  String get splitIncomeLinked;
+
+  /// No description provided for @splitIncomeLinkedEdited.
+  ///
+  /// In de, this message translates to:
+  /// **'Im Budget (bearbeitet)'**
+  String get splitIncomeLinkedEdited;
+
+  /// No description provided for @splitIncomeEditedWarning.
+  ///
+  /// In de, this message translates to:
+  /// **'Die verknüpfte Budget-Einnahme „{title}“ ({amount}, {date}) wurde nach dem Anlegen geändert.'**
+  String splitIncomeEditedWarning(String title, String amount, String date);
+
+  /// No description provided for @splitIncomeRemove.
+  ///
+  /// In de, this message translates to:
+  /// **'Verknüpfte Budget-Einnahme „{title}“ ({amount}, {date}) ebenfalls entfernen'**
+  String splitIncomeRemove(String title, String amount, String date);
+
+  /// No description provided for @splitIncomeRemoveEdited.
+  ///
+  /// In de, this message translates to:
+  /// **'Bearbeitete Budget-Einnahme „{title}“ ({amount}, {date}) trotzdem entfernen'**
+  String splitIncomeRemoveEdited(String title, String amount, String date);
+
+  /// No description provided for @splitIncomeKept.
+  ///
+  /// In de, this message translates to:
+  /// **'Die verknüpfte Budget-Einnahme „{title}“ ({amount}, {date}) bleibt unverändert, da du sie nicht löschen darfst.'**
+  String splitIncomeKept(String title, String amount, String date);
+
+  /// No description provided for @splitIncomeAdded.
+  ///
+  /// In de, this message translates to:
+  /// **'Als Einnahme im Budget eingetragen.'**
+  String get splitIncomeAdded;
+
+  /// No description provided for @splitIncomeExists.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Zahlung steht schon als Einnahme im Budget.'**
+  String get splitIncomeExists;
+
+  /// No description provided for @splitIncomeReversed.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Zahlung ist storniert.'**
+  String get splitIncomeReversed;
+
+  /// No description provided for @splitIncomeEdited.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Einnahme wurde inzwischen geändert. Die Zahlung ist noch nicht storniert, prüfe die Einnahme und versuche es erneut.'**
+  String get splitIncomeEdited;
+
+  /// No description provided for @splitIncomeTied.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Einnahme gehört inzwischen zu einer Umbuchung oder einer Darlehensrate und lässt sich hier nicht entfernen. Die Zahlung ist noch nicht storniert.'**
+  String get splitIncomeTied;
+
+  /// No description provided for @splitRecurringReasonFormerMember.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Zahler oder eine beteiligte Person ist ein ehemaliges Mitglied.'**
+  String get splitRecurringReasonFormerMember;
+
+  /// No description provided for @budgetSubscriptionAutoRenew.
+  ///
+  /// In de, this message translates to:
+  /// **'Verlängert sich automatisch'**
+  String get budgetSubscriptionAutoRenew;
+
+  /// No description provided for @budgetSubscriptionAutoRenewHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Jede Zahlung wird an ihrem Fälligkeitstag gebucht.'**
+  String get budgetSubscriptionAutoRenewHint;
+
+  /// No description provided for @budgetSubscriptionAutoRenewHintUnbooked.
+  ///
+  /// In de, this message translates to:
+  /// **'Am Fälligkeitstag rückt das Zahlungsdatum von selbst weiter.'**
+  String get budgetSubscriptionAutoRenewHintUnbooked;
+
+  /// No description provided for @budgetSubscriptionBookExpense.
+  ///
+  /// In de, this message translates to:
+  /// **'Als Ausgabe buchen'**
+  String get budgetSubscriptionBookExpense;
+
+  /// No description provided for @budgetSubscriptionBookExpenseHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Jede Zahlung steht als Ausgabe im Budget.'**
+  String get budgetSubscriptionBookExpenseHint;
+
+  /// No description provided for @budgetSubscriptionNotBooked.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht als Ausgabe gebucht'**
+  String get budgetSubscriptionNotBooked;
+
+  /// No description provided for @budgetSubscriptionRunning.
+  ///
+  /// In de, this message translates to:
+  /// **'Aktiv'**
+  String get budgetSubscriptionRunning;
+
+  /// No description provided for @budgetSubscriptionRunningHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Zählt in den Monatskosten und in der Prognose. Ausschalten pausiert es.'**
+  String get budgetSubscriptionRunningHint;
+
+  /// No description provided for @budgetSubscriptionNoExchangeRate.
+  ///
+  /// In de, this message translates to:
+  /// **'Für die Währung des Kontos ist kein Wechselkurs bekannt. Wähle am Abonnement ein anderes Konto oder keins.'**
+  String get budgetSubscriptionNoExchangeRate;
+
+  /// No description provided for @budgetSubscriptionHistorySwitch.
+  ///
+  /// In de, this message translates to:
+  /// **'Frühere Zahlungen nachtragen'**
+  String get budgetSubscriptionHistorySwitch;
+
+  /// No description provided for @budgetSubscriptionHistorySwitchHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Nach dem Speichern wählst du einen Zeitraum und prüfst jede Zahlung, bevor sie eingetragen wird.'**
+  String get budgetSubscriptionHistorySwitchHint;
+
+  /// No description provided for @budgetSubscriptionHistoryTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Frühere Zahlungen'**
+  String get budgetSubscriptionHistoryTitle;
+
+  /// No description provided for @budgetSubscriptionHistoryIntro.
+  ///
+  /// In de, this message translates to:
+  /// **'Zahlungen von {name}, die vor dem Erfassen fällig waren. Eingetragen wird erst nach deiner Bestätigung.'**
+  String budgetSubscriptionHistoryIntro(String name);
+
+  /// No description provided for @budgetSubscriptionHistoryFrom.
+  ///
+  /// In de, this message translates to:
+  /// **'Von'**
+  String get budgetSubscriptionHistoryFrom;
+
+  /// No description provided for @budgetSubscriptionHistoryTo.
+  ///
+  /// In de, this message translates to:
+  /// **'Bis'**
+  String get budgetSubscriptionHistoryTo;
+
+  /// No description provided for @budgetSubscriptionHistoryPrice.
+  ///
+  /// In de, this message translates to:
+  /// **'Preis je Zahlung ({currency})'**
+  String budgetSubscriptionHistoryPrice(String currency);
+
+  /// No description provided for @budgetSubscriptionHistoryPriceHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Hat sich der Preis geändert, trage je Preis einen Zeitraum nach.'**
+  String get budgetSubscriptionHistoryPriceHint;
+
+  /// No description provided for @budgetSubscriptionHistoryPriceMissing.
+  ///
+  /// In de, this message translates to:
+  /// **'Gib den Preis ein.'**
+  String get budgetSubscriptionHistoryPriceMissing;
+
+  /// No description provided for @budgetSubscriptionHistoryDateInvalid.
+  ///
+  /// In de, this message translates to:
+  /// **'Wähle ein Datum bis {date}.'**
+  String budgetSubscriptionHistoryDateInvalid(String date);
+
+  /// No description provided for @budgetSubscriptionHistoryShow.
+  ///
+  /// In de, this message translates to:
+  /// **'Zahlungen anzeigen'**
+  String get budgetSubscriptionHistoryShow;
+
+  /// No description provided for @budgetSubscriptionHistoryStatusLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Status der Zahlung am {date}'**
+  String budgetSubscriptionHistoryStatusLabel(String date);
+
+  /// No description provided for @budgetSubscriptionHistoryPaid.
+  ///
+  /// In de, this message translates to:
+  /// **'Bezahlt'**
+  String get budgetSubscriptionHistoryPaid;
+
+  /// No description provided for @budgetSubscriptionHistoryPending.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch offen'**
+  String get budgetSubscriptionHistoryPending;
+
+  /// No description provided for @budgetSubscriptionHistorySkip.
+  ///
+  /// In de, this message translates to:
+  /// **'Auslassen'**
+  String get budgetSubscriptionHistorySkip;
+
+  /// No description provided for @budgetSubscriptionHistoryExisting.
+  ///
+  /// In de, this message translates to:
+  /// **'Bereits erfasst'**
+  String get budgetSubscriptionHistoryExisting;
+
+  /// No description provided for @budgetSubscriptionHistorySimilar.
+  ///
+  /// In de, this message translates to:
+  /// **'An diesem Tag oder kurz davor oder danach steht schon ein passender Eintrag.'**
+  String get budgetSubscriptionHistorySimilar;
+
+  /// No description provided for @budgetSubscriptionHistoryCounted.
+  ///
+  /// In de, this message translates to:
+  /// **'Schon gezählt, aber nicht gebucht.'**
+  String get budgetSubscriptionHistoryCounted;
+
+  /// No description provided for @budgetSubscriptionHistoryConverted.
+  ///
+  /// In de, this message translates to:
+  /// **'Von {from} in {to} zum heutigen Kurs umgerechnet, nicht zum Kurs des jeweiligen Tages.'**
+  String budgetSubscriptionHistoryConverted(String from, String to);
+
+  /// No description provided for @budgetSubscriptionHistoryArchived.
+  ///
+  /// In de, this message translates to:
+  /// **'Das Konto ist archiviert: Die Einträge werden ohne Konto angelegt.'**
+  String get budgetSubscriptionHistoryArchived;
+
+  /// No description provided for @budgetSubscriptionHistoryBalance.
+  ///
+  /// In de, this message translates to:
+  /// **'Bezahlte Zahlungen senken den Kontostand. Sind sie im Startsaldo schon berücksichtigt, passe ihn danach an.'**
+  String get budgetSubscriptionHistoryBalance;
+
+  /// No description provided for @budgetSubscriptionHistoryCompletes.
+  ///
+  /// In de, this message translates to:
+  /// **'Damit ist das Abo abgeschlossen: Die Zahlung am {date} wird nicht mehr erwartet.'**
+  String budgetSubscriptionHistoryCompletes(String date);
+
+  /// No description provided for @budgetSubscriptionHistoryEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'In diesem Zeitraum ist keine Zahlung fällig. Zahlungen ab dem {date} werden als verlängert markiert.'**
+  String budgetSubscriptionHistoryEmpty(String date);
+
+  /// No description provided for @budgetSubscriptionHistoryErrorRange.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Zeitraum muss ab 1900 beginnen und darf nicht nach seinem Ende anfangen.'**
+  String get budgetSubscriptionHistoryErrorRange;
+
+  /// No description provided for @budgetSubscriptionHistoryErrorNotPast.
+  ///
+  /// In de, this message translates to:
+  /// **'Nachtragen lassen sich nur Zahlungen vor heute.'**
+  String get budgetSubscriptionHistoryErrorNotPast;
+
+  /// No description provided for @budgetSubscriptionHistoryErrorTooLong.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieser Zeitraum enthält zu viele Zahlungen. Wähle einen kürzeren.'**
+  String get budgetSubscriptionHistoryErrorTooLong;
+
+  /// No description provided for @budgetSubscriptionHistoryErrorTooMany.
+  ///
+  /// In de, this message translates to:
+  /// **'Das sind mehr Zahlungen, als dem Abo noch bleiben.'**
+  String get budgetSubscriptionHistoryErrorTooMany;
+
+  /// No description provided for @budgetSubscriptionHistoryErrorChanged.
+  ///
+  /// In de, this message translates to:
+  /// **'Das Abo hat sich inzwischen geändert. Prüfe die Zahlungen noch einmal.'**
+  String get budgetSubscriptionHistoryErrorChanged;
+
+  /// No description provided for @budgetSubscriptionHistoryErrorNotBooked.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses Abo wird nicht als Ausgabe gebucht.'**
+  String get budgetSubscriptionHistoryErrorNotBooked;
+
+  /// No description provided for @budgetSubscriptionHistoryAdd.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{{count} Zahlung eintragen} other{{count} Zahlungen eintragen}}'**
+  String budgetSubscriptionHistoryAdd(int count);
+
+  /// No description provided for @budgetSubscriptionHistoryAdded.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{{count} Zahlung eingetragen.} other{{count} Zahlungen eingetragen.}}'**
+  String budgetSubscriptionHistoryAdded(int count);
+
+  /// No description provided for @budgetSubscriptionHistoryRemaining.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{Noch {count} Zahlung, bis das Abo endet.} other{Noch {count} Zahlungen, bis das Abo endet.}}'**
+  String budgetSubscriptionHistoryRemaining(int count);
+
+  /// No description provided for @budgetImportTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'CSV importieren'**
+  String get budgetImportTitle;
+
+  /// No description provided for @budgetImportIntro.
+  ///
+  /// In de, this message translates to:
+  /// **'Lies die CSV-Datei ein, die deine Bank exportiert. Vor der Vorschau wird nichts gespeichert.'**
+  String get budgetImportIntro;
+
+  /// No description provided for @budgetImportFile.
+  ///
+  /// In de, this message translates to:
+  /// **'CSV-Datei'**
+  String get budgetImportFile;
+
+  /// No description provided for @budgetImportSubmit.
+  ///
+  /// In de, this message translates to:
+  /// **'Importieren'**
+  String get budgetImportSubmit;
+
+  /// No description provided for @budgetImportDescription.
+  ///
+  /// In de, this message translates to:
+  /// **'Beschreibung'**
+  String get budgetImportDescription;
+
+  /// No description provided for @budgetImportDateFormat.
+  ///
+  /// In de, this message translates to:
+  /// **'Datumsformat'**
+  String get budgetImportDateFormat;
+
+  /// No description provided for @budgetImportDecimal.
+  ///
+  /// In de, this message translates to:
+  /// **'Zahlenformat'**
+  String get budgetImportDecimal;
+
+  /// No description provided for @budgetImportIdentity.
+  ///
+  /// In de, this message translates to:
+  /// **'Duplikate erkennen an'**
+  String get budgetImportIdentity;
+
+  /// No description provided for @budgetImportDateIso.
+  ///
+  /// In de, this message translates to:
+  /// **'Jahr-Monat-Tag (2026-12-31)'**
+  String get budgetImportDateIso;
+
+  /// No description provided for @budgetImportDateDmy.
+  ///
+  /// In de, this message translates to:
+  /// **'Tag zuerst (31.12.2026)'**
+  String get budgetImportDateDmy;
+
+  /// No description provided for @budgetImportDateMdy.
+  ///
+  /// In de, this message translates to:
+  /// **'Monat zuerst (12/31/2026)'**
+  String get budgetImportDateMdy;
+
+  /// No description provided for @budgetImportAmountSigned.
+  ///
+  /// In de, this message translates to:
+  /// **'Betrag (mit Vorzeichen)'**
+  String get budgetImportAmountSigned;
+
+  /// No description provided for @budgetImportDebit.
+  ///
+  /// In de, this message translates to:
+  /// **'Ausgang (Soll)'**
+  String get budgetImportDebit;
+
+  /// No description provided for @budgetImportCredit.
+  ///
+  /// In de, this message translates to:
+  /// **'Eingang (Haben)'**
+  String get budgetImportCredit;
+
+  /// No description provided for @budgetImportSeparator.
+  ///
+  /// In de, this message translates to:
+  /// **'Spaltentrennzeichen'**
+  String get budgetImportSeparator;
+
+  /// No description provided for @budgetImportTab.
+  ///
+  /// In de, this message translates to:
+  /// **'Tabulator'**
+  String get budgetImportTab;
+
+  /// No description provided for @budgetImportRecognised.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses Dateiformat ist bekannt. Prüfe die Vorschau und importiere dann.'**
+  String get budgetImportRecognised;
+
+  /// No description provided for @budgetImportOwnExport.
+  ///
+  /// In de, this message translates to:
+  /// **'Das ist ein Export aus Yuvomi, aber keine Sicherung. Von Hand eingetragene Buchungen kommen ein zweites Mal dazu.'**
+  String get budgetImportOwnExport;
+
+  /// No description provided for @budgetImportSign.
+  ///
+  /// In de, this message translates to:
+  /// **'Übliches Vorzeichen - {column}'**
+  String budgetImportSign(String column);
+
+  /// No description provided for @budgetImportSignHint.
+  ///
+  /// In de, this message translates to:
+  /// **'So steht eine normale Buchung in dieser Spalte. Das andere Vorzeichen zählt als Erstattung oder Rückbuchung.'**
+  String get budgetImportSignHint;
+
+  /// No description provided for @budgetImportMappingSave.
+  ///
+  /// In de, this message translates to:
+  /// **'Zuordnung als Datei speichern'**
+  String get budgetImportMappingSave;
+
+  /// No description provided for @budgetImportMappingLoad.
+  ///
+  /// In de, this message translates to:
+  /// **'Zuordnungsdatei laden'**
+  String get budgetImportMappingLoad;
+
+  /// No description provided for @budgetImportMappingInvalid.
+  ///
+  /// In de, this message translates to:
+  /// **'Das ist keine Zuordnungsdatei.'**
+  String get budgetImportMappingInvalid;
+
+  /// No description provided for @budgetImportMappingOtherFormat.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Zuordnung gehört zu einer Datei mit anderen Spalten.'**
+  String get budgetImportMappingOtherFormat;
+
+  /// No description provided for @budgetImportMissing.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch zu wählen: {fields}'**
+  String budgetImportMissing(String fields);
+
+  /// No description provided for @budgetImportPreview.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorschau'**
+  String get budgetImportPreview;
+
+  /// No description provided for @budgetImportPreviewCount.
+  ///
+  /// In de, this message translates to:
+  /// **'Bereit zum Import: {ready}, fehlerhaft: {failed}'**
+  String budgetImportPreviewCount(String ready, String failed);
+
+  /// No description provided for @budgetImportResult.
+  ///
+  /// In de, this message translates to:
+  /// **'Zu importierende Datensätze: {total}; importiert: {imported}; übersprungen: {skipped}; Fehler: {failed}'**
+  String budgetImportResult(
+    int total,
+    String imported,
+    String skipped,
+    String failed,
+  );
+
+  /// No description provided for @budgetImportLogLine.
+  ///
+  /// In de, this message translates to:
+  /// **'Zeile {line}: {reason}'**
+  String budgetImportLogLine(String line, String reason);
+
+  /// No description provided for @budgetImportReasonAbove.
+  ///
+  /// In de, this message translates to:
+  /// **'steht über der Kopfzeile'**
+  String get budgetImportReasonAbove;
+
+  /// No description provided for @budgetImportReasonColumns.
+  ///
+  /// In de, this message translates to:
+  /// **'falsche Spaltenzahl'**
+  String get budgetImportReasonColumns;
+
+  /// No description provided for @budgetImportReasonDate.
+  ///
+  /// In de, this message translates to:
+  /// **'das Datum ist nicht lesbar'**
+  String get budgetImportReasonDate;
+
+  /// No description provided for @budgetImportReasonAmount.
+  ///
+  /// In de, this message translates to:
+  /// **'der Betrag ist nicht lesbar'**
+  String get budgetImportReasonAmount;
+
+  /// No description provided for @budgetImportReasonTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'die Beschreibung ist leer'**
+  String get budgetImportReasonTitle;
+
+  /// No description provided for @budgetImportReasonCategory.
+  ///
+  /// In de, this message translates to:
+  /// **'unbekannte Kategorie'**
+  String get budgetImportReasonCategory;
+
+  /// No description provided for @budgetImportReasonCurrency.
+  ///
+  /// In de, this message translates to:
+  /// **'andere Währung als das gewählte Konto oder das Budget'**
+  String get budgetImportReasonCurrency;
+
+  /// No description provided for @budgetImportReasonDuplicate.
+  ///
+  /// In de, this message translates to:
+  /// **'bereits importiert'**
+  String get budgetImportReasonDuplicate;
+
+  /// No description provided for @budgetImportTooLarge.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Datei ist zu groß. Ein Import fasst höchstens {max} Zeilen und 1 MB.'**
+  String budgetImportTooLarge(String max);
+
+  /// No description provided for @budgetImportRequestTooLarge.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Texte in dieser Datei sind zusammen zu lang für einen Import. Teile die Datei auf und importiere die Teile einzeln.'**
+  String get budgetImportRequestTooLarge;
+
+  /// No description provided for @budgetImportNoRows.
+  ///
+  /// In de, this message translates to:
+  /// **'In dieser Datei wurden keine Zeilen gefunden.'**
+  String get budgetImportNoRows;
+
+  /// No description provided for @budgetImportChooseFile.
+  ///
+  /// In de, this message translates to:
+  /// **'Wähle zuerst eine Datei.'**
+  String get budgetImportChooseFile;
+
+  /// No description provided for @budgetImportNothing.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Zeile kann importiert werden.'**
+  String get budgetImportNothing;
+
+  /// No description provided for @budgetImportChoose.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte wählen'**
+  String get budgetImportChoose;
+
+  /// No description provided for @budgetImportColumns.
+  ///
+  /// In de, this message translates to:
+  /// **'Spalten zuordnen'**
+  String get budgetImportColumns;
+
+  /// No description provided for @dailySummaryTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Tagesübersicht'**
+  String get dailySummaryTitle;
+
+  /// No description provided for @dailySummarySwitch.
+  ///
+  /// In de, this message translates to:
+  /// **'Tagesübersicht senden'**
+  String get dailySummarySwitch;
+
+  /// No description provided for @dailySummaryTime.
+  ///
+  /// In de, this message translates to:
+  /// **'Uhrzeit'**
+  String get dailySummaryTime;
+
+  /// No description provided for @dailySummaryHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Einmal am Tag deine Termine und fälligen Aufgaben von heute. An leeren Tagen kommt nichts. Gilt für dein Konto: Dieses Gerät zeigt sie, solange „Erinnerungen an diesem Gerät“ an ist, außerdem Browser mit Push und deine eigenen Kanäle. Der Text kann auf dem Sperrbildschirm stehen.'**
+  String get dailySummaryHint;
+
+  /// No description provided for @dailySummaryChannelDescription.
+  ///
+  /// In de, this message translates to:
+  /// **'Einmal am Tag deine Termine und fälligen Aufgaben'**
+  String get dailySummaryChannelDescription;
+
+  /// No description provided for @dailySummaryTasks.
+  ///
+  /// In de, this message translates to:
+  /// **'Aufgaben: {titles}'**
+  String dailySummaryTasks(String titles);
+
+  /// No description provided for @membersReactivate.
+  ///
+  /// In de, this message translates to:
+  /// **'Reaktivieren'**
+  String get membersReactivate;
+
+  /// No description provided for @membersReactivateTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} reaktivieren?'**
+  String membersReactivateTitle(String name);
+
+  /// No description provided for @membersReactivateDetail.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} kann sich wieder als normales Mitglied mit dem bestehenden Passwort, der Authenticator-App oder per SSO anmelden. Früher eingerichtete Passkeys gelten sofort wieder. Falls nötig, lässt sich danach unter Bearbeiten ein neues Passwort setzen. Sitzungen, API-Tokens, Feed-Adressen, Wiederherstellungscodes, Push-Abos, eigene Benachrichtigungskanäle, offene Erinnerungen, offene Einladungen, persönliche DMS-Tokens, ausgehende Betreuungsrechte und pausierte Taschengeld-Pläne werden nicht automatisch wiederhergestellt.'**
+  String membersReactivateDetail(String name);
+
+  /// No description provided for @membersReactivated.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} reaktiviert.'**
+  String membersReactivated(String name);
+
+  /// No description provided for @membersAlreadyActive.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses Konto ist bereits aktiv.'**
+  String get membersAlreadyActive;
+
+  /// No description provided for @membersFormerHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses Konto ist deaktiviert. Was es angelegt hat, bleibt erhalten.'**
+  String get membersFormerHint;
+
+  /// No description provided for @membersLayoutReset.
+  ///
+  /// In de, this message translates to:
+  /// **'Layout zurücksetzen'**
+  String get membersLayoutReset;
+
+  /// No description provided for @membersLayoutResetTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Layout von {name} zurücksetzen?'**
+  String membersLayoutResetTitle(String name);
+
+  /// No description provided for @membersLayoutResetDetail.
+  ///
+  /// In de, this message translates to:
+  /// **'Die eigene Übersichtsanordnung von {name} wird gelöscht, sodass wieder die Vorgabe des Haushalts gilt - auch bei späteren Änderungen. Menüreihenfolge, Schnellzugriffe auf dem Handy und ausgeblendete Module kehren zum Standard zurück. Zugriffsrechte ändern sich nicht.'**
+  String membersLayoutResetDetail(String name);
+
+  /// No description provided for @membersLayoutResetDone.
+  ///
+  /// In de, this message translates to:
+  /// **'Das Layout von {name} wurde zurückgesetzt.'**
+  String membersLayoutResetDone(String name);
+
+  /// No description provided for @feedEndReaderDetail.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Link liefert sofort nichts mehr. Du hast nur Lesezugriff und kannst ihn nicht selbst wieder einschalten.'**
+  String get feedEndReaderDetail;
+
+  /// No description provided for @contactsFamilyNameFirst.
+  ///
+  /// In de, this message translates to:
+  /// **'Bei Kontakten den Nachnamen zuerst anzeigen'**
+  String get contactsFamilyNameFirst;
+
+  /// No description provided for @contactsFamilyNameFirstHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Gilt für alle im Haushalt, überall wo ein Kontakt steht. Gespeicherte Namen, der Export und CardDAV bleiben, wie sie sind.'**
+  String get contactsFamilyNameFirstHint;
+
+  /// No description provided for @budgetMissingRate.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht enthalten, weil ein Wechselkurs fehlt: {amounts}'**
+  String budgetMissingRate(String amounts);
+
+  /// No description provided for @todayDosesOf.
+  ///
+  /// In de, this message translates to:
+  /// **'{name}: {count, plural, =1{1 Dosis offen} other{{count} Dosen offen}}'**
+  String todayDosesOf(String name, int count);
+
+  /// No description provided for @todayDoseOfAt.
+  ///
+  /// In de, this message translates to:
+  /// **'{medication} · {time}'**
+  String todayDoseOfAt(String medication, String time);
+
+  /// No description provided for @todayDoseOfOverdue.
+  ///
+  /// In de, this message translates to:
+  /// **'{medication} · überfällig seit {time}'**
+  String todayDoseOfOverdue(String medication, String time);
+
+  /// No description provided for @rewardNoticeWaiting.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{Eine Anfrage wartet auf deine Entscheidung.} other{{count} Anfragen warten auf deine Entscheidung.}}'**
+  String rewardNoticeWaiting(int count);
+
+  /// No description provided for @rewardNoticeApproved.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine Prämie wurde freigegeben.'**
+  String get rewardNoticeApproved;
+
+  /// No description provided for @rewardNoticeRejected.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine Prämie wurde abgelehnt.'**
+  String get rewardNoticeRejected;
+
+  /// No description provided for @rewardNoticeWithdrawalApproved.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine Auszahlung wurde freigegeben.'**
+  String get rewardNoticeWithdrawalApproved;
+
+  /// No description provided for @rewardNoticeWithdrawalRejected.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine Auszahlung wurde abgelehnt.'**
+  String get rewardNoticeWithdrawalRejected;
+
+  /// No description provided for @rewardNoticeDepositApproved.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine Einzahlung wurde freigegeben.'**
+  String get rewardNoticeDepositApproved;
+
+  /// No description provided for @rewardNoticeDepositRejected.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine Einzahlung wurde abgelehnt.'**
+  String get rewardNoticeDepositRejected;
+
+  /// No description provided for @quickAddEventHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Tipp: z. B. „Zahnarzt Dienstag 16 Uhr“ füllt Datum und Uhrzeit vorab aus.'**
+  String get quickAddEventHint;
+
+  /// No description provided for @quickAddTaskHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Tipp: z. B. „Steuer morgen 9 Uhr“ füllt Fälligkeit und Uhrzeit vorab aus.'**
+  String get quickAddTaskHint;
+
+  /// No description provided for @quickAddApply.
+  ///
+  /// In de, this message translates to:
+  /// **'Übernehmen'**
+  String get quickAddApply;
+
+  /// No description provided for @quickAddApplied.
+  ///
+  /// In de, this message translates to:
+  /// **'Felder vorausgefüllt – bitte vor dem Speichern prüfen.'**
+  String get quickAddApplied;
+
+  /// No description provided for @quickAddAmount.
+  ///
+  /// In de, this message translates to:
+  /// **'{name}, {quantity}'**
+  String quickAddAmount(String name, String quantity);
+
+  /// No description provided for @quickAddAsTyped.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht trennen, so übernehmen wie getippt'**
+  String get quickAddAsTyped;
+
+  /// No description provided for @copyAddress.
+  ///
+  /// In de, this message translates to:
+  /// **'Adresse kopieren'**
+  String get copyAddress;
+
+  /// No description provided for @addressCopied.
+  ///
+  /// In de, this message translates to:
+  /// **'Adresse kopiert'**
+  String get addressCopied;
+
+  /// No description provided for @copyAddressNamed.
+  ///
+  /// In de, this message translates to:
+  /// **'Adresse {address} kopieren'**
+  String copyAddressNamed(String address);
+
+  /// No description provided for @screensaverIdleNever.
+  ///
+  /// In de, this message translates to:
+  /// **'Nie'**
+  String get screensaverIdleNever;
+
+  /// No description provided for @screensaverNightOnlyLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur in den Nachtstunden starten'**
+  String get screensaverNightOnlyLabel;
+
+  /// No description provided for @screensaverNightOnlyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Außerhalb der Nachtstunden startet der Bildschirmschoner nicht von selbst. Von Hand lässt er sich immer starten. Gilt nur für dieses Gerät.'**
+  String get screensaverNightOnlyHint;
+
+  /// No description provided for @largeTextLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Größerer Text'**
+  String get largeTextLabel;
+
+  /// No description provided for @largeTextHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur für dich, auf jedem Gerät, auf dem du angemeldet bist.'**
+  String get largeTextHint;
 }
 
 class _AppLocalizationsDelegate

@@ -61,6 +61,7 @@ TaskRow _task(int id, String title, String due, List<int> assignees) => TaskRow(
   visibility: 'all',
   locked: false,
   countdown: false,
+  isRoutine: false,
   tags: '[]',
   externalSource: 'local',
   pendingDelete: false,
@@ -450,6 +451,7 @@ void main() {
   group('the kitchen timer', () {
     final timer = find.byKey(const Key('wall timer'));
     final stop = find.byKey(const Key('wall timer stop'));
+    final more = find.byKey(const Key('wall timer more'));
 
     // A running timer ticks and a finished one pulses: no settling there.
     Future<void> seconds(WidgetTester tester, int n) async {
@@ -502,17 +504,79 @@ void main() {
       expect(find.text('Timer aus'), findsOneWidget);
       await seconds(tester, 5);
       expect(chimes, 1);
+      expect(more, findsNothing);
 
       await tester.tap(stop);
       await tester.pump();
       expect(timer, findsNothing);
       expect(store.timer, isNull);
       expect(find.text(_min(3)), findsOneWidget);
+      for (var i = 0; i < 12; i++) {
+        await seconds(tester, 1);
+      }
+      expect(chimes, 1);
     });
 
-    testWidgets('outlasts a restart; one that ran out away rings no more', (
+    testWidgets('rings every ten seconds until it is turned off', (
       tester,
     ) async {
+      store.wall = true;
+      await show(tester);
+      await tester.tap(find.text(_min(3)));
+      await tester.pump();
+      await seconds(tester, 180);
+      expect(chimes, 1);
+      for (var i = 0; i < 9; i++) {
+        await seconds(tester, 1);
+      }
+      expect(chimes, 1);
+      await seconds(tester, 1);
+      expect(chimes, 2);
+      for (var i = 0; i < 10; i++) {
+        await seconds(tester, 1);
+      }
+      expect(chimes, 3);
+    });
+
+    testWidgets('is silent behind another page, where no button turns it '
+        'off', (tester) async {
+      store.wall = true;
+      await show(tester);
+      await tester.tap(find.text(_min(3)));
+      await tester.pump();
+      await seconds(tester, 180);
+      expect(chimes, 1);
+
+      GoRouter.of(tester.element(timer)).go('/tasks');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      for (var i = 0; i < 15; i++) {
+        await seconds(tester, 1);
+      }
+      expect(chimes, 1);
+    });
+
+    testWidgets('a minute more while it runs', (tester) async {
+      store.wall = true;
+      await show(tester);
+      await tester.tap(find.text(_min(5)));
+      await tester.pump();
+      expect(find.text('+${_min(1)}'), findsOneWidget);
+      await tester.tap(more);
+      await tester.pump();
+      expect(find.text('06:00'), findsOneWidget);
+      expect(store.timer, _timerNow.toUtc().millisecondsSinceEpoch + 360000);
+
+      // The time is up, and the tap comes before the wall has noticed.
+      _timerNow = _timerNow.add(const Duration(minutes: 7));
+      await tester.tap(more);
+      await tester.pump();
+      expect(find.text('01:00'), findsOneWidget);
+      expect(store.timer, _timerNow.toUtc().millisecondsSinceEpoch + 60000);
+    });
+
+    testWidgets('outlasts a restart; one that ran out away rings '
+        'only after ten seconds', (tester) async {
       store
         ..wall = true
         ..timer = _timerNow
@@ -532,6 +596,10 @@ void main() {
       expect(find.text('Timer aus'), findsOneWidget);
       await seconds(tester, 2);
       expect(chimes, 0);
+      for (var i = 0; i < 9; i++) {
+        await seconds(tester, 1);
+      }
+      expect(chimes, 1);
     });
 
     testWidgets('on a phone the word stands above the buttons', (tester) async {

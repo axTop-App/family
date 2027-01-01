@@ -43,6 +43,78 @@ void main() {
     },
   };
 
+  group('a copy goes first', () {
+    SyncTargetChoice google(String id, int? ref) => SyncTargetChoice(
+      target: GoogleTarget(id),
+      name: id,
+      kind: SyncTargetKind.google,
+      calendarRef: ref,
+    );
+    SyncTargetChoice caldav(int account, int? ref) => SyncTargetChoice(
+      target: CaldavTarget(account, familie),
+      name: 'Familie',
+      kind: SyncTargetKind.caldav,
+      calendarRef: ref,
+    );
+    final choices = [google('ada', 5), caldav(4, 6), caldav(8, 6)];
+
+    test('to the calendar of the original', () {
+      expect(
+        copiedTarget(choices, {
+          'external_source': 'google',
+          'source_calendar_ref_id': 5,
+        }),
+        const GoogleTarget('ada'),
+      );
+      // Two accounts share an address: the one of the original decides.
+      expect(
+        copiedTarget(choices, {
+          'external_source': 'caldav',
+          'source_calendar_ref_id': 6,
+          'caldav_account_id': 8,
+        }),
+        const CaldavTarget(8, familie),
+      );
+      expect(
+        copiedTarget(choices, {
+          'external_source': 'caldav',
+          'source_calendar_ref_id': 6,
+        }),
+        const LocalTarget(),
+      );
+      expect(
+        copiedTarget(choices, {
+          'external_source': 'local',
+          'target_google_calendar_id': 'ada',
+        }),
+        const GoogleTarget('ada'),
+      );
+    });
+
+    test('nowhere else where that calendar cannot be chosen', () {
+      for (final event in [
+        {'external_source': 'local'},
+        {'external_source': 'apple'},
+        {'external_source': 'google', 'source_calendar_ref_id': 77},
+        {'external_source': 'ics', 'subscription_shared': 0},
+      ]) {
+        expect(
+          copiedTarget(choices, event),
+          const LocalTarget(),
+          reason: '$event',
+        );
+      }
+    });
+
+    test('by the rule for new ones from a shared subscription', () {
+      const shared = {'external_source': 'ics', 'subscription_shared': 1};
+      expect(ofUnsharedSubscription(shared), isFalse);
+      expect(copiedTarget(choices, shared), isNull);
+      // A server that does not say counts as unshared.
+      expect(ofUnsharedSubscription({'external_source': 'ics'}), isTrue);
+    });
+  });
+
   test('targets read and write as the web app does', () {
     expect(SyncTarget.parse(''), const LocalTarget());
     expect(SyncTarget.parse(null), const LocalTarget());

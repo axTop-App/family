@@ -145,6 +145,58 @@ void main() {
       expect(one.more, 0);
       expect(cellOf(busy, '2026-11-25').count, 0);
     });
+
+    test('has thin bands beside the entries, each at one height through its '
+        'week', () {
+      final cells = grid(
+        2026,
+        11,
+        events: [
+          event(
+            'Früh',
+            '2026-11-23',
+            end: '2026-11-24',
+            allDay: true,
+            marker: true,
+            id: 1,
+          ),
+          event(
+            'Lang',
+            '2026-11-24',
+            end: '2026-12-01',
+            allDay: true,
+            marker: true,
+            id: 2,
+          ),
+          event(
+            'Spät',
+            '2026-11-26',
+            end: '2026-11-27',
+            allDay: true,
+            marker: true,
+            id: 3,
+          ),
+          event('Zahnarzt', '2026-11-26T09:00', color: '#000001'),
+        ],
+      );
+      List<int?> lanes(String day) => [
+        for (final band in cellOf(cells, day).bands) band?.event.eventId,
+      ];
+      expect(lanes('2026-11-23'), [1, null]);
+      expect(lanes('2026-11-24'), [1, 2]);
+      expect(lanes('2026-11-25'), [null, 2]);
+      expect(lanes('2026-11-26'), [3, 2]);
+      expect(lanes('2026-11-28'), [null, 2]);
+      // The next week is laid out anew.
+      expect(lanes('2026-11-30'), [2]);
+      // A day of the next month shows nothing, as with the entries.
+      expect(lanes('2026-12-01'), isEmpty);
+
+      final day = cellOf(cells, '2026-11-26');
+      expect(day.marks, ['#000001']);
+      expect(day.more, 0);
+      expect(day.count, 3);
+    });
   });
 
   group('the list from today', () {
@@ -257,43 +309,6 @@ void main() {
       expect(
         '${webCalendarEvent(server, moved)}',
         'http://10.0.2.2:3055/calendar?open=8&date=2026-12-01',
-      );
-    });
-  });
-
-  group('handing a place to a maps app', () {
-    test('asks the system to search for it', () {
-      expect(
-        '${placeUri('Schule, Raum 12')}',
-        'geo:0,0?q=Schule%2C%20Raum%2012',
-      );
-      expect(
-        '${placeUri('Rathaus\n  Markt 1\n\n50667 Köln')}',
-        'geo:0,0?q=Rathaus%2C%20Markt%201%2C%2050667%20K%C3%B6ln',
-      );
-    });
-
-    test('says whether an app took it', () async {
-      final asked = <Uri>[];
-      expect(
-        await openPlace(
-          'Schule, Raum 12',
-          open: (uri) async {
-            asked.add(uri);
-            return true;
-          },
-        ),
-        isTrue,
-      );
-      expect(asked.single.scheme, 'geo');
-
-      expect(await openPlace('Schule', open: (_) async => false), isFalse);
-      expect(
-        await openPlace(
-          'Schule',
-          open: (_) async => throw StateError('no activity found'),
-        ),
-        isFalse,
       );
     });
   });

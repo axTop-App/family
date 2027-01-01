@@ -448,6 +448,77 @@ void main() {
     });
   });
 
+  group('Ein Wochentag im Monat', () {
+    // Every third Thursday; the start of the series lies before the first.
+    const nth = RuleRepeat(RepeatFreq.monthly, nth: MonthWeekday(3, 'TH'));
+    final occurrence = draft(
+      title: 'Stammtisch',
+      start: at(2027, 3, 18, 19),
+      end: at(2027, 3, 18, 21),
+      repeat: nth,
+    );
+    Map<String, dynamic> all(
+      EventDraft after, {
+      String seriesStart = '2027-01-01T19:00',
+      EventDraft? before,
+    }) => changed(
+      before ?? occurrence,
+      after,
+      scope: EventScope.all,
+      seriesStart: seriesStart,
+    );
+
+    test('another one goes on from the first occurrence', () {
+      expect(
+        all(
+          occurrence.copyWith(
+            repeat: nth.copyWith(nth: () => const MonthWeekday(1, 'MO')),
+          ),
+        ),
+        {
+          'start_datetime': '2027-01-21T19:00',
+          'end_datetime': '2027-01-21T21:00',
+          'recurrence_rule': 'FREQ=MONTHLY;BYDAY=1MO',
+        },
+      );
+    });
+
+    test('an occurrence moved within its month keeps the month of the '
+        'series', () {
+      expect(
+        all(
+          withStart(occurrence, at(2027, 3, 9, 19)).copyWith(
+            repeat: nth.copyWith(nth: () => const MonthWeekday(2, 'TU')),
+          ),
+        ),
+        {
+          'start_datetime': '2027-01-12T19:00',
+          'end_datetime': '2027-01-12T21:00',
+          'recurrence_rule': 'FREQ=MONTHLY;BYDAY=2TU',
+        },
+      );
+    });
+
+    test('another time of day leaves the day of the series', () {
+      expect(all(withStart(occurrence, at(2027, 3, 18, 20))), {
+        'start_datetime': '2027-01-01T20:00',
+        'end_datetime': '2027-01-01T22:00',
+      });
+    });
+
+    test('a title alone sends no start', () {
+      expect(all(occurrence.copyWith(title: 'Runde')), {'title': 'Runde'});
+    });
+  });
+
+  test('a thin band is sent where it is one, and where it changes', () {
+    expect(created(draft()).containsKey('is_marker'), isFalse);
+    expect(created(draft().copyWith(marker: true))['is_marker'], isTrue);
+    expect(changed(draft().copyWith(marker: true), draft()), {
+      'is_marker': false,
+    });
+  });
+
   group('Alle Termine einer Serie', () {
     // The series began on Monday, 7 December, at six in the evening.
     const seriesStart = '2026-12-07T18:00';

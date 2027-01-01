@@ -25,6 +25,22 @@ ben PUT /recipes/{pancakes} {"title":"Pfannkuchen süß","servings":2,"meal_type
 ben GET /recipes > flourin=data.0.ingredients.0.id
 ben PUT /recipes/{pancakes}/ingredient-match {"name":"Zucker","pantryItemId":"{flour}"}
 ben GET /recipes
+# The values for one portion: one left out stays, null empties it.
+ben PUT /recipes/{pancakes} {"title":"Pfannkuchen süß","servings":2,"nutrition_energy_kcal":310.5,"nutrition_salt_g":0,"nutrition_fat_g":9,"ingredients":[{"name":"Mehl","quantity":"125 g"},{"name":"Zucker","quantity":"1 EL"}]}
+ben PUT /recipes/{pancakes} {"title":"Pfannkuchen süß","nutrition_fat_g":null,"ingredients":[{"name":"Mehl","quantity":"125 g"},{"name":"Zucker","quantity":"1 EL"}]}
+ben GET /recipes
+ben POST /health/nutrition/entries/from-recipe {"recipe_id":"{pancakes}","portions":1.5,"consumed_at":"{today}T12:00","meal_type":"lunch"}
+ben GET /health/nutrition/summary?date={today}
+# What can be cooked: everything linked and there, one used up, none.
+ben POST /recipes {"title":"Fladen","preparation":"Kneten.","servings":1,"nutrition_carbs_g":60,"ingredients":[{"name":"Zucker","quantity":"1 EL"}]} > flat
+ben POST /recipes {"title":"Nichts"} > nothing
+ben POST /pantry {"name":"Hefe","quantity":0} > yeast
+ben POST /recipes {"title":"Brot","ingredients":[{"name":"Hefe"},{"name":"Zucker"},{"name":"Wasser"}]} > bread
+ben PUT /recipes/{bread}/ingredient-match {"name":"Hefe","pantryItemId":"{yeast}"}
+ben GET /recipes
+ben DELETE /recipes/{flat}
+ben DELETE /recipes/{nothing}
+ben DELETE /recipes/{bread}
 ben POST /recipes/{pancakes}/take-from-pantry {}
 ben GET /pantry
 ben POST /shopping {"name":"Woche"} > list
@@ -50,6 +66,27 @@ ben POST /meals/apply-plan {"assignments":[{"date":"{today+1}","meal_type":"lunc
 ben GET /meals?week={today}
 ben DELETE /meals/{cereal}?scope=series
 ben DELETE /meals/{dinner}
+# Times of a meal's own, alone and for a series.
+ben POST /meals {"date":"{today+1}","meal_type":"dinner","title":"Auflauf","start_time":"19:15","duration_minutes":90} > bake
+ben PUT /meals/{bake} {"title":"Nudelauflauf"}
+ben PUT /meals/{bake} {"start_time":"","duration_minutes":null}
+ben PUT /meals/{bake} {"start_time":"20:00","duration_minutes":45}
+ben POST /meals {"date":"{today}","meal_type":"lunch","title":"Suppe","repeat_weekly":true,"start_time":"12:00","duration_minutes":20} > soup
+ben PUT /meals/{soup} {"start_time":"12:45"}
+ben GET /meals?week={today}
+ben PUT /meals/{soup}?scope=series {"title":"Linsensuppe"}
+ben GET /meals?week={today+7}
+ben PUT /meals/{soup}?scope=series {"start_time":"13:00"}
+ben GET /meals?week={today}
+ben GET /meals?week={today+7}
+ben POST /meals/apply-plan {"assignments":[{"date":"{today+2}","meal_type":"dinner","title":"Pizza","start_time":"18:00","duration_minutes":60}]}
+ben DELETE /meals/{soup}?scope=series
+ben DELETE /meals/{bake}
+ben GET /meals/feed
+ben POST /meals/feed/regenerate
+ben GET /meals/feed
+ben DELETE /meals/feed
+ben GET /meals/feed
 ben GET /meals?week={today}
 ben PATCH /shopping/items/{item} {"is_checked":1}
 ben POST /pantry/import-shopping {"list_id":"{list}","items":[{"shopping_item_id":"{item}","quantity":1,"unit":"kg"}]} > change=data.changes
@@ -66,3 +103,35 @@ ben DELETE /pantry/products/{saltproduct}
 ben GET /pantry
 ben DELETE /recipes/{pancakes}
 ben GET /recipes
+# A batch says when it was bought; a full update without the day keeps it.
+ben POST /pantry {"name":"Joghurt","quantity":2,"unit":"jar","location_id":2,"purchased_on":"{today}"} > yoghurt,yproduct=data.product_id
+ben PUT /pantry/{yoghurt} {"name":"Joghurt","quantity":3,"unit":"jar","location_id":2}
+ben PATCH /pantry/{yoghurt} {"purchased_on":null}
+ben PUT /pantry/{yoghurt} {"name":"Joghurt","quantity":3,"unit":"jar","location_id":2,"purchased_on":"{today-3}"}
+# A product as a whole: edited for all its batches, merged, deleted.
+ben POST /pantry {"name":"joghurt","quantity":1,"unit":"jar","location_id":1,"category":"Milchprodukte","min_quantity":2} > small
+ben GET /pantry
+ben PATCH /pantry/products/{yproduct} {"category":"Sonstiges"}
+ben PATCH /pantry/products/{yproduct} {"name":"Naturjoghurt","min_quantity":4}
+ben GET /pantry
+ben PATCH /pantry/products/{yproduct} {"unit":"pcs"}
+ben PATCH /pantry/products/{yproduct} {}
+ben POST /pantry {"name":"Quark","quantity":1,"unit":"pcs"} > quark,qproduct=data.product_id
+ben POST /pantry/products/{yproduct}/merge {"into":"{qproduct}"}
+ben GET /pantry
+ben PUT /pantry/{quark} {"name":"Magerquark","quantity":1,"unit":"pcs","category":"Sonstiges"} > ,mproduct=data.product_id
+ben GET /pantry
+ben PUT /pantry/{quark} {"name":"Quark","quantity":1,"unit":"pcs","category":"Sonstiges"}
+ben DELETE /pantry/products/{mproduct}
+ben DELETE /pantry/products/{qproduct}?batches=3
+ben GET /pantry
+# Shopping into a row that was picked, into one of its own, and split.
+ben POST /shopping {"name":"Vorrat"} > stocklist
+ben POST /shopping/{stocklist}/items {"name":"Nudeln"} ^n1 > pasta
+ben PATCH /shopping/items/{pasta} {"is_checked":1}
+ben POST /pantry {"name":"Bandnudeln","quantity":1,"unit":"pkg","location_id":4,"purchased_on":"{today-5}"} > ribbon
+ben POST /pantry {"name":"Nudeln","quantity":0,"unit":"g","location_id":1,"purchased_on":"{today-5}"} > plain
+ben POST /pantry/import-shopping {"list_id":"{stocklist}","items":[{"shopping_item_id":"{pasta}","quantity":2,"unit":"pkg","target_item_id":"{ribbon}","expires_on":"{today+90}"},{"shopping_item_id":"{pasta}","quantity":0.5,"unit":"kg","location_id":1},{"shopping_item_id":"{pasta}","quantity":1,"unit":"kg","location_id":1,"create_new":true,"expires_on":"{today+30}"}]} > split=data.changes
+ben GET /pantry
+ben POST /pantry/import-shopping/undo {"changes":"{split}"}
+ben GET /pantry

@@ -138,16 +138,20 @@ void main() {
 
   EventEditor editorOf({
     CalendarEventRow? held,
+    CalendarEventRow? copyOf,
     EventScope scope = EventScope.single,
     String? day,
+    List<int>? people,
     EventDefaults defaults = const EventDefaults(),
     int? me,
   }) => EventEditor(
     loader: EventFormLoader(api: api, db: db),
     writer: writer,
     held: held,
+    copyOf: copyOf,
     scope: scope,
     day: day,
+    people: people,
     zone: berlin,
     device: device,
     defaults: defaults,
@@ -192,6 +196,236 @@ void main() {
     await engine.run(fresh: true);
     return (answer as Map<String, dynamic>)['data']['id'] as int;
   }
+
+  group('Duplizieren', () {
+    Future<int> file(Map<String, Object?> body) async {
+      final answer = await api.post('/calendar', body: body);
+      await engine.run(fresh: true);
+      return (answer as Map<String, dynamic>)['data']['id'] as int;
+    }
+
+    test('takes over what says what, when, where and who, but neither the '
+        'repetition nor the countdown', () async {
+      final id = await file({
+        'title': 'Chor',
+        'start_datetime': '2026-12-07T18:00',
+        'end_datetime': '2026-12-07T19:30',
+        'recurrence_rule': 'FREQ=WEEKLY;COUNT=3',
+        'location': 'Aula',
+        'description': 'Noten',
+        'countdown': true,
+        'is_marker': true,
+        'visibility': 'assignees',
+        'color': '#FF2D55',
+        'assigned_to': [2, 1],
+      });
+      final row = (await held()).where((e) => e.eventId == id).toList()[1];
+      final editor = editorOf(
+        copyOf: row,
+        defaults: const EventDefaults(assignMe: true),
+        me: 1,
+      );
+      await editor.open();
+
+      expect(editor.isNew, isTrue);
+      expect(editor.draft.start, at(2026, 12, 14, 18));
+      expect(editor.draft.repeat, const NoRepeat());
+      expect(server.requests.where((r) => r.startsWith('POST')), hasLength(1));
+
+      await editor.save(confirm: yes);
+      final body = Map.of(server.bodies['POST /calendar'] as Map);
+      expect((body.remove('assigned_to') as List).toSet(), {1, 2});
+      expect(body, {
+        'title': 'Chor',
+        'start_datetime': '2026-12-14T18:00',
+        'end_datetime': '2026-12-14T19:30',
+        'all_day': false,
+        'location': 'Aula',
+        'description': 'Noten',
+        'is_marker': true,
+        'visibility': 'assignees',
+        'color': '#FF2D55',
+      });
+      expect(await shown('2026-12-14', '2026-12-14'), [
+        '2026-12-14T18:00 Chor',
+        '2026-12-14T18:00 Chor',
+      ]);
+    });
+
+    test('from a subscription only its owner sees it stays private', () async {
+      server.subscriptions.add({'id': 9, 'name': 'Verein', 'shared': false});
+      final id = server.addEvent(
+        'Spiel',
+        '2026-12-05T15:00',
+        fields: {'external_source': 'ics', 'subscription_id': 9},
+      );
+      await engine.run(fresh: true);
+      final editor = editorOf(copyOf: await heldRow(id));
+      await editor.open();
+      expect(editor.draft.visibility, 'private');
+      expect(editor.draft.title, 'Spiel');
+
+      server.subscriptions.last['shared'] = true;
+      await editor.open();
+      expect(editor.draft.visibility, 'all');
+    });
+
+    test('the place comes along in one line, a link unchanged', () async {
+      Future<String> copied(String place) async {
+        final id = server.addEvent(
+          'Spiel',
+          '2026-12-05T15:00',
+          fields: {'location': place},
+        );
+        await engine.run(fresh: true);
+        final editor = editorOf(copyOf: await heldRow(id));
+        await editor.open();
+        return editor.draft.location;
+      }
+
+      expect(
+        await copied('Halle\\, Ring 7\n50667 Köln'),
+        'Halle, Ring 7, 50667 Köln',
+      );
+      expect(
+        await copied('Raum 3\nhttps://meet.example/a;b'),
+        'Raum 3 https://meet.example/a;b',
+      );
+    });
+
+    test('without a connection what the device holds has to do', () async {
+      final id = await file({
+        'title': 'Zahnarzt',
+        'start_datetime': '2026-12-03T09:00',
+        'end_datetime': '2026-12-03T10:00',
+      });
+      final row = await heldRow(id);
+      server.offline = true;
+      final editor = editorOf(copyOf: row);
+      await editor.open();
+      expect(editor.draft.title, 'Zahnarzt');
+      expect(editor.draft.start, at(2026, 12, 3, 9));
+    });
+  });
+
+  group('Vorgaben eines Kalenders', () {
+    int calendar(List<int> people, String visibility) {
+      server.localCalendars.add({
+        'id': 7,
+        'name': 'Eltern',
+        'color': '#34C759',
+        'is_default': false,
+        'sort_order': 1,
+        'default_visibility': visibility,
+        'default_assignee_user_ids': people,
+      });
+      return 7;
+    }
+
+    test('come with the choice of the calendar and go with another', () async {
+      final parents = calendar([2], 'assignees');
+      await engine.run();
+      final editor = editorOf(
+        day: '2026-12-03',
+        defaults: const EventDefaults(assignMe: true),
+        me: 1,
+      );
+      await editor.open();
+      expect(editor.draft.assignees, [1]);
+
+      editor.edit((d) => d.withCalendar(parents));
+      expect(editor.draft.assignees, [2]);
+      expect(editor.draft.visibility, 'assignees');
+
+      editor.edit((d) => d.withCalendar(1));
+      expect(editor.draft.assignees, [1]);
+      expect(editor.draft.visibility, 'all');
+    });
+
+    test('leave alone what the person chose', () async {
+      final parents = calendar([2], 'assignees');
+      await engine.run();
+      final editor = editorOf(day: '2026-12-03');
+      await editor.open();
+      editor
+        ..edit((d) => d.copyWith(assignees: [1]))
+        ..edit((d) => d.copyWith(visibility: 'private'))
+        ..edit((d) => d.withCalendar(parents));
+      expect(editor.draft.assignees, [1]);
+      expect(editor.draft.visibility, 'private');
+    });
+
+    test('do not touch an appointment that exists', () async {
+      final parents = calendar([2], 'private');
+      final id = server.addEvent('Zahnarzt', '2026-12-03T09:00');
+      await engine.run(fresh: true);
+      final editor = editorOf(held: await heldRow(id));
+      await editor.open();
+      editor.edit((d) => d.withCalendar(parents));
+      expect(editor.draft.assignees, isEmpty);
+      expect(editor.draft.visibility, 'all');
+    });
+
+    test(
+      'keep the appointment where its people have a connected calendar',
+      () async {
+        final parents = calendar([2], 'all');
+        server.syncTargets = {
+          'google': [
+            {
+              'id': 'ben@example.com',
+              'summary': 'Ben',
+              'defaultAssigneeUserIds': [2],
+            },
+          ],
+          'caldav': <Map<String, dynamic>>[],
+          'outlook': <Map<String, dynamic>>[],
+        };
+        await engine.run();
+        final editor = editorOf(day: '2026-12-03');
+        await editor.open();
+        editor.edit((d) => d.withCalendar(parents));
+        expect(editor.draft.assignees, [2]);
+        expect(editor.draft.target, const LocalTarget());
+      },
+    );
+  });
+
+  group('Ein Wochentag im Monat', () {
+    test('moves along with the start', () async {
+      await engine.run();
+      final editor = editorOf(day: '2026-12-17');
+      await editor.open();
+      expect(editor.data!.offersMonthWeekday, isTrue);
+      editor
+        ..edit(
+          (d) => d.copyWith(
+            title: 'Stammtisch',
+            repeat: const RuleRepeat(
+              RepeatFreq.monthly,
+              nth: MonthWeekday(3, 'TH'),
+            ),
+          ),
+        )
+        ..edit((d) => withStart(d, at(2026, 12, 8, 19)));
+      expect(ruleOf(editor.draft.repeat), 'FREQ=MONTHLY;BYDAY=2TU');
+      await editor.save(confirm: yes);
+      expect(await shown('2026-12-01', '2027-02-28'), [
+        '2026-12-08T19:00 Stammtisch',
+        '2027-01-12T19:00 Stammtisch',
+        '2027-02-09T19:00 Stammtisch',
+      ]);
+    });
+
+    test('is not offered by an older server, nor is the thin band', () async {
+      server.version = '2.95.0';
+      await engine.run();
+      final editor = editorOf(day: '2026-12-17');
+      await editor.open();
+      expect(editor.data!.offersMonthWeekday, isFalse);
+      expect(editor.data!.offersMarker, isFalse);
+    });
+  });
 
   group('Sync-Ziel', () {
     const familie = 'http://dav.test/anna/familie/';
@@ -246,6 +480,33 @@ void main() {
       expect(body['target_caldav_account_id'], 4);
       expect(body['target_caldav_calendar_url'], familie);
       expect(body.containsKey('local_calendar_id'), isFalse);
+    });
+
+    test('opened for somebody it starts with them and their calendar, not '
+        'with the own default; for nobody with nobody', () async {
+      offer();
+      await engine.run();
+      final editor = editorOf(
+        day: '2026-12-03',
+        people: [1, 99],
+        defaults: const EventDefaults(assignMe: true),
+        me: 2,
+      );
+      await editor.open();
+      // 99 is not in the household.
+      expect(editor.draft.assignees, [1]);
+      expect(editor.draft.target, const GoogleTarget('ada@example.com'));
+      expect(editor.dirty, isFalse);
+
+      final family = editorOf(
+        day: '2026-12-03',
+        people: const [],
+        defaults: const EventDefaults(assignMe: true),
+        me: 2,
+      );
+      await family.open();
+      expect(family.draft.assignees, isEmpty);
+      expect(family.draft.target, const LocalTarget());
     });
 
     test('changing the people changes it, until the person chooses', () async {
@@ -2010,6 +2271,16 @@ void main() {
             mime: 'image/gif',
           ),
         ),
+        isNull,
+      );
+      // OpenDocument only where the server takes it.
+      const odt = SharedFile(path: '/x/plan.odt', name: 'plan.odt', size: 3);
+      expect(
+        attachmentFault(odt, types: attachmentTypes(openDocument: false)),
+        AttachmentFault.type,
+      );
+      expect(
+        attachmentFault(odt, types: attachmentTypes(openDocument: true)),
         isNull,
       );
       // A photo without a name of its own is called after its path.

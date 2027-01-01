@@ -38,8 +38,8 @@ ben DELETE /budget/categories/{garden}
 # Repeated bookings.
 ben POST /budget {"title":"Abo","amount":-3,"date":"{month}-01","is_recurring":true,"recurrence_interval":"monthly","recurrence_interval_count":0} !400
 ben POST /budget {"title":"Abo","amount":-3,"date":"{month}-01","is_recurring":true,"recurrence_interval":"nie"} !400
-ben POST /budget {"title":"Miete","amount":-950,"date":"{month}-03","category":"housing","is_recurring":true,"recurrence_interval":"monthly"} > rent
-ben PUT /budget/{rent}/series {"start_date":"{month-1}-03"} !
+ben POST /budget {"title":"Miete","amount":-950,"date":"{month-1}-03","category":"housing","is_recurring":true,"recurrence_interval":"monthly"} > rent
+ben PUT /budget/{rent}/series {"start_date":"{month-2}-03"} !
 ben PUT /budget/{rent}/series {"title":"{x201}"} !400
 ben PUT /budget/{rent}/series {"subcategory":"keine"} !
 # To a category without subcategories: named empty it goes, left out not.
@@ -95,9 +95,33 @@ ben POST /budget/subscriptions/{paper}/renew
 ben PUT /budget/subscriptions/{paper} {"occurrence_count":1} !400
 ada POST /budget/subscriptions {"name":"Strom","amount":80,"currency":"EUR","billing_cycle":"monthly","next_payment_date":"{today+3}","visibility":"private"} > power
 ben PUT /budget/subscriptions/{power} {"name":"Meins"} !
+# Their payments due before they were entered, since 2.104.
+ben POST /budget/subscriptions {"name":"Tag","amount":5,"currency":"EUR","billing_cycle":"daily","next_payment_date":"{today+1}","end_type":"after_count","occurrence_count":2} > daily
+ben POST /budget/subscriptions/{daily}/history/preview {"from":"{today-1}","to":"{today-3}","amount":5,"currency":"EUR"} !400
+ben POST /budget/subscriptions/{daily}/history/preview {"from":"1899-12-31","to":"{today-3}","amount":5,"currency":"EUR"} !400
+ben POST /budget/subscriptions/{daily}/history/preview {"from":"{today-1}","to":"{today}","amount":5,"currency":"EUR"} !400
+ben POST /budget/subscriptions/{daily}/history/preview {"from":"2000-01-01","to":"{today-1}","amount":5,"currency":"EUR"} !400
+ben POST /budget/subscriptions/{daily}/history/preview {"from":"{today-3}","to":"{today-1}","amount":5,"currency":"USD"} !409
+ben POST /budget/subscriptions/{daily}/history {"from":"{today-3}","to":"{today-1}","amount":5,"currency":"EUR","booking_currency":"EUR","account_id":null,"rows":[{"date":"{today-3}","status":"paid","shown":"new","counted":false},{"date":"{today-2}","status":"paid","shown":"new","counted":false},{"date":"{today-1}","status":"paid","shown":"new","counted":false}]} !400
+ben POST /budget/subscriptions/{daily}/history {"from":"{today-2}","to":"{today-1}","amount":5,"currency":"EUR","booking_currency":"EUR","account_id":null,"rows":[{"date":"{today-2}","status":"paid","shown":"similar","counted":false},{"date":"{today-1}","status":"skip","shown":"new","counted":false}]} !409
+ben POST /budget/subscriptions/{daily}/history {"from":"{today-2}","to":"{today-1}","amount":5,"currency":"EUR","booking_currency":"EUR","account_id":null,"rows":[{"date":"{today-1}","status":"skip","shown":"new","counted":false}]} !409
+ben PUT /budget/subscriptions/{daily} {"book_expense":false}
+ben POST /budget/subscriptions/{daily}/history/preview {"from":"{today-3}","to":"{today-1}","amount":5,"currency":"EUR"} !409
+ben POST /budget/subscriptions/{power}/history/preview {"from":"{today-3}","to":"{today-1}","amount":5,"currency":"EUR"} !
+ben POST /budget/subscriptions/987654/history/preview {"from":"{today-3}","to":"{today-1}","amount":5,"currency":"EUR"} !
+ben POST /budget/accounts {"name":"Abo in Franken","type":"checking","starting_balance":0,"currency":"CHF"} > franc
+ben POST /budget/subscriptions {"name":"Cloud","amount":5,"currency":"XTS","billing_cycle":"daily","next_payment_date":"{today+1}"} > cloud
+ben PUT /budget/subscriptions/{cloud} {"account_id":"{franc}"} !409
+ben POST /budget/subscriptions {"name":"Wolke","amount":5,"currency":"XTS","billing_cycle":"daily","next_payment_date":"{today+1}","account_id":"{franc}"} > waits
+ben POST /budget/subscriptions/{waits}/renew {"due_date":"{today+1}"} !409
 # Plans.
 ben PUT /budget/plans/keine {"amount":10} !400
 ben PUT /budget/plans/food {"amount":0} !400
+# The end of a series.
+ben POST /budget {"title":"Kurs","amount":-20,"date":"{month}-10","category":"food","is_recurring":true,"end_date":"{month}-09"} !400
+ben POST /budget {"title":"Kurs","amount":-20,"date":"{month}-10","category":"food","is_recurring":true} > course
+ben PUT /budget/{course}/series {"end_date":"{month}-09"} !400
+ben PUT /budget/{course} {"end_date":"{month}-09"} !400
 # Shared expenses.
 admin PATCH /auth/me/profile {"email":"ada@example.org"}
 ben POST /split-expenses/groups {"name":"Reise","type":"household","default_currency":"EUR"} > trip
@@ -118,3 +142,20 @@ ben DELETE /split-expenses/expenses/{food} !
 ben POST /split-expenses/groups/{trip}/settlements {"payer_id":1,"payee_id":2,"amount":"1.00","currency":"EUR"} !
 ben POST /split-expenses/groups/{trip}/members {"user_id":1} !
 ben GET /split-expenses/groups/{trip}/expenses
+# Sharing a new entry, and the income of a payment.
+ben POST /budget {"title":"Pizza","amount":-24,"date":"{today}","category":"food","split":{"group_id":"{trip}","payer_id":2,"split_method":"equal","participants":[2]}} !409
+ben POST /split-expenses/groups/{trip}/unarchive
+ben POST /budget {"title":"Pizza","amount":24,"date":"{today}","category":"Erwerbseinkommen","split":{"group_id":"{trip}","payer_id":2,"split_method":"equal","participants":[2]}} !400
+ben POST /budget {"title":"Pizza","amount":-24,"date":"{today}","category":"food","split":{"group_id":"{trip}","payer_id":2,"split_method":"equal","participants":[2,99]}} !400
+ben POST /budget {"title":"Pizza","amount":-24,"date":"{today}","category":"food","split":{"group_id":"{trip}","payer_id":2,"split_method":"exact","participants":[2],"splits":[{"user_id":2,"amount":"20.00"}]}} !400
+ben GET /budget?q=pizza
+ben POST /split-expenses/groups/{trip}/members {"user_id":1}
+ben POST /split-expenses/groups/{trip}/settlements {"payer_id":1,"payee_id":2,"amount":"1.00","currency":"EUR"} > one
+ben POST /split-expenses/groups/{trip}/settlements/{one}/budget-income {"owner_id":1} !400
+ben POST /split-expenses/groups/{trip}/settlements/{one}/budget-income {"account_id":999} !400
+ben POST /split-expenses/groups/{trip}/settlements/{one}/budget-income {"category":"food"} !400
+ben POST /split-expenses/groups/{trip}/settlements/{one}/budget-income {}
+ben POST /split-expenses/groups/{trip}/settlements/{one}/budget-income {} !409
+ben POST /split-expenses/groups/{trip}/settlements/{one}/reverse {}
+ben POST /split-expenses/groups/{trip}/settlements/{one}/budget-income {} !409
+ben GET /split-expenses/groups/99/export?format=csv !404

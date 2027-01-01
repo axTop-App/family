@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/areas/area_providers.dart';
 import '../../core/auth/auth_controller.dart';
+import '../../core/meals/meal_reminder.dart';
 import '../../core/meals/meal_writer.dart';
 import '../../core/meals/meals.dart';
 import '../../core/meals/meals_held.dart';
@@ -16,7 +17,11 @@ import '../../core/time/household_time.dart';
 import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
 import '../recipes/recipes_providers.dart'
-    show recipeListsProvider, recipeMealLabel, recipeUndoTime;
+    show
+        nothingTransferredText,
+        recipeListsProvider,
+        recipeMealLabel,
+        recipeUndoTime;
 
 /// The meals the household shows, as the last sync read them.
 final mealTypesShownProvider = StreamProvider<List<String>>((ref) {
@@ -72,6 +77,27 @@ final mealWriterProvider = Provider<MealWriter?>((ref) {
   );
 });
 
+/// Whether the server knows times of meals and reminds of them: a meal the
+/// device holds tells, else the server's version.
+final mealTimesProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final named = ref.watch(
+    mealsHeldProvider.select(
+      (held) => held?.week?.meals.any((meal) => meal.namesTimes) ?? false,
+    ),
+  );
+  if (named) return true;
+  return await ref.watch(mealWriterProvider)?.offersTimes() ?? false;
+});
+
+/// The signed-in person's reminder of a meal, asked for when the meal is
+/// looked at.
+final mealReminderProvider = FutureProvider.autoDispose
+    .family<MealReminder?, int>(
+      (ref, meal) async =>
+          await ref.watch(mealWriterProvider)?.readReminder(meal),
+      retry: (_, _) => null,
+    );
+
 String mealFailureText(AppLocalizations l, MealFailure failure) =>
     switch (failure) {
       MealFailure.offline => l.noteFailOffline,
@@ -84,6 +110,7 @@ String mealFailureText(AppLocalizations l, MealFailure failure) =>
       MealFailure.gone => l.mealsFailGone,
       MealFailure.listGone => l.recipeFailListGone,
       MealFailure.recipeGone => l.recipeFailGone,
+      MealFailure.dayTaken => l.mealsFailDayTaken,
       MealFailure.invalid => l.recipeFailInvalid,
       MealFailure.tooLarge => l.kitchenTransferTooLarge(
         '$kitchenHandoverLimit',
@@ -212,9 +239,12 @@ Future<void> mealsToShopping(
   }
   if (result.added.isEmpty && result.raised.isEmpty) {
     say(
-      result.skipped > 0
-          ? l.recipeTransferAllPresent
-          : l.mealsNothingToTransfer,
+      nothingTransferredText(
+        l,
+        skipped: result.skipped,
+        usual: result.usual,
+        none: l.mealsNothingToTransfer,
+      ),
     );
     return;
   }
@@ -255,6 +285,7 @@ String mealTransferText(
     l.recipeTransferred(transfer.added.length, list),
   if (transfer.raised.isNotEmpty) l.mealTransferRaised(transfer.raised.length),
   if (transfer.skipped > 0) l.recipeTransferSkipped(transfer.skipped),
+  if (transfer.usual > 0) l.kitchenTransferUsualSkipped(transfer.usual),
 ].join(' ');
 
 /// What taking [transfer] back did.
@@ -301,7 +332,7 @@ final todayMealsProvider = Provider<List<Meal>>((ref) {
   if (week == null) return const [];
   final today = dayKey(householdToday(ref.watch(householdZoneProvider).value));
   final shown = ref.watch(mealTypesShownProvider).value ?? mealTypes;
-  return [for (final type in shown) ...week.at(today, type)];
+  return week.on(today, shown);
 });
 
 /// The recipes planned in the week the device holds.

@@ -159,6 +159,25 @@ void main() {
       expect(labTrend(reports, 'Vitamin D'), isEmpty);
     });
 
+    test('a value stands on its reference, which is in the same place for '
+        'all', () {
+      expect(labPosition(15.5, 13.5, 17.5), (from: 0.25, to: 0.75, point: 0.5));
+      expect(labPosition(13.5, 13.5, 17.5)!.point, 0.25);
+      expect(labPosition(99, 13.5, 17.5)!.point, 0.96);
+      expect(labPosition(-99, 13.5, 17.5)!.point, 0.04);
+      expect(labPosition(80, null, 160), (from: 0.0, to: 0.75, point: 0.375));
+      expect(labPosition(40, 20, null), (from: 0.25, to: 1.0, point: 0.5));
+      for (final none in [
+        labPosition(null, 1, 2),
+        labPosition(1, null, null),
+        labPosition(1, 2, 2),
+        labPosition(1, null, 0),
+        labPosition(1, 0, null),
+      ]) {
+        expect(none, isNull);
+      }
+    });
+
     test('a new report takes its values along, a changed one clears', () {
       const draft = LabReportDraft(
         reportDate: '2026-12-13',
@@ -409,6 +428,16 @@ void main() {
         findsOneWidget,
       );
       expect(inside('lab result 4', find.text('–')), findsOneWidget);
+      // Where a value stands on its reference; none without one.
+      LabRangeBar bar(int id) =>
+          tester.widget(find.byKey(ValueKey('lab range $id')));
+      expect(bar(2).position.point, closeTo(168 / 160 * 0.75, 0.001));
+      expect(bar(2).color, isNot(bar(1).color));
+      expect(
+        tester.getSize(find.byKey(const ValueKey('lab range 2'))).width,
+        240,
+      );
+      expect(find.byKey(const ValueKey('lab range 4')), findsNothing);
       expect(find.byKey(const ValueKey('lab result 6')), findsNothing);
 
       await tester.tap(find.text('02.06.'));

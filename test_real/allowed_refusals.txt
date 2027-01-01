@@ -3,3 +3,11 @@
 
 # --- Zufällige Werte des echten Servers, im Nachbau fest ---
 POST /split-expenses/groups/:p/guests *avatar_color value? # Ein Gast bekommt eine gewürfelte Farbe.
+
+# --- Inhalte einer fremden Webseite; verglichen wird nur die Form ---
+POST /recipes/from-url data.title value? # Kommt von der Rezeptseite im Netz; der Nachbau kennt nur ihre Form.
+POST /recipes/from-url data.preparation value? # Kommt von der Rezeptseite im Netz; der Nachbau kennt nur ihre Form.
+POST /recipes/from-url data.ingredients length? # Kommt von der Rezeptseite im Netz; der Nachbau kennt nur ihre Form.
+POST /recipes/from-url data.ingredients[].name value? # Kommt von der Rezeptseite im Netz; der Nachbau kennt nur ihre Form.
+POST /recipes/from-url data.ingredients[].category value? # Kommt von der Rezeptseite im Netz; der Nachbau kennt nur ihre Form.
+POST /recipes/from-url data.image_data value? # Kommt von der Rezeptseite im Netz; der Nachbau kennt nur ihre Form.

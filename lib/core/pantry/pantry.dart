@@ -59,6 +59,7 @@ class PantryItem {
     this.locationName,
     this.category = pantryDefaultCategory,
     this.expiresOn,
+    this.purchasedOn,
     this.minQuantity,
     this.notes,
     this.productId,
@@ -75,6 +76,10 @@ class PantryItem {
 
   /// Best before, `YYYY-MM-DD`; `null` where it keeps.
   final String? expiresOn;
+
+  /// The day it was bought, `YYYY-MM-DD`; `null` where nobody said, and
+  /// from servers before v2.104.0.
+  final String? purchasedOn;
 
   /// The product's minimum, which the server sends along.
   final double? minQuantity;
@@ -99,6 +104,7 @@ class PantryItem {
       locationName: _text(row['location_name']),
       category: _text(row['category']) ?? pantryDefaultCategory,
       expiresOn: _text(row['expires_on']),
+      purchasedOn: _text(row['purchased_on']),
       minQuantity: _number(row['min_quantity']),
       notes: _text(row['notes']),
       productId: row['product_id'] is int ? row['product_id'] as int : null,
@@ -157,6 +163,24 @@ class PantryProduct {
   /// not say.
   final int matchCount;
   final List<PantryItem> batches;
+
+  /// The product with only [batches] of it.
+  PantryProduct withBatches(List<PantryItem> batches) => PantryProduct(
+    id: id,
+    name: name,
+    unit: unit,
+    category: category,
+    minQuantity: minQuantity,
+    matchCount: matchCount,
+    batches: batches,
+  );
+
+  /// The products this one can go into: the server adds up only what is in
+  /// the same unit.
+  List<PantryProduct> mergeTargets(PantryStock stock) => [
+    for (final other in stock.products)
+      if (other.id > 0 && other.id != id && other.unit == unit) other,
+  ];
 
   double get total => batches.fold(0, (sum, item) => sum + item.quantity);
 
@@ -301,8 +325,17 @@ class PantryStock {
 
 /// Days from [today] to the best-before date of [item]: negative when it
 /// is past; `null` without a date.
-int? pantryDaysLeft(PantryItem item, DateTime today) {
-  final date = item.expiresOn;
+int? pantryDaysLeft(PantryItem item, DateTime today) =>
+    _daysTo(item.expiresOn, today);
+
+/// How many days ago [item] was bought; `null` without a date.
+int? pantryDaysSinceBought(PantryItem item, DateTime today) =>
+    switch (_daysTo(item.purchasedOn, today)) {
+      final days? => -days,
+      null => null,
+    };
+
+int? _daysTo(String? date, DateTime today) {
   if (date == null || date.length < 10) return null;
   final day = DateTime.utc(
     int.parse(date.substring(0, 4)),

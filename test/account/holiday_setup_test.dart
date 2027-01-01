@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:yuvomi_mobile/core/account/own_account.dart' show ownColors;
 import 'package:yuvomi_mobile/core/admin/admin_unlock.dart';
 import 'package:yuvomi_mobile/features/admin/holiday_setup_screen.dart';
 
@@ -157,5 +158,196 @@ void main() {
     );
     expect(find.text('Germany'), findsOneWidget);
     expect(app.server.holidayCountry, isNull);
+  });
+
+  group('further regions', () {
+    Map<String, dynamic> region(
+      String country, {
+      String? subdivision,
+      String color = '#0066CC',
+    }) => {
+      'country': country,
+      'subdivision': subdivision,
+      'group': null,
+      'color': color,
+    };
+
+    Future<void> tapText(WidgetTester tester, String text) async {
+      await tester.ensureVisible(find.text(text).last);
+      await tester.tap(find.text(text).last);
+      await app.settle(tester);
+    }
+
+    TextButton addButton(WidgetTester tester) => tester.widget<TextButton>(
+      find.ancestor(
+        of: find.text('Region hinzufügen'),
+        matching: find.bySubtype<TextButton>(),
+      ),
+    );
+
+    testWidgets('a region is added with a colour none has yet and saved with '
+        'the rest', (tester) async {
+      app.server
+        ..holidayCountry = 'DE'
+        ..holidaySubdivision = 'DE-NW';
+      await show(tester);
+      expect(find.text('Keine weiteren Regionen hinzugefügt.'), findsOne);
+
+      await tapText(tester, 'Region hinzufügen');
+      expect(find.text('Feiertagsregion hinzufügen'), findsOneWidget);
+      await tapText(tester, 'Übernehmen');
+      expect(find.text('Bitte zuerst ein Land auswählen.'), findsOneWidget);
+      await pick(tester, 'Land auswählen', 'Germany');
+      await pick(tester, 'Ganzes Land', 'Bayern');
+      await tapText(tester, 'Übernehmen');
+
+      expect(find.text('Germany · Bayern'), findsOneWidget);
+      expect(app.server.holidayExtraRegions, isEmpty);
+      await save(tester);
+      expect(app.server.holidayExtraRegions, [
+        region('DE', subdivision: 'DE-BY', color: ownColors.first),
+      ]);
+      expect(app.server.holidaySyncs, 1);
+    });
+
+    testWidgets('the same place is not taken twice', (tester) async {
+      app.server
+        ..holidayCountry = 'DE'
+        ..holidayExtraRegions = [region('AU')];
+      await show(tester);
+
+      await tapText(tester, 'Region hinzufügen');
+      await pick(tester, 'Land auswählen', 'Germany');
+      await tapText(tester, 'Übernehmen');
+      expect(
+        find.text('Diese Region ist bereits hinzugefügt.'),
+        findsOneWidget,
+      );
+      await pick(tester, 'Germany', 'Australia');
+      await tapText(tester, 'Übernehmen');
+      expect(
+        find.text('Diese Region ist bereits hinzugefügt.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a region changes its colour and goes again', (tester) async {
+      app.server
+        ..holidayCountry = 'DE'
+        ..holidayExtraRegions = [
+          region('AU'),
+          region('DE', subdivision: 'DE-BY'),
+        ];
+      await show(tester);
+
+      await tapText(tester, 'Germany · Bayern');
+      expect(find.text('Feiertagsregion bearbeiten'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Farbe 3'));
+      await app.settle(tester);
+      await tapText(tester, 'Übernehmen');
+      await tester.tap(find.byTooltip('Australia entfernen'));
+      await app.settle(tester);
+      await save(tester);
+
+      expect(app.server.holidayExtraRegions, [
+        region('DE', subdivision: 'DE-BY', color: ownColors[2]),
+      ]);
+    });
+
+    testWidgets('without a first country none can follow, but the ones there '
+        'stay and are fetched', (tester) async {
+      app.server
+        ..holidayCountry = 'DE'
+        ..holidayExtraRegions = [region('BE')];
+      await show(tester);
+      await pick(tester, 'Germany', 'Keine Feiertage');
+
+      expect(addButton(tester).onPressed, isNull);
+      expect(find.text('Wähle zuerst oben ein Land aus.'), findsOneWidget);
+      await save(tester);
+      expect(app.server.holidayExtraRegions, [region('BE')]);
+      expect(app.server.holidaySyncs, 1);
+    });
+
+    testWidgets('more than nine are not offered', (tester) async {
+      app.server
+        ..holidayCountry = 'DE'
+        ..holidayExtraRegions = [
+          for (final c in ['AT', 'BE', 'CH', 'CZ', 'FR', 'IT', 'LU', 'NL'])
+            region(c),
+        ];
+      await show(tester);
+      expect(addButton(tester).onPressed, isNotNull);
+
+      await tapText(tester, 'Region hinzufügen');
+      await pick(tester, 'Land auswählen', 'Australia');
+      await tapText(tester, 'Übernehmen');
+      expect(addButton(tester).onPressed, isNull);
+      expect(
+        find.text('Du kannst höchstens 9 weitere Regionen hinzufügen.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('school holidays can be on while one of the places has any', (
+      tester,
+    ) async {
+      app.server
+        ..holidayCountry = 'AU'
+        ..holidayShowSchool = true
+        ..holidayExtraRegions = [region('BE')];
+      await show(tester);
+      expect(switchOf(tester, 'Schulferien zeigen').onChanged, isNotNull);
+
+      await tester.tap(find.byTooltip('Belgium entfernen'));
+      await app.settle(tester);
+      expect(switchOf(tester, 'Schulferien zeigen').value, isFalse);
+      expect(switchOf(tester, 'Schulferien zeigen').onChanged, isNull);
+    });
+
+    testWidgets('a server that knows none is not asked for any', (
+      tester,
+    ) async {
+      app.server
+        ..version = '2.95.0'
+        ..holidayCountry = 'DE';
+      await show(tester);
+      expect(find.text('Weitere Regionen'), findsNothing);
+      expect(app.server.holidayExtraRegions, isEmpty);
+      await save(tester);
+      expect(
+        find.text('Gespeichert. Die Feiertage sind abgerufen.'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  testWidgets('school holidays of a country with regions ask for one', (
+    tester,
+  ) async {
+    final hint = find.textContaining('Ohne Region erscheinen nur Schulferien');
+    app.server
+      ..holidayCountry = 'DE'
+      ..holidayShowSchool = true;
+    await show(tester);
+    expect(hint, findsOneWidget);
+    await pick(tester, 'Ganzes Land', 'Bayern');
+    expect(hint, findsNothing);
+    await pick(tester, 'Germany', 'Belgium');
+    expect(hint, findsOneWidget);
+    await pick(tester, 'Keine Gruppe', 'French community');
+    expect(hint, findsNothing);
+  });
+
+  testWidgets('a fetch that did not get everything says so', (tester) async {
+    app.server
+      ..holidayCountry = 'DE'
+      ..holidaySyncIncomplete = true;
+    await show(tester);
+    await save(tester);
+    expect(
+      find.textContaining('Nicht alle Feiertage konnten geladen werden.'),
+      findsOneWidget,
+    );
   });
 }

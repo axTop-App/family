@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/calendar/repeat.dart';
@@ -19,6 +20,7 @@ String describeEventRepeat(AppLocalizations l, Repeat repeat) {
       :final interval,
       :final days,
       :final lastDay,
+      :final nth,
       :final until,
       :final count,
     ):
@@ -29,7 +31,10 @@ String describeEventRepeat(AppLocalizations l, Repeat repeat) {
             : l.taskRepeatFreq(freq.name),
         if (freq == RepeatFreq.weekly && days.isNotEmpty)
           '(${days.map(l.taskRepeatDay).join(', ')})',
-        if (freq == RepeatFreq.monthly && lastDay) '(${l.taskRepeatLastDay})',
+        if (freq == RepeatFreq.monthly && lastDay)
+          '(${l.taskRepeatLastDay})'
+        else if (freq == RepeatFreq.monthly && nth != null)
+          '(${l.eventRepeatNth(nth.key)})',
       ];
       var text = parts.join(' ');
       final end = parseDay(until);
@@ -52,8 +57,10 @@ class EventRepeatSheet extends StatefulWidget {
     super.key,
     required this.repeat,
     required this.startDay,
+    String? ruleDay,
+    this.offersMonthWeekday = false,
     this.offersNone = true,
-  });
+  }) : ruleDay = ruleDay ?? startDay;
 
   /// What the appointment has now; a foreign rule is never handed in.
   final Repeat repeat;
@@ -61,6 +68,13 @@ class EventRepeatSheet extends StatefulWidget {
   /// The first day of the series, `YYYY-MM-DD`: its weekday counts where
   /// none is chosen, and the end cannot lie before it.
   final String startDay;
+
+  /// The day of the start on the clock of the household, `YYYY-MM-DD`:
+  /// there the weekdays of the month are counted.
+  final String ruleDay;
+
+  /// Whether the server repeats on a weekday of the month.
+  final bool offersMonthWeekday;
 
   /// Whether "Keine Wiederholung" may be chosen.
   final bool offersNone;
@@ -82,6 +96,11 @@ class _EventRepeatSheetState extends State<EventRepeatSheet> {
   late final _count = TextEditingController(text: '${_initial?.count ?? 10}');
   late List<String> _days = _initial?.days ?? const [];
   late bool _lastDay = _initial?.lastDay ?? false;
+  late bool _onWeekday = _initial?.nth != null;
+  late MonthWeekday _nth =
+      _initial?.nth ??
+      monthWeekdayOf(widget.ruleDay) ??
+      const MonthWeekday(1, 'MO');
   late String? _until = _initial?.until;
   late _End _end = _initial?.count != null
       ? _End.count
@@ -140,10 +159,103 @@ class _EventRepeatSheetState extends State<EventRepeatSheet> {
         interval: _every!,
         days: freq == RepeatFreq.weekly ? _days : const [],
         lastDay: freq == RepeatFreq.monthly && _lastDay,
+        nth: freq == RepeatFreq.monthly && _onWeekday ? _nth : null,
         until: _end == _End.until ? _until : null,
         count: _end == _End.count ? _times : null,
       ),
     );
+  }
+
+  /// The choice of the weekday of the month, and the first appointment
+  /// where that is not the day of the start.
+  List<Widget> _monthWeekday(TextStyle? muted) {
+    final l = context.l10n;
+    // 1 January 2024 was a Monday.
+    String dayName(String day) =>
+        DateFormat.EEEE(l.localeName)
+            .format(DateTime(2024, 1, 1 + repeatDays.indexOf(day)));
+    final start = parseDay(widget.ruleDay);
+    final first = firstMonthWeekday(widget.ruleDay, _nth, _every ?? 1);
+    final begins = first == widget.ruleDay ? null : parseDay(first);
+    return [
+      SwitchListTile(
+        key: const ValueKey('repeat month weekday'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(l.eventRepeatNthLabel),
+        value: _onWeekday,
+        onChanged: (on) => setState(() {
+          _onWeekday = on;
+          if (on) _lastDay = false;
+        }),
+      ),
+      if (_onWeekday) ...[
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: DropdownButtonFormField<int>(
+                key: ValueKey('repeat ordinal ${_nth.day}'),
+                initialValue: _nth.ordinal,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: l.eventRepeatNthOrdinal,
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  for (final ordinal in monthOrdinals)
+                    DropdownMenuItem(
+                      value: ordinal,
+                      child: Text(
+                        l.eventRepeatNth(MonthWeekday(ordinal, _nth.day).key),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (ordinal) => setState(
+                  () => _nth = MonthWeekday(ordinal ?? _nth.ordinal, _nth.day),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: DropdownButtonFormField<String>(
+                key: const ValueKey('repeat weekday'),
+                initialValue: _nth.day,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: l.eventRepeatNthWeekday,
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  for (final day in repeatDays)
+                    DropdownMenuItem(
+                      value: day,
+                      child: Text(
+                        dayName(day),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (day) => setState(
+                  () => _nth = MonthWeekday(_nth.ordinal, day ?? _nth.day),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (start != null && begins != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              l.eventRepeatNthFirst(numericDate(start), numericDate(begins)),
+              key: const ValueKey('repeat first'),
+              style: muted,
+            ),
+          ),
+      ],
+    ];
   }
 
   @override
@@ -241,7 +353,7 @@ class _EventRepeatSheetState extends State<EventRepeatSheet> {
                     ],
                   ),
                 ],
-                if (freq == RepeatFreq.monthly)
+                if (freq == RepeatFreq.monthly) ...[
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(l.taskRepeatLastDay),
@@ -249,8 +361,13 @@ class _EventRepeatSheetState extends State<EventRepeatSheet> {
                         ? Text(l.eventRepeatLastDayHint, style: muted)
                         : null,
                     value: _lastDay,
-                    onChanged: (on) => setState(() => _lastDay = on),
+                    onChanged: (on) => setState(() {
+                      _lastDay = on;
+                      if (on) _onWeekday = false;
+                    }),
                   ),
+                  if (widget.offersMonthWeekday) ..._monthWeekday(muted),
+                ],
                 const SizedBox(height: 16),
                 Text(l.taskRepeatEnds, style: theme.textTheme.labelLarge),
                 const SizedBox(height: 8),

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/notes/note_format.dart';
 import '../../core/notes/notes.dart';
 import '../../core/widgets/common.dart';
-import '../calendar/calendar_links.dart';
+import '../../core/places/place.dart';
 import '../notes/note_format_bar.dart';
 import '../notes/note_markdown_view.dart';
 
@@ -20,6 +20,7 @@ class TaskDescription extends StatelessWidget {
     required this.writing,
     required this.editable,
     required this.canCheck,
+    this.canCheckDeep = true,
     required this.onWrite,
     required this.onCheck,
     required this.onFormat,
@@ -41,6 +42,9 @@ class TaskDescription extends StatelessWidget {
   /// The account may tick an entry: it may write tasks. A lock on the task
   /// does not stand in the way.
   final bool canCheck;
+
+  /// Also the entries further in, which only a newer server ticks.
+  final bool canCheckDeep;
 
   /// The person asks for the field.
   final VoidCallback onWrite;
@@ -93,6 +97,7 @@ class TaskDescription extends StatelessWidget {
             child: NoteMarkdown(
               content: stored,
               canCheck: canCheck,
+              canCheckDeep: canCheckDeep,
               onCheck: onCheck,
               open: open,
               inset: 0,

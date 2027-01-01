@@ -22,3 +22,9 @@ ben DELETE /notes/categories/{house}
 ben GET /notes
 ben DELETE /notes/{pack}
 ben GET /notes
+# An entry set in further than three spaces, since v2.104.0.
+ben POST /notes {"content":"- [ ] Koffer\n    - [ ] Hemd\n\t\t- [x] Knopf"} > far
+ben PATCH /notes/{far}/check {"line":1,"checked":true,"expect":"    - [ ] Hemd"}
+ben PATCH /notes/{far}/check {"line":2,"checked":false}
+ben GET /notes
+ben DELETE /notes/{far}

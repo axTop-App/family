@@ -601,11 +601,11 @@ class _CompareGridState extends State<_CompareGrid> {
           children: [
             for (final h in holidays)
               _chip(
-                h.name,
+                h.title,
                 parseHexColor(h.color ?? '', fallback: muted),
                 semantics: h.school
-                    ? l.scheduleHolidaySchool(h.name)
-                    : l.scheduleHolidayPublic(h.name),
+                    ? l.scheduleHolidaySchool(h.spoken)
+                    : l.scheduleHolidayPublic(h.spoken),
               ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,

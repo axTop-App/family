@@ -18,3 +18,23 @@ ben GET /birthdays/feed
 ben DELETE /birthdays/feed
 ben DELETE /birthdays/{tim}
 ben GET /birthdays
+# Anniversaries and memorial days, and whom a day concerns.
+ben POST /birthdays {"name":"Hochzeit","kind":"anniversary","birth_date":"2017-01-12","person_ids":["{ben}","{ada}"]} > wedding
+ben POST /birthdays {"name":"Opa Karl","kind":"memorial","birth_date":"2020-01-01"} > memorial
+ben POST /birthdays {"name":"Einzug","kind":"other","birth_date":"2000-05-01","year_unknown":true}
+ben POST /birthdays {"name":"Was","kind":"party","birth_date":"2001-05-01"} !400
+ben POST /birthdays {"name":"Was","birth_date":"2001-05-01"} > plain
+ben GET /birthdays
+ben GET /calendar?from={today}&to={today+370}
+ben POST /birthdays {"name":"Nein","kind":"memorial","birth_date":"2020-01-01","name_day":"01-24"} !400
+ben POST /birthdays {"name":"Nein","birth_date":"2020-01-01","person_ids":[99999]} !400
+ben PUT /birthdays/{plain} {"name_day":"01-24"}
+ben PUT /birthdays/{plain} {"kind":"anniversary"}
+ben PUT /birthdays/{plain} {"name_day":"01-24"} !400
+ben PUT /birthdays/{plain} {"kind":"birthday"}
+ben PUT /birthdays/{wedding} {"person_ids":["{ada}"]}
+ben PUT /birthdays/{wedding} {"person_ids":[]}
+ben PUT /birthdays/{wedding} {"notes":"Rom"}
+ben PUT /birthdays/{memorial} {"contact_id":"{lea}"}
+ben PUT /birthdays/{memorial} {"kind":"birthday"} !409
+ben GET /birthdays

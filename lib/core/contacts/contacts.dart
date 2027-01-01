@@ -6,6 +6,13 @@ import '../areas/day_keys.dart';
 /// The name of the area, on the server and in the rows on the device.
 const contactsArea = 'contacts';
 
+/// Where the device keeps how the household names its contacts
+/// (`contact_name_order`, since v2.104.0): [givenNameFirst] or
+/// [familyNameFirst]; missing where the server has no choice.
+const contactNameOrderKey = 'contact_name_order';
+const givenNameFirst = 'given_first';
+const familyNameFirst = 'family_first';
+
 /// How many contacts a run reads one by one for their numbers, addresses
 /// and e-mail addresses.
 const contactDetailsPerRun = 60;
@@ -61,7 +68,7 @@ Map<String, dynamic> contactRowKeeping(
 ) => contactRow(listed, details: held);
 
 class ContactCategory {
-  const ContactCategory({required this.key, this.name, this.color});
+  const ContactCategory({required this.key, this.name, this.color, this.icon});
 
   final String key;
 
@@ -72,6 +79,9 @@ class ContactCategory {
   /// One of the tones of the server ([contactCategoryColors]), or `null`
   /// for none.
   final String? color;
+
+  /// A name of the Lucide set.
+  final String? icon;
 
   /// Whether the name comes from the app, in its language. Once somebody
   /// gives the category a name of their own, that holds in every language.
@@ -84,6 +94,7 @@ class ContactCategory {
       key: key,
       name: _text(row['name']),
       color: _text(row['color']),
+      icon: _text(row['icon']),
     );
   }
 }
@@ -170,6 +181,7 @@ class Contact {
   const Contact({
     required this.id,
     required this.name,
+    this.shownName,
     this.prefix,
     this.firstName,
     this.middleName,
@@ -197,6 +209,10 @@ class Contact {
 
   final int id;
   final String name;
+
+  /// The name in the order the household wants it (`display_name`, since
+  /// v2.104.0); `null` where it is no other than [name].
+  final String? shownName;
 
   /// A title before the name, like "Dr.".
   final String? prefix;
@@ -254,7 +270,14 @@ class Contact {
   /// The number of the member's account, for the picture.
   final int? memberId;
 
-  String get fullName => prefix == null ? name : '$prefix $name';
+  /// The name as shown, with the title: before a name that begins with the
+  /// given one, behind one that begins with the family's.
+  String get fullName => switch ((shownName, prefix)) {
+    (final shown?, null) => shown,
+    (final shown?, final prefix?) => '$shown, $prefix',
+    (null, null) => name,
+    (null, final prefix?) => '$prefix $name',
+  };
 
   /// A row of the area, or `null` for one that is no contact the app can
   /// read. Where the lists are empty, the plain fields of the list count.
@@ -290,6 +313,10 @@ class Contact {
     return Contact(
       id: id,
       name: name,
+      shownName: switch (_text(row['display_name'])) {
+        final shown when shown != name => shown,
+        _ => null,
+      },
       prefix: _text(row['name_prefix']),
       firstName: _text(row['first_name']),
       middleName: _text(row['middle_name']),
@@ -362,6 +389,7 @@ bool contactMatches(Contact contact, String query) {
   if (wanted.isEmpty) return true;
   bool has(String? text) => text != null && foldText(text).contains(wanted);
   if (has(contact.fullName) ||
+      has(contact.name) ||
       has(contact.organization) ||
       contact.emails.any((e) => has(e.value)) ||
       contact.phones.any((p) => has(p.value))) {

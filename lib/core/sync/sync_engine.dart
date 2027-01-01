@@ -23,6 +23,7 @@ import '../account/own_defaults.dart'
         taskLockedKey,
         taskTargetKey,
         taskVisibilityKey;
+import '../look/large_text.dart' show largeTextHeld, largeTextKey;
 import '../look/clock.dart'
     show dateFormatKey, householdRegionKey, timeFormatKey, weekStartKey;
 import '../calendar/calendar_reader.dart';
@@ -427,6 +428,10 @@ ShoppingItemsCompanion _itemFromJson(Map<String, dynamic> json, int listId) {
       _ => null,
     }),
     storeId: Value(json['store_id'] as int?),
+    plannedStoreId: Value(switch (json['planned_store_id']) {
+      final int store => store,
+      _ => null,
+    }),
     sortOrder: Value(json['sort_order'] as int? ?? 0),
     // A row without waiting changes cannot be waiting for its deletion.
     pendingDelete: const Value(false),
@@ -439,6 +444,14 @@ TasksCompanion _taskFromJson(Map<String, dynamic> json) {
       ? [for (final a in assigned.cast<Map<String, dynamic>>()) a['id'] as int]
       : [if (json['assigned_to'] is int) json['assigned_to'] as int];
   final tags = json['tags'];
+  final list = switch (json['synced_list']) {
+    final Map list => list,
+    _ => const {},
+  };
+  final last = switch (json['last_completion']) {
+    final Map last => last,
+    _ => const {},
+  };
   return TasksCompanion(
     serverId: Value(json['id'] as int),
     parentId: const Value(null),
@@ -473,6 +486,12 @@ TasksCompanion _taskFromJson(Map<String, dynamic> json) {
     ),
     sortOrder: Value(json['sort_order'] as int?),
     tags: Value(jsonEncode(tags is List ? tags : const [])),
+    syncedListId: Value(list['id'] as int?),
+    syncedListName: Value(list['name'] as String?),
+    syncedListAccount: Value(list['account_name'] as String?),
+    isRoutine: Value(_flag(json['is_routine'])),
+    lastDoneAt: Value(last['completed_at'] as String?),
+    lastDoneBy: Value(last['person_name'] as String?),
     // Where the server is still to write it; gone once it is mirrored.
     syncTarget: Value(switch ((
       json['target_caldav_account_id'],

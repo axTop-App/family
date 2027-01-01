@@ -23,7 +23,28 @@ ben GET /split-expenses/groups/{flat}/activity
 ben POST /split-expenses/groups/{flat}/settlements/{pay}/reverse
 ben GET /split-expenses/groups/{flat}/balances
 ben GET /split-expenses/groups/{flat}/activity
+# A payment as income in the budget, and taking both back (v2.104.0).
+ben POST /budget/accounts {"name":"Giro","starting_balance":0} > giro
+ben POST /budget {"title":"Gehalt","amount":2000,"date":"{today-3}","category":"Erwerbseinkommen","account_id":"{giro}"}
+ada POST /split-expenses/groups/{flat}/settlements {"payer_id":1,"payee_id":2,"amount":"5.00","currency":"EUR"} > back
+ben GET /split-expenses/groups/{flat}/settlement-income-defaults?payee_id=2
+ben GET /split-expenses/groups/{flat}/settlement-income-defaults?payee_id=1
+ben GET /split-expenses/groups/{flat}/settlement-income-defaults?payee_id={gerda}
+ben POST /split-expenses/groups/{flat}/settlements/{back}/budget-income {"title":"Von Ada","amount":"5.00","owner_id":2,"account_id":"{giro}","category":"Erwerbseinkommen","date":"{today}"} > income=data.budget_entry.id
+ben GET /split-expenses/groups/{flat}/activity
+ada GET /split-expenses/groups/{flat}/activity
+ben GET /split-expenses/groups/{flat}/export?format=json
+ben PUT /budget/{income} {"amount":6}
+ben GET /split-expenses/groups/{flat}/activity
+ben POST /split-expenses/groups/{flat}/settlements/{back}/reverse {"remove_budget_income":true} !409
+ben POST /split-expenses/groups/{flat}/settlements/{back}/reverse {"remove_budget_income":true,"confirm_edited_budget_income":true}
+ben GET /split-expenses/groups/{flat}/activity
+ben POST /split-expenses/groups/{flat}/settlements {"payer_id":1,"payee_id":2,"amount":"4.00","currency":"EUR"} > small
+ben POST /split-expenses/groups/{flat}/settlements/{small}/budget-income {}
+ben POST /split-expenses/groups/{flat}/settlements/{small}/reverse {"remove_budget_income":false}
+ben GET /split-expenses/groups/{flat}/activity
 ben POST /split-expenses/groups/{flat}/recurring {"title":"Internet","amount":"29.90","frequency":"monthly","next_run_date":"{today+5}","split_method":"shares","participants":[1,2],"splits":[{"user_id":1,"shares":2},{"user_id":2,"shares":1}],"category":"utilities","payer_id":1} > net
+ben GET /split-expenses/groups/{flat}/export?format=json
 ben GET /split-expenses/groups/{flat}/recurring
 ben PUT /split-expenses/recurring/{net} {"title":"Internet schnell","amount":"39.90"}
 ben POST /split-expenses/recurring/{net}/pause {}

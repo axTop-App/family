@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/icons/lucide.dart';
 import '../../core/birthdays/birthdays_held.dart';
 import '../../core/contacts/contacts_held.dart';
 import '../../core/widgets/pull_to_sync.dart';
@@ -20,7 +21,8 @@ import '../../core/widgets/common.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/sync/sync_controller.dart';
 import '../birthdays/birthdays_providers.dart';
-import '../calendar/calendar_links.dart';
+import '../../core/places/place.dart';
+import '../places/copy_address.dart';
 import '../more/more_screen.dart' show birthdaysInMore;
 import 'contacts_providers.dart';
 import 'contacts_screen.dart';
@@ -391,6 +393,7 @@ class ContactView extends StatelessWidget {
       String? label,
       Uri? uri,
       bool opens = true,
+      Widget? trailing,
     }) => ListTile(
       leading: Icon(icon, color: opens ? theme.colorScheme.primary : muted),
       title: Text(text),
@@ -398,6 +401,7 @@ class ContactView extends StatelessWidget {
         null => kind,
         final named => '$kind · $named',
       }),
+      trailing: trailing,
       onTap: opens ? () => _open(context, uri) : null,
       onLongPress: () => _copy(context, text),
     );
@@ -428,8 +432,8 @@ class ContactView extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 4),
                         child: Row(
                           children: [
-                            Icon(
-                              contactCategoryIcon(category.key),
+                            LucideIcon(
+                              contactCategoryIcon(category),
                               size: 16,
                               color: muted,
                             ),
@@ -466,13 +470,20 @@ class ContactView extends StatelessWidget {
             uri: Uri(scheme: 'mailto', path: email.value),
           ),
         for (final address in contact.addresses)
-          entry(
-            icon: Icons.place_outlined,
-            kind: l.contactAddress,
-            text: address.lines.join('\n'),
-            label: address.label,
-            uri: placeUri(address.lines.join('\n')),
-          ),
+          if (address.lines.join('\n') case final text)
+            entry(
+              icon: Icons.place_outlined,
+              kind: l.contactAddress,
+              text: text,
+              label: address.label,
+              uri: placeUri(text),
+              opens: placeUri(text) != null,
+              trailing: IconButton(
+                icon: const Icon(Icons.copy_outlined, size: 20),
+                tooltip: l.copyAddressNamed(placeText(text)),
+                onPressed: () => copyAddress(context, text),
+              ),
+            ),
         if (website != null)
           entry(
             icon: Icons.public,

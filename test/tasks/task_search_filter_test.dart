@@ -47,6 +47,7 @@ TaskRow _task(
   visibility: 'all',
   locked: false,
   countdown: false,
+  isRoutine: false,
   tags: tags.isEmpty ? '[]' : '["${tags.join('","')}"]',
   externalSource: 'local',
   pendingDelete: false,

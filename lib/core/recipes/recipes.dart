@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../areas/area_store.dart';
+import '../health/nutrition.dart' show nutrients;
 
 // The recipes of the household: what they need, for how many, and what
 // they are for. The right is the kitchen's (`meals`); the household can
@@ -31,6 +32,48 @@ String ingredientMatchKey(String name) =>
 String? _text(Object? value) =>
     value is String && value.trim().isNotEmpty ? value.trim() : null;
 
+/// What the pantry has of a linked ingredient.
+enum IngredientStock { inStock, outOfStock }
+
+/// How far the pantry reaches for a recipe, counted by the server from the
+/// links the household confirmed (since Yuvomi 2.104). An ingredient
+/// without a link is [unknown], never out of stock; amounts are free text
+/// and are not compared.
+class Cookability {
+  const Cookability({
+    required this.status,
+    this.inStock = 0,
+    this.outOfStock = 0,
+    this.unknown = 0,
+  });
+
+  /// `null` where the server says nothing: an older one, or an account
+  /// that may not read the pantry.
+  static Cookability? of(Object? value) {
+    if (value is! Map) return null;
+    int count(String field) => value[field] is int ? value[field] as int : 0;
+    return Cookability(
+      status: _text(value['status']) ?? 'unknown',
+      inStock: count('in_stock_count'),
+      outOfStock: count('out_of_stock_count'),
+      unknown: count('unknown_count'),
+    );
+  }
+
+  /// `ready`, `missing`, `unknown` or `no_ingredients`.
+  final String status;
+  final int inStock;
+  final int outOfStock;
+  final int unknown;
+
+  /// Every ingredient is linked and in stock.
+  bool get ready => status == 'ready';
+
+  /// Whether at least one ingredient is linked. Without one there is
+  /// nothing confirmed to say.
+  bool get confirmed => inStock + outOfStock > 0;
+}
+
 /// One ingredient: what, how much as free text, and the shelf of the
 /// shopping list it goes on.
 class RecipeIngredient {
@@ -44,6 +87,8 @@ class RecipeIngredient {
     this.pantryProductId,
     this.pantryProductName,
     this.byProduct = false,
+    this.stock,
+    this.groupTitle,
   });
 
   /// New with every change of the recipe: the server writes the
@@ -70,6 +115,14 @@ class RecipeIngredient {
   /// household (it then sends `pantry_product_id` with every ingredient,
   /// also as `null`), and not one recipe to one batch as before.
   final bool byProduct;
+
+  /// What the pantry has of the linked product, all batches together;
+  /// `null` without a link and on a server before 2.104.
+  final IngredientStock? stock;
+
+  /// The heading of the group that begins with this ingredient, as the
+  /// recipe service groups them; `null` within a group.
+  final String? groupTitle;
 
   /// Whether somebody said what in the pantry this ingredient means. A
   /// product stays linked after its last batch is used up.
@@ -100,6 +153,12 @@ class RecipeIngredient {
           : null,
       pantryProductName: _text(row['pantry_product_name']),
       byProduct: row.containsKey('pantry_product_id'),
+      stock: switch (row['pantry_stock_status']) {
+        'in_stock' => IngredientStock.inStock,
+        'out_of_stock' => IngredientStock.outOfStock,
+        _ => null,
+      },
+      groupTitle: _text(row['group_title']),
     );
   }
 }
@@ -121,6 +180,8 @@ class Recipe {
     this.serviceName,
     this.creatorName,
     this.updatedAt,
+    this.nutrition = const {},
+    this.cookability,
   });
 
   final int id;
@@ -174,6 +235,13 @@ class Recipe {
   /// Tells one image of the recipe from another.
   final String? updatedAt;
 
+  /// The values for one portion, by their name in [nutrients]. One left
+  /// out was not given; 0 was.
+  final Map<String, num> nutrition;
+
+  /// How far the pantry reaches; `null` where the server does not say.
+  final Cookability? cookability;
+
   /// Mirrored from a recipe service: changed there, not here.
   bool get mirrored => source != 'native';
 
@@ -211,6 +279,11 @@ class Recipe {
       serviceName: _text(row['provider_account_name']),
       creatorName: _text(row['creator_name']),
       updatedAt: _text(row['updated_at']),
+      nutrition: {
+        for (final key in nutrients)
+          if (row['nutrition_$key'] case final num value) key: value,
+      },
+      cookability: Cookability.of(row['cookability']),
     );
   }
 }
@@ -242,19 +315,111 @@ Future<List<Map<String, dynamic>>> readRecipeRows(ApiClient api) async =>
 
 /// What the form of a recipe sends. [image] is a data URL; it goes along
 /// only where [imageChanged], and `null` then takes the image away.
-/// [preparation] goes along only where there is one: a server that gets
-/// none keeps what it has, and an older one does not know the field.
+/// [preparation] goes along only where there is one or where the form
+/// emptied it ([preparationChanged]): a server that gets none keeps what it
+/// has, and an older one does not know the field. So do the values of
+/// [nutrition]: one left out stays, `null` empties it.
 typedef RecipeDraft = ({
   String title,
   String? notes,
   String? preparation,
+  bool preparationChanged,
   String? url,
   int? servings,
   List<String> mealTypes,
   List<({String name, String? quantity, String category})> ingredients,
   String? image,
   bool imageChanged,
+  Map<String, num?> nutrition,
 });
+
+/// A recipe a web page offers, as `POST /recipes/from-url` reads it.
+/// Nothing is saved with it.
+typedef RecipeImport = ({
+  String title,
+  String? preparation,
+  String? url,
+  List<({String name, String? quantity, String category})> ingredients,
+
+  /// A data URL.
+  String? image,
+
+  /// The page holds more than could be taken over.
+  bool truncated,
+
+  /// The title of a recipe with the same link the household has already.
+  String? duplicate,
+});
+
+/// Why a web page gave no recipe.
+enum RecipeImportFailure {
+  offline,
+  unanswered,
+  temporary,
+  signedOut,
+  readOnly,
+  noAccess,
+
+  /// The address is none.
+  invalidUrl,
+
+  /// A private network, which the server does not fetch from.
+  blocked,
+  noRecipe,
+  notHtml,
+  tooLarge,
+
+  /// The page answered with an error ([RecipeImportException.status]).
+  httpStatus,
+  timeout,
+  unreachable,
+
+  /// More pages than the server fetches in ten minutes.
+  tooMany,
+  refused,
+}
+
+class RecipeImportException implements Exception {
+  const RecipeImportException(this.failure, {this.status});
+
+  final RecipeImportFailure failure;
+
+  /// With [RecipeImportFailure.httpStatus]: what the page answered.
+  final int? status;
+
+  @override
+  String toString() => 'RecipeImportException($failure, $status)';
+}
+
+/// The server names what is wrong with the page also in its 5xx answers.
+RecipeImportFailure recipeImportFailureOf(ApiException error) =>
+    switch (error.reason) {
+      'recipes_import_url_invalid' => RecipeImportFailure.invalidUrl,
+      'recipes_import_blocked' => RecipeImportFailure.blocked,
+      'recipes_import_no_recipe' => RecipeImportFailure.noRecipe,
+      'recipes_import_not_html' => RecipeImportFailure.notHtml,
+      'recipes_import_too_large' => RecipeImportFailure.tooLarge,
+      'recipes_import_http_status' => RecipeImportFailure.httpStatus,
+      'recipes_import_timeout' => RecipeImportFailure.timeout,
+      'recipes_import_unreachable' => RecipeImportFailure.unreachable,
+      _ =>
+        error.kind == ApiErrorKind.rateLimited
+            ? RecipeImportFailure.tooMany
+            : switch (recipeFailureOf(error)) {
+                RecipeFailure.offline => RecipeImportFailure.offline,
+                RecipeFailure.unanswered => RecipeImportFailure.unanswered,
+                RecipeFailure.temporary => RecipeImportFailure.temporary,
+                RecipeFailure.signedOut => RecipeImportFailure.signedOut,
+                RecipeFailure.readOnly => RecipeImportFailure.readOnly,
+                RecipeFailure.noAccess => RecipeImportFailure.noAccess,
+                RecipeFailure.invalid => RecipeImportFailure.invalidUrl,
+                _ => RecipeImportFailure.refused,
+              },
+    };
+
+/// How long a page may take: the server itself waits for up to five
+/// redirects and the picture.
+const _importTime = Duration(seconds: 60);
 
 /// Why a recipe was not written.
 enum RecipeFailure {
@@ -350,6 +515,9 @@ typedef RecipeTransfer = ({
   RecipeFailure? failure,
   List<int> added,
   int skipped,
+
+  /// Left out as usually at home; since Yuvomi 2.104.
+  int usual,
 });
 
 /// What taking a cooked recipe out of the pantry did: the products it came
@@ -390,7 +558,8 @@ class RecipeWriter {
     final body = {
       'title': draft.title,
       'notes': draft.notes,
-      'preparation': ?draft.preparation,
+      if (draft.preparation != null || draft.preparationChanged)
+        'preparation': draft.preparation,
       'recipe_url': draft.url,
       'servings': draft.servings,
       'meal_types': draft.mealTypes,
@@ -403,6 +572,8 @@ class RecipeWriter {
           },
       ],
       if (draft.imageChanged) 'image_data': draft.image,
+      for (final MapEntry(:key, :value) in draft.nutrition.entries)
+        'nutrition_$key': value,
     };
     Object? answer;
     final failure = await _write(() async {
@@ -417,6 +588,60 @@ class RecipeWriter {
     final data = answer is Map ? (answer as Map)['data'] : null;
     final id = data is Map && data['id'] is int ? data['id'] as int : recipe;
     return (failure: failure, id: failure == null ? id : null);
+  }
+
+  /// Reads the recipe of the web page [url], for the form to show. Since
+  /// Yuvomi 2.104. Throws a [RecipeImportException].
+  Future<RecipeImport> readPage(String url) async {
+    final Object? answer;
+    try {
+      answer = await api.post(
+        '/recipes/from-url',
+        body: {'url': url},
+        within: _importTime,
+      );
+    } on ApiException catch (error) {
+      final failure = recipeImportFailureOf(error);
+      switch (failure) {
+        case RecipeImportFailure.signedOut:
+          await sessionEnded();
+        case RecipeImportFailure.readOnly || RecipeImportFailure.noAccess:
+          await refreshRights();
+        default:
+          break;
+      }
+      final status = error.params?['status'];
+      throw RecipeImportException(
+        failure,
+        status: status is int ? status : null,
+      );
+    }
+    final data = answer is Map ? answer['data'] : null;
+    if (data is! Map) {
+      throw const RecipeImportException(RecipeImportFailure.unanswered);
+    }
+    final ingredients = data['ingredients'];
+    final truncated = data['truncated'];
+    final duplicate = data['duplicate'];
+    return (
+      title: _text(data['title']) ?? '',
+      preparation: _text(data['preparation']),
+      url: _text(data['recipe_url']),
+      ingredients: [
+        if (ingredients is List)
+          for (final row in ingredients)
+            if (row is Map)
+              if (_text(row['name']) case final name?)
+                (
+                  name: name,
+                  quantity: _text(row['quantity']),
+                  category: _text(row['category']) ?? recipeDefaultCategory,
+                ),
+      ],
+      image: _text(data['image_data']),
+      truncated: truncated is List && truncated.isNotEmpty,
+      duplicate: duplicate is Map ? _text(duplicate['title']) : null,
+    );
   }
 
   /// Deletes [recipe].
@@ -457,13 +682,17 @@ class RecipeWriter {
       skipped: data is Map && data['skipped'] is int
           ? data['skipped'] as int
           : 0,
+      usual: data is Map && data['usual_skipped'] is int
+          ? data['usual_skipped'] as int
+          : 0,
     );
   }
 
   /// Takes the linked ingredients of [recipe] out of the pantry, as cooked.
   /// [quantities], one per ingredient, stand for other servings; `null` in
   /// it leaves an ingredient out. [key] names the try: sent again after an
-  /// answer that got lost, the server books it once.
+  /// answer that got lost, the server books it once. The recipes are read
+  /// again: what is left decides which of them can be cooked.
   Future<RecipeTake> takeFromPantry(
     Recipe recipe, {
     List<String?>? quantities,
@@ -481,7 +710,7 @@ class RecipeWriter {
         },
         idempotencyKey: key,
       );
-    }, reread: false);
+    });
     final data = switch (answer) {
       {'data': final Map<String, dynamic> data} => data,
       _ => const <String, dynamic>{},
@@ -522,7 +751,6 @@ class RecipeWriter {
   Future<RecipeFailure?> undoTake(List<Map<String, dynamic>> changes) async {
     final failure = await _write(
       () => api.post('/pantry/take/undo', body: {'changes': changes}),
-      reread: false,
     );
     return failure == RecipeFailure.noShopping
         ? RecipeFailure.noPantry

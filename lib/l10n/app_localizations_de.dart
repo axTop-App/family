@@ -14178,7 +14178,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get feedPageDescription =>
-      'Termine, Geburtstage, Fristen, Schichten, Abholungen und Zyklus schreibgeschützt in der eigenen Kalender-App abonnieren.';
+      'Termine, Geburtstage, Mahlzeiten, Fristen, Schichten, Abholungen und Zyklus schreibgeschützt in der eigenen Kalender-App abonnieren.';
 
   @override
   String get feedSubscribeNone =>
@@ -20675,4 +20675,1563 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get yearlyDayDate => 'Datum';
+
+  @override
+  String get yearlyDayKind => 'Art';
+
+  @override
+  String get yearlyDayBirthday => 'Geburtstag';
+
+  @override
+  String get yearlyDayNewTitle => 'Neuer Eintrag';
+
+  @override
+  String get yearlyDayCreated => 'Eintrag gespeichert.';
+
+  @override
+  String get yearlyDayPeople => 'Betrifft';
+
+  @override
+  String get birthdayPeopleHint =>
+      'Alle sehen den Geburtstag weiter. Für den Filter hier und im Kalender. Leer lassen für alle.';
+
+  @override
+  String get yearlyDayPeopleHint =>
+      'Alle sehen den Eintrag weiter. Für den Filter hier und im Kalender. Leer lassen für alle.';
+
+  @override
+  String get yearlyDayContactHint =>
+      'Verknüpft diesen Eintrag mit einem Kontakt.';
+
+  @override
+  String get birthdaysOnlyMine => 'Nur meine';
+
+  @override
+  String get birthdaysOnlyMineEmpty => 'Keine Geburtstage für dich';
+
+  @override
+  String get birthdaysOnlyMineReset => 'Alle Geburtstage anzeigen';
+
+  @override
+  String get birthdayFailPersonMissing =>
+      'Eine ausgewählte Person gehört nicht mehr zum Haushalt.';
+
+  @override
+  String eventAnniversaryOf(String name) {
+    return 'Jahrestag: $name';
+  }
+
+  @override
+  String eventAnniversaryYears(int count, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Jahrestag: $name ($count Jahre)',
+      one: 'Jahrestag: $name ($count Jahr)',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventMemorialOf(String name) {
+    return 'Gedenktag: $name';
+  }
+
+  @override
+  String eventMemorialYears(int count, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Gedenktag: $name ($count Jahre)',
+      one: 'Gedenktag: $name ($count Jahr)',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventYearlyDayOf(String name) {
+    return 'Jährlicher Tag: $name';
+  }
+
+  @override
+  String eventYearlyDayYears(int count, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Jährlicher Tag: $name ($count Jahre)',
+      one: 'Jährlicher Tag: $name ($count Jahr)',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mealsStart => 'Beginn';
+
+  @override
+  String mealsUsualTime(String time) {
+    return 'wie üblich ($time)';
+  }
+
+  @override
+  String get mealsUsualTimeSet => 'Übliche Zeit nehmen';
+
+  @override
+  String get mealsDuration => 'Dauer (Minuten)';
+
+  @override
+  String get mealsDurationRead => 'Dauer';
+
+  @override
+  String mealsDurationValue(int minutes) {
+    return '$minutes Min.';
+  }
+
+  @override
+  String get mealsDurationInvalid =>
+      'Gib eine Dauer von 1 bis 1440 Minuten ein.';
+
+  @override
+  String get mealsReminder => 'Erinnerung';
+
+  @override
+  String get mealsReminderSet => 'Erinnerung setzen';
+
+  @override
+  String get mealsReminderDate => 'Datum';
+
+  @override
+  String get mealsReminderTime => 'Uhrzeit';
+
+  @override
+  String get mealsReminderBadge => 'Erinnerung gesetzt';
+
+  @override
+  String get mealsReminderNote => 'Erinnerungshinweis';
+
+  @override
+  String get mealsReminderNoteHint => 'z. B. Fleisch auftauen';
+
+  @override
+  String get mealsReminderSingle =>
+      'Gilt nur für diese geplante Mahlzeit, nicht für die ganze Serie.';
+
+  @override
+  String get mealsReminderReadOnly =>
+      'Erinnerungen gehören zum Kalender. Ohne Schreibrecht dort bleibt diese Einstellung unverändert.';
+
+  @override
+  String get mealsReminderUnknown =>
+      'Die Erinnerung ließ sich nicht laden. Sie bleibt, wie sie ist.';
+
+  @override
+  String get mealsReminderFailed =>
+      'Die Mahlzeit ist gespeichert, die Erinnerung nicht.';
+
+  @override
+  String get mealsFailDayTaken =>
+      'An diesem Tag steht schon eine Mahlzeit dieser Serie. Wähle einen anderen Tag.';
+
+  @override
+  String get feedMealsTitle => 'Feed für den Essensplan';
+
+  @override
+  String get feedMealsDescription =>
+      'Abonniere die geplanten Mahlzeiten in deiner eigenen Kalender-App.';
+
+  @override
+  String get feedMealsHint =>
+      'Wer diesen Link kennt, kann den Essensplan sehen, samt Rezepten, Notizen und wer kocht. Nur mit eigenen Geräten teilen.';
+
+  @override
+  String get eventRepeatNthLabel => 'An einem Wochentag im Monat';
+
+  @override
+  String eventRepeatNth(String choice) {
+    String _temp0 = intl.Intl.selectLogic(choice, {
+      'SU1': 'Am ersten Sonntag',
+      'SU2': 'Am zweiten Sonntag',
+      'SU3': 'Am dritten Sonntag',
+      'SU4': 'Am vierten Sonntag',
+      'SUlast': 'Am letzten Sonntag',
+      'MO1': 'Am ersten Montag',
+      'MO2': 'Am zweiten Montag',
+      'MO3': 'Am dritten Montag',
+      'MO4': 'Am vierten Montag',
+      'MOlast': 'Am letzten Montag',
+      'TU1': 'Am ersten Dienstag',
+      'TU2': 'Am zweiten Dienstag',
+      'TU3': 'Am dritten Dienstag',
+      'TU4': 'Am vierten Dienstag',
+      'TUlast': 'Am letzten Dienstag',
+      'WE1': 'Am ersten Mittwoch',
+      'WE2': 'Am zweiten Mittwoch',
+      'WE3': 'Am dritten Mittwoch',
+      'WE4': 'Am vierten Mittwoch',
+      'WElast': 'Am letzten Mittwoch',
+      'TH1': 'Am ersten Donnerstag',
+      'TH2': 'Am zweiten Donnerstag',
+      'TH3': 'Am dritten Donnerstag',
+      'TH4': 'Am vierten Donnerstag',
+      'THlast': 'Am letzten Donnerstag',
+      'FR1': 'Am ersten Freitag',
+      'FR2': 'Am zweiten Freitag',
+      'FR3': 'Am dritten Freitag',
+      'FR4': 'Am vierten Freitag',
+      'FRlast': 'Am letzten Freitag',
+      'SA1': 'Am ersten Samstag',
+      'SA2': 'Am zweiten Samstag',
+      'SA3': 'Am dritten Samstag',
+      'SA4': 'Am vierten Samstag',
+      'SAlast': 'Am letzten Samstag',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get eventRepeatNthOrdinal => 'Vorkommen';
+
+  @override
+  String get eventRepeatNthWeekday => 'Wochentag';
+
+  @override
+  String eventRepeatNthFirst(String startDate, String firstDate) {
+    return 'Das eingegebene Datum $startDate ist kein eigener Termin. Der erste Termin ist am $firstDate.';
+  }
+
+  @override
+  String get eventMarkerToggle => 'Als Markierung anzeigen';
+
+  @override
+  String get eventMarkerHint =>
+      'Zeichnet in der Monatsansicht ein schmales Band statt eines Eintrags und zählt nicht zu \"+N\" - nur hier, nicht bei deinem Kalenderanbieter.';
+
+  @override
+  String get eventMarkerDetail => 'Wird als schmales Band angezeigt';
+
+  @override
+  String get eventDuplicate => 'Duplizieren';
+
+  @override
+  String get eventCommentEventGone =>
+      'Der Termin ist auf dem Server nicht mehr zu sehen.';
+
+  @override
+  String get ownCalendarNewEventsPeople => 'Personen für neue Termine';
+
+  @override
+  String get ownCalendarNewEventsVisibility => 'Sichtbarkeit neuer Termine';
+
+  @override
+  String get ownCalendarNewEventsHint =>
+      'So startet ein neuer Termin in diesem Kalender. Bestehende Termine bleiben, wie sie sind.';
+
+  @override
+  String get calendarWeekForm => 'Darstellung der Woche';
+
+  @override
+  String get calendarWeekHours => 'Stunden';
+
+  @override
+  String get calendarWeekBlocks => 'Blöcke';
+
+  @override
+  String get calendarWeekPeople => 'Personen';
+
+  @override
+  String get calendarWholeFamily => 'Ganze Familie';
+
+  @override
+  String calendarWeekOfYear(String week) {
+    return 'Kalenderwoche $week';
+  }
+
+  @override
+  String calendarOpenDayOf(String date) {
+    return 'Tagesansicht für $date öffnen';
+  }
+
+  @override
+  String calendarNewEventAt(String where) {
+    return 'Neuer Termin, $where';
+  }
+
+  @override
+  String get calendarPrevDays => 'Vorherige Tage';
+
+  @override
+  String get calendarNextDays => 'Nächste Tage';
+
+  @override
+  String get caldavEdit => 'CalDAV-Konto bearbeiten';
+
+  @override
+  String get caldavEditAction => 'Bearbeiten';
+
+  @override
+  String get caldavPasswordKeepHint =>
+      'Leer lassen, um das gespeicherte Passwort zu behalten.';
+
+  @override
+  String get caldavUpdated => 'Konto aktualisiert';
+
+  @override
+  String get caldavPasswordRequired =>
+      'Für einen anderen Server oder Benutzernamen gib das Passwort erneut ein.';
+
+  @override
+  String get caldavAccountChanged =>
+      'Das Konto wurde gerade an anderer Stelle geändert. Bitte erneut speichern.';
+
+  @override
+  String get holidayExtraTitle => 'Weitere Regionen';
+
+  @override
+  String get holidayExtraHint =>
+      'Weitere Länder oder Regionen mit jeweils eigener Farbe hinzufügen. Die beiden Schalter oben gelten für alle Regionen.';
+
+  @override
+  String get holidayExtraEmpty => 'Keine weiteren Regionen hinzugefügt.';
+
+  @override
+  String get holidayExtraAdd => 'Region hinzufügen';
+
+  @override
+  String get holidayExtraAddTitle => 'Feiertagsregion hinzufügen';
+
+  @override
+  String get holidayExtraEditTitle => 'Feiertagsregion bearbeiten';
+
+  @override
+  String holidayExtraRemove(String region) {
+    return '$region entfernen';
+  }
+
+  @override
+  String get holidayExtraDuplicate => 'Diese Region ist bereits hinzugefügt.';
+
+  @override
+  String holidayExtraLimit(int max) {
+    return 'Du kannst höchstens $max weitere Regionen hinzufügen.';
+  }
+
+  @override
+  String get holidayExtraPrimaryRequired => 'Wähle zuerst oben ein Land aus.';
+
+  @override
+  String get holidayExtraCountryNone => 'Land auswählen';
+
+  @override
+  String get holidayCountryRequired => 'Bitte zuerst ein Land auswählen.';
+
+  @override
+  String get holidaySchoolRegionHint =>
+      'Ohne Region erscheinen nur Schulferien, die im ganzen Land gelten. Wähle oben deine Region, um ihre Ferien zu sehen.';
+
+  @override
+  String get holidaySyncIncomplete =>
+      'Gespeichert. Nicht alle Feiertage konnten geladen werden. Später wird es automatisch erneut versucht.';
+
+  @override
+  String calReauthNotice(String provider) {
+    return '$provider: Anmeldung abgelaufen. Bis zum neuen Verbinden wird nicht synchronisiert.';
+  }
+
+  @override
+  String get calReauthLater => 'Später';
+
+  @override
+  String categoryIconNamed(String name) {
+    return 'Symbol für $name wählen';
+  }
+
+  @override
+  String get categoryIconNew => 'Symbol für den neuen Eintrag wählen';
+
+  @override
+  String get categoryIconSaved => 'Symbol geändert';
+
+  @override
+  String get taskStatsRange => 'Zeitraum';
+
+  @override
+  String taskStatsDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Tage',
+      one: '$count Tag',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get taskStatsPerDay => 'Erledigt pro Tag';
+
+  @override
+  String taskStatsMax(int count) {
+    return 'Höchstwert: $count';
+  }
+
+  @override
+  String get taskStatsNone => 'In diesen Tagen wurde nichts erledigt.';
+
+  @override
+  String get taskStatsLoadError => 'Statistik konnte nicht geladen werden';
+
+  @override
+  String get taskStatsFiltered =>
+      'Die drei Zahlen folgen den Filtern deiner Aufgabenliste, das Diagramm nicht.';
+
+  @override
+  String get taskRoutinesView => 'Routinen';
+
+  @override
+  String get taskRoutineToggle => 'Routine';
+
+  @override
+  String get taskRoutineHint =>
+      'Rückt weiter, statt überfällig zu werden, und bleibt aus dem Kalender heraus.';
+
+  @override
+  String get taskRoutineNeverDone => 'Noch nie erledigt';
+
+  @override
+  String taskRoutineLastDone(String date, String name) {
+    return 'Zuletzt erledigt: $date von $name';
+  }
+
+  @override
+  String taskRoutineLastDoneOn(String date) {
+    return 'Zuletzt erledigt: $date';
+  }
+
+  @override
+  String get taskRoutinesNow => 'Jetzt dran';
+
+  @override
+  String get taskRoutinesLater => 'Demnächst';
+
+  @override
+  String get taskRoutinesEmpty => 'Noch keine Routinen';
+
+  @override
+  String get taskRoutinesEmptyHint =>
+      'Mache aus einer wiederkehrenden Aufgabe eine Routine oder lege hier eine neue an.';
+
+  @override
+  String taskRoutineWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Wartet seit $count Tagen',
+      one: 'Wartet seit $count Tag',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String taskRoutineInDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'In $count Tagen',
+      one: 'In $count Tag',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get taskTemplateSave => 'Als Vorlage speichern';
+
+  @override
+  String get taskTemplateName => 'Name der Vorlage';
+
+  @override
+  String get taskTemplateSaved => 'Vorlage gespeichert.';
+
+  @override
+  String get taskTemplateSavedPrivate =>
+      'Vorlage gespeichert. Nur du kannst sie sehen.';
+
+  @override
+  String get taskTemplateNew => 'Neu aus Vorlage';
+
+  @override
+  String get taskTemplatesEmpty => 'Noch keine Vorlagen';
+
+  @override
+  String get taskTemplatesEmptyHint =>
+      'Öffne eine Aufgabe und wähle „Als Vorlage speichern“.';
+
+  @override
+  String taskTemplateSteps(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Teilschritte',
+      one: '1 Teilschritt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String taskTemplateDeleteAsk(String name) {
+    return 'Vorlage „$name“ löschen?';
+  }
+
+  @override
+  String get taskTemplateGone => 'Diese Vorlage gibt es nicht mehr.';
+
+  @override
+  String get taskTemplateTooLarge =>
+      'Diese Aufgabe ist zu groß für eine Vorlage: höchstens 100 Teilschritte, jeder Titel höchstens 200 Zeichen.';
+
+  @override
+  String get taskTemplateCreated => 'Aufgabe erstellt.';
+
+  @override
+  String get pantryPurchased => 'Kaufdatum';
+
+  @override
+  String get pantryBoughtToday => 'Heute gekauft';
+
+  @override
+  String get pantryBoughtYesterday => 'Gestern gekauft';
+
+  @override
+  String pantryBoughtDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Vor $count Tagen gekauft',
+      one: 'Vor $count Tag gekauft',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pantryEditProduct => 'Produkt bearbeiten';
+
+  @override
+  String get pantryProductEditHint =>
+      'Name, Einheit und Kategorie gelten für alle Chargen dieses Produkts. Eine neue Einheit lässt die Mengen, wie sie sind.';
+
+  @override
+  String get pantryProductUpdated => 'Produkt aktualisiert.';
+
+  @override
+  String get pantryMergeProduct => 'Mit anderem Produkt zusammenführen';
+
+  @override
+  String pantryMergeTitle(String name) {
+    return '$name zusammenführen';
+  }
+
+  @override
+  String get pantryMergeTarget => 'Zusammenführen mit';
+
+  @override
+  String pantryMergeHint(String name) {
+    return 'Die Chargen und Rezept-Verknüpfungen von $name gehen an das gewählte Produkt, das seinen Namen behält. $name wird danach entfernt. Das lässt sich nicht rückgängig machen.';
+  }
+
+  @override
+  String get pantryMergeAction => 'Zusammenführen';
+
+  @override
+  String pantryMerged(String name, String target) {
+    return '$name mit $target zusammengeführt.';
+  }
+
+  @override
+  String pantryProductExistsMerge(String target, String name) {
+    return '$target gibt es in dieser Einheit schon. $name damit zusammenführen?';
+  }
+
+  @override
+  String pantryDeleteProductConfirm(int count, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$name mit seinen $count Chargen löschen?',
+      one: '$name mit seiner Charge löschen?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pantryDeleteProductDetail =>
+      'Mit ihm gehen die Ablauf-Erinnerungen seiner Chargen und seine Verknüpfungen in Rezepten.';
+
+  @override
+  String pantryProductDeletedWithBatches(int count, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Produkt $name gelöscht, samt seinen $count Chargen.',
+      one: 'Produkt $name gelöscht, samt seiner Charge.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pantryErrorProductUnits =>
+      'Die beiden Produkte haben verschiedene Einheiten. Ändere zuerst die Einheit von einem der beiden.';
+
+  @override
+  String get pantryErrorBatchesChanged =>
+      'Die Chargen dieses Produkts haben sich inzwischen geändert, deshalb wurde es nicht gelöscht.';
+
+  @override
+  String get pantryErrorProductExists =>
+      'Ein anderes Produkt hat schon diesen Namen und diese Einheit.';
+
+  @override
+  String get pantrySimilarOnly =>
+      'Nichts passt genau. Diese Namen sind ähnlich.';
+
+  @override
+  String get pantryNewCategory => 'Neue Kategorie';
+
+  @override
+  String get pantryNewCategoryPrompt => 'Neue Kategorie (gilt auch im Einkauf)';
+
+  @override
+  String get pantryImportTarget => 'Vorratszeile';
+
+  @override
+  String get pantryImportTargetAuto => 'Automatisch';
+
+  @override
+  String get pantryImportTargetAutoHint =>
+      'Zur passenden Zeile am Lagerort dazu, sonst als neue Zeile';
+
+  @override
+  String get pantryImportTargetNew => 'Neue Zeile anlegen';
+
+  @override
+  String get pantryImportTargetNewHint =>
+      'Legt eine eigene Vorratszeile ohne Zusammenführen an';
+
+  @override
+  String get pantryImportTargetSearch => 'Alle Vorratszeilen durchsuchen';
+
+  @override
+  String get pantryImportTargetNone =>
+      'Keine passenden Vorratszeilen gefunden.';
+
+  @override
+  String get pantryImportTargetOtherUnit => 'Andere Einheit';
+
+  @override
+  String pantryImportTargetUnitError(String targetUnit, String entryUnit) {
+    return 'Die gewählte Zeile nutzt $targetUnit, nicht $entryUnit. Ändere die Einheit oder lege eine neue Zeile an.';
+  }
+
+  @override
+  String get pantryImportTargetGone =>
+      'Die gewählte Vorratszeile gibt es nicht mehr. Wähle eine andere.';
+
+  @override
+  String get pantryImportBestBefore => 'MHD (optional)';
+
+  @override
+  String get pantryImportSplit => 'Aufteilen';
+
+  @override
+  String get pantryImportSplitHint =>
+      'Einen Teil woanders lagern oder mit einem anderen MHD';
+
+  @override
+  String get pantryImportSplitRemove => 'Teil entfernen';
+
+  @override
+  String get shoppingPlannedStoreLabel => 'Geplanter Laden';
+
+  @override
+  String get shoppingShopFilterLabel => 'Nach Laden filtern';
+
+  @override
+  String get shoppingShopFilterAll => 'Alle Läden';
+
+  @override
+  String get shoppingShopFilterNone => 'Ohne Laden';
+
+  @override
+  String get shoppingGroupByLabel => 'Gruppierung';
+
+  @override
+  String get shoppingGroupByAisle => 'Nach Gang';
+
+  @override
+  String get shoppingGroupByShop => 'Nach Laden';
+
+  @override
+  String get shoppingNoItemsForShop => 'Keine Artikel für diesen Laden.';
+
+  @override
+  String get shoppingShowAllShops => 'Alle Läden zeigen';
+
+  @override
+  String get shoppingUsualTitle => 'Meist zu Hause';
+
+  @override
+  String get shoppingUsualHint =>
+      'Zutaten, die meist zu Hause sind, bleiben standardmäßig von der Liste. Einzeln lassen sie sich trotzdem anhaken.';
+
+  @override
+  String get shoppingUsualPlaceholder => 'z. B. Salz';
+
+  @override
+  String get shoppingUsualEmpty => 'Noch keine Zutaten markiert.';
+
+  @override
+  String shoppingUsualRemove(String name) {
+    return '$name entfernen';
+  }
+
+  @override
+  String get shoppingUsuallyAtHome => 'Zu Hause';
+
+  @override
+  String get shoppingImportMealsChoose =>
+      'Was ihr nicht braucht, könnt ihr abwählen.';
+
+  @override
+  String get shoppingImportMealsNoneChosen => 'Keine Zutat ausgewählt.';
+
+  @override
+  String kitchenTransferUsualSkipped(int count) {
+    return '$count weggelassen (meist zu Hause).';
+  }
+
+  @override
+  String get kitchenTransferAllUsual =>
+      'Nichts zu übernehmen: Was noch offen ist, ist meist zu Hause.';
+
+  @override
+  String get recipePreparationHint => 'Ein Schritt je Zeile';
+
+  @override
+  String get recipeNutrition => 'Nährwerte je Portion';
+
+  @override
+  String get recipeNutritionHint =>
+      'Für eine Portion, wie auf der Packung oder in der Quelle angegeben. Feld leer lassen, wenn unbekannt; 0 heißt keine.';
+
+  @override
+  String get recipeNutritionInvalid =>
+      'Gib eine Zahl von 0 bis 100000 ein oder lass das Feld leer.';
+
+  @override
+  String get recipeAte => 'Als gegessen erfassen';
+
+  @override
+  String recipeAteTitle(String name) {
+    return '$name als gegessen erfassen';
+  }
+
+  @override
+  String get recipeAtePortions => 'Gegessene Portionen';
+
+  @override
+  String get recipeAtePerson => 'Für wen';
+
+  @override
+  String get recipeAteMe => 'Ich';
+
+  @override
+  String get recipeAtePeopleUnknown =>
+      'Die Personenliste konnte nicht geladen werden. Dieser Eintrag wird für dich erfasst.';
+
+  @override
+  String get recipeAtePortionsInvalid => 'Gib 0,01 bis 99 Portionen ein.';
+
+  @override
+  String recipeAteDone(String name) {
+    return '$name als gegessen erfasst';
+  }
+
+  @override
+  String get recipeAteNeedsServings =>
+      'Bearbeite zuerst das Rezept und trage ein, wie viele Portionen es ergibt.';
+
+  @override
+  String recipeAteNeedsServingsSource(String provider) {
+    return 'Trage zuerst in $provider ein, wie viele Portionen das Rezept ergibt.';
+  }
+
+  @override
+  String get recipeCookable => 'Kochbar';
+
+  @override
+  String recipeCookableCount(int count) {
+    return 'Kochbar ($count)';
+  }
+
+  @override
+  String recipeStockIn(int count) {
+    return 'Vorrätig: $count';
+  }
+
+  @override
+  String recipeStockOut(int count) {
+    return 'Aufgebraucht: $count';
+  }
+
+  @override
+  String recipeStockUnknown(int count) {
+    return 'Bestand unbekannt: $count';
+  }
+
+  @override
+  String get recipeStockBadgeIn => 'Vorrätig';
+
+  @override
+  String get recipeStockBadgeOut => 'Aufgebraucht';
+
+  @override
+  String get recipeImportUrl => 'Von URL importieren';
+
+  @override
+  String get recipeImport => 'Importieren';
+
+  @override
+  String get recipeImportLoading => 'Rezept wird geladen…';
+
+  @override
+  String get recipeImportDone =>
+      'Rezept geladen. Bitte Angaben vor dem Speichern prüfen.';
+
+  @override
+  String recipeImportDuplicate(String title) {
+    return 'Ein Rezept mit diesem Link existiert bereits: „$title“.';
+  }
+
+  @override
+  String get recipeImportInvalidUrl =>
+      'Bitte eine gültige http://- oder https://-Adresse eingeben.';
+
+  @override
+  String get recipeImportBlocked =>
+      'Diese Adresse verweist auf ein privates oder gesperrtes Netzwerk und darf nicht abgerufen werden.';
+
+  @override
+  String get recipeImportNoRecipe =>
+      'Auf dieser Seite wurde kein Rezept gefunden.';
+
+  @override
+  String get recipeImportNotHtml => 'Diese Seite ist kein HTML-Dokument.';
+
+  @override
+  String get recipeImportTooLarge => 'Diese Seite ist zum Importieren zu groß.';
+
+  @override
+  String recipeImportHttpStatus(String status) {
+    return 'Die Webseite hat mit HTTP $status geantwortet.';
+  }
+
+  @override
+  String get recipeImportTimeout =>
+      'Die Webseite hat zu lange nicht geantwortet.';
+
+  @override
+  String get recipeImportUnreachable =>
+      'Die Webseite konnte nicht erreicht werden.';
+
+  @override
+  String get recipeImportTooMany =>
+      'Zu viele Importe hintereinander. Warte ein paar Minuten.';
+
+  @override
+  String get recipeImportOffline =>
+      'Keine Verbindung zum Server. Ohne Netz lässt sich kein Rezept laden.';
+
+  @override
+  String get recipeImportUnanswered =>
+      'Der Server hat nicht geantwortet. Versuche es noch einmal.';
+
+  @override
+  String get recipeImportReplaceTitle => 'Eingaben ersetzen?';
+
+  @override
+  String get recipeImportReplaceDetail =>
+      'Was du schon eingetragen hast, wird durch das Rezept der Webseite ersetzt.';
+
+  @override
+  String get recipeImportReplace => 'Ersetzen';
+
+  @override
+  String get recipeImportTruncated =>
+      'Die Seite enthält mehr, als übernommen werden konnte. Vergleiche Zutaten und Zubereitung mit dem Original.';
+
+  @override
+  String get budgetSeriesEndsOn => 'Endet am (optional)';
+
+  @override
+  String get budgetSeriesEndTitle => 'Diese Serie endet am ...';
+
+  @override
+  String get budgetSeriesEndOnHint =>
+      'Die Buchung an diesem Tag bleibt, danach entstehen keine mehr. Spätere offene Buchungen werden entfernt, bestätigte und vor heute gebuchte bleiben. Leer lassen für kein Ende.';
+
+  @override
+  String get budgetSeriesEndNone => 'Kein Ende';
+
+  @override
+  String get budgetSeriesEndClear => 'Ende entfernen';
+
+  @override
+  String budgetSeriesUntil(String date) {
+    return 'bis $date';
+  }
+
+  @override
+  String get budgetSeriesSaved => 'Serie gespeichert';
+
+  @override
+  String get budgetSeriesEndNotRunning =>
+      'Diese Serie ist bereits abgeschaltet. Es wurde nichts geändert.';
+
+  @override
+  String get budgetSeriesEndEarly =>
+      'Das Enddatum darf nicht vor dem Startdatum liegen.';
+
+  @override
+  String budgetSeriesEndEarlyDay(String date) {
+    return 'Diese Serie beginnt am $date. Wähle diesen Tag oder einen späteren.';
+  }
+
+  @override
+  String get budgetSplitToggle => 'Diese Ausgabe aufteilen';
+
+  @override
+  String get budgetSplitToggleHint =>
+      'Legt zusätzlich eine geteilte Ausgabe an. Gespeichert wird nur, wenn beides gespeichert werden kann. Alle in der Gruppe sehen Titel, Betrag, Datum und Kategorie.';
+
+  @override
+  String get budgetSplitGroup => 'Gruppe';
+
+  @override
+  String get budgetSplitFailed =>
+      'Die Aufteilung konnte nicht gespeichert werden, deshalb wurde nichts hinzugefügt.';
+
+  @override
+  String get budgetSplitNotMember =>
+      'Du, wer bezahlt hat oder jemand aus der Aufteilung gehört nicht zu dieser Gruppe, deshalb wurde nichts hinzugefügt. Wähle eine andere Gruppe oder prüfe ihre Mitglieder.';
+
+  @override
+  String get budgetSplitArchived =>
+      'Diese Gruppe ist archiviert, deshalb wurde nichts hinzugefügt. Wähle eine andere Gruppe.';
+
+  @override
+  String get budgetSplitAdded => 'Buchung hinzugefügt und aufgeteilt';
+
+  @override
+  String get splitExportCsv => 'Als CSV teilen';
+
+  @override
+  String get splitExportJson => 'Als JSON teilen';
+
+  @override
+  String get splitExportFailed => 'Die Gruppe ließ sich nicht weitergeben.';
+
+  @override
+  String get splitIncomeAdd => 'Als Einnahme';
+
+  @override
+  String get splitIncomeTitle => 'Ausgleich als Einnahme im Budget anlegen?';
+
+  @override
+  String splitIncomeHint(String payer, String payee, String amount) {
+    return '$payer an $payee, $amount. Bestätige, um dies als Einnahme im Budget zu erfassen, oder überspringe den Schritt.';
+  }
+
+  @override
+  String splitIncomeEntryTitle(String payer) {
+    return 'Ausgleich von $payer';
+  }
+
+  @override
+  String splitIncomeLoadFailed(String action, String section) {
+    return 'Zahlung gespeichert. Der Schritt „$action“ konnte nicht geladen werden, du findest ihn unter „$section“.';
+  }
+
+  @override
+  String get splitIncomeOwner => 'Person';
+
+  @override
+  String splitIncomeCurrency(String currency) {
+    return 'Diese Einnahme wird in einer anderen Währung als $currency gebucht. Passe den Betrag bei Bedarf an.';
+  }
+
+  @override
+  String get splitIncomeLinked => 'Im Budget';
+
+  @override
+  String get splitIncomeLinkedEdited => 'Im Budget (bearbeitet)';
+
+  @override
+  String splitIncomeEditedWarning(String title, String amount, String date) {
+    return 'Die verknüpfte Budget-Einnahme „$title“ ($amount, $date) wurde nach dem Anlegen geändert.';
+  }
+
+  @override
+  String splitIncomeRemove(String title, String amount, String date) {
+    return 'Verknüpfte Budget-Einnahme „$title“ ($amount, $date) ebenfalls entfernen';
+  }
+
+  @override
+  String splitIncomeRemoveEdited(String title, String amount, String date) {
+    return 'Bearbeitete Budget-Einnahme „$title“ ($amount, $date) trotzdem entfernen';
+  }
+
+  @override
+  String splitIncomeKept(String title, String amount, String date) {
+    return 'Die verknüpfte Budget-Einnahme „$title“ ($amount, $date) bleibt unverändert, da du sie nicht löschen darfst.';
+  }
+
+  @override
+  String get splitIncomeAdded => 'Als Einnahme im Budget eingetragen.';
+
+  @override
+  String get splitIncomeExists =>
+      'Diese Zahlung steht schon als Einnahme im Budget.';
+
+  @override
+  String get splitIncomeReversed => 'Diese Zahlung ist storniert.';
+
+  @override
+  String get splitIncomeEdited =>
+      'Die Einnahme wurde inzwischen geändert. Die Zahlung ist noch nicht storniert, prüfe die Einnahme und versuche es erneut.';
+
+  @override
+  String get splitIncomeTied =>
+      'Die Einnahme gehört inzwischen zu einer Umbuchung oder einer Darlehensrate und lässt sich hier nicht entfernen. Die Zahlung ist noch nicht storniert.';
+
+  @override
+  String get splitRecurringReasonFormerMember =>
+      'Der Zahler oder eine beteiligte Person ist ein ehemaliges Mitglied.';
+
+  @override
+  String get budgetSubscriptionAutoRenew => 'Verlängert sich automatisch';
+
+  @override
+  String get budgetSubscriptionAutoRenewHint =>
+      'Jede Zahlung wird an ihrem Fälligkeitstag gebucht.';
+
+  @override
+  String get budgetSubscriptionAutoRenewHintUnbooked =>
+      'Am Fälligkeitstag rückt das Zahlungsdatum von selbst weiter.';
+
+  @override
+  String get budgetSubscriptionBookExpense => 'Als Ausgabe buchen';
+
+  @override
+  String get budgetSubscriptionBookExpenseHint =>
+      'Jede Zahlung steht als Ausgabe im Budget.';
+
+  @override
+  String get budgetSubscriptionNotBooked => 'Nicht als Ausgabe gebucht';
+
+  @override
+  String get budgetSubscriptionRunning => 'Aktiv';
+
+  @override
+  String get budgetSubscriptionRunningHint =>
+      'Zählt in den Monatskosten und in der Prognose. Ausschalten pausiert es.';
+
+  @override
+  String get budgetSubscriptionNoExchangeRate =>
+      'Für die Währung des Kontos ist kein Wechselkurs bekannt. Wähle am Abonnement ein anderes Konto oder keins.';
+
+  @override
+  String get budgetSubscriptionHistorySwitch => 'Frühere Zahlungen nachtragen';
+
+  @override
+  String get budgetSubscriptionHistorySwitchHint =>
+      'Nach dem Speichern wählst du einen Zeitraum und prüfst jede Zahlung, bevor sie eingetragen wird.';
+
+  @override
+  String get budgetSubscriptionHistoryTitle => 'Frühere Zahlungen';
+
+  @override
+  String budgetSubscriptionHistoryIntro(String name) {
+    return 'Zahlungen von $name, die vor dem Erfassen fällig waren. Eingetragen wird erst nach deiner Bestätigung.';
+  }
+
+  @override
+  String get budgetSubscriptionHistoryFrom => 'Von';
+
+  @override
+  String get budgetSubscriptionHistoryTo => 'Bis';
+
+  @override
+  String budgetSubscriptionHistoryPrice(String currency) {
+    return 'Preis je Zahlung ($currency)';
+  }
+
+  @override
+  String get budgetSubscriptionHistoryPriceHint =>
+      'Hat sich der Preis geändert, trage je Preis einen Zeitraum nach.';
+
+  @override
+  String get budgetSubscriptionHistoryPriceMissing => 'Gib den Preis ein.';
+
+  @override
+  String budgetSubscriptionHistoryDateInvalid(String date) {
+    return 'Wähle ein Datum bis $date.';
+  }
+
+  @override
+  String get budgetSubscriptionHistoryShow => 'Zahlungen anzeigen';
+
+  @override
+  String budgetSubscriptionHistoryStatusLabel(String date) {
+    return 'Status der Zahlung am $date';
+  }
+
+  @override
+  String get budgetSubscriptionHistoryPaid => 'Bezahlt';
+
+  @override
+  String get budgetSubscriptionHistoryPending => 'Noch offen';
+
+  @override
+  String get budgetSubscriptionHistorySkip => 'Auslassen';
+
+  @override
+  String get budgetSubscriptionHistoryExisting => 'Bereits erfasst';
+
+  @override
+  String get budgetSubscriptionHistorySimilar =>
+      'An diesem Tag oder kurz davor oder danach steht schon ein passender Eintrag.';
+
+  @override
+  String get budgetSubscriptionHistoryCounted =>
+      'Schon gezählt, aber nicht gebucht.';
+
+  @override
+  String budgetSubscriptionHistoryConverted(String from, String to) {
+    return 'Von $from in $to zum heutigen Kurs umgerechnet, nicht zum Kurs des jeweiligen Tages.';
+  }
+
+  @override
+  String get budgetSubscriptionHistoryArchived =>
+      'Das Konto ist archiviert: Die Einträge werden ohne Konto angelegt.';
+
+  @override
+  String get budgetSubscriptionHistoryBalance =>
+      'Bezahlte Zahlungen senken den Kontostand. Sind sie im Startsaldo schon berücksichtigt, passe ihn danach an.';
+
+  @override
+  String budgetSubscriptionHistoryCompletes(String date) {
+    return 'Damit ist das Abo abgeschlossen: Die Zahlung am $date wird nicht mehr erwartet.';
+  }
+
+  @override
+  String budgetSubscriptionHistoryEmpty(String date) {
+    return 'In diesem Zeitraum ist keine Zahlung fällig. Zahlungen ab dem $date werden als verlängert markiert.';
+  }
+
+  @override
+  String get budgetSubscriptionHistoryErrorRange =>
+      'Der Zeitraum muss ab 1900 beginnen und darf nicht nach seinem Ende anfangen.';
+
+  @override
+  String get budgetSubscriptionHistoryErrorNotPast =>
+      'Nachtragen lassen sich nur Zahlungen vor heute.';
+
+  @override
+  String get budgetSubscriptionHistoryErrorTooLong =>
+      'Dieser Zeitraum enthält zu viele Zahlungen. Wähle einen kürzeren.';
+
+  @override
+  String get budgetSubscriptionHistoryErrorTooMany =>
+      'Das sind mehr Zahlungen, als dem Abo noch bleiben.';
+
+  @override
+  String get budgetSubscriptionHistoryErrorChanged =>
+      'Das Abo hat sich inzwischen geändert. Prüfe die Zahlungen noch einmal.';
+
+  @override
+  String get budgetSubscriptionHistoryErrorNotBooked =>
+      'Dieses Abo wird nicht als Ausgabe gebucht.';
+
+  @override
+  String budgetSubscriptionHistoryAdd(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Zahlungen eintragen',
+      one: '$count Zahlung eintragen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String budgetSubscriptionHistoryAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Zahlungen eingetragen.',
+      one: '$count Zahlung eingetragen.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String budgetSubscriptionHistoryRemaining(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Noch $count Zahlungen, bis das Abo endet.',
+      one: 'Noch $count Zahlung, bis das Abo endet.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get budgetImportTitle => 'CSV importieren';
+
+  @override
+  String get budgetImportIntro =>
+      'Lies die CSV-Datei ein, die deine Bank exportiert. Vor der Vorschau wird nichts gespeichert.';
+
+  @override
+  String get budgetImportFile => 'CSV-Datei';
+
+  @override
+  String get budgetImportSubmit => 'Importieren';
+
+  @override
+  String get budgetImportDescription => 'Beschreibung';
+
+  @override
+  String get budgetImportDateFormat => 'Datumsformat';
+
+  @override
+  String get budgetImportDecimal => 'Zahlenformat';
+
+  @override
+  String get budgetImportIdentity => 'Duplikate erkennen an';
+
+  @override
+  String get budgetImportDateIso => 'Jahr-Monat-Tag (2026-12-31)';
+
+  @override
+  String get budgetImportDateDmy => 'Tag zuerst (31.12.2026)';
+
+  @override
+  String get budgetImportDateMdy => 'Monat zuerst (12/31/2026)';
+
+  @override
+  String get budgetImportAmountSigned => 'Betrag (mit Vorzeichen)';
+
+  @override
+  String get budgetImportDebit => 'Ausgang (Soll)';
+
+  @override
+  String get budgetImportCredit => 'Eingang (Haben)';
+
+  @override
+  String get budgetImportSeparator => 'Spaltentrennzeichen';
+
+  @override
+  String get budgetImportTab => 'Tabulator';
+
+  @override
+  String get budgetImportRecognised =>
+      'Dieses Dateiformat ist bekannt. Prüfe die Vorschau und importiere dann.';
+
+  @override
+  String get budgetImportOwnExport =>
+      'Das ist ein Export aus Yuvomi, aber keine Sicherung. Von Hand eingetragene Buchungen kommen ein zweites Mal dazu.';
+
+  @override
+  String budgetImportSign(String column) {
+    return 'Übliches Vorzeichen - $column';
+  }
+
+  @override
+  String get budgetImportSignHint =>
+      'So steht eine normale Buchung in dieser Spalte. Das andere Vorzeichen zählt als Erstattung oder Rückbuchung.';
+
+  @override
+  String get budgetImportMappingSave => 'Zuordnung als Datei speichern';
+
+  @override
+  String get budgetImportMappingLoad => 'Zuordnungsdatei laden';
+
+  @override
+  String get budgetImportMappingInvalid => 'Das ist keine Zuordnungsdatei.';
+
+  @override
+  String get budgetImportMappingOtherFormat =>
+      'Diese Zuordnung gehört zu einer Datei mit anderen Spalten.';
+
+  @override
+  String budgetImportMissing(String fields) {
+    return 'Noch zu wählen: $fields';
+  }
+
+  @override
+  String get budgetImportPreview => 'Vorschau';
+
+  @override
+  String budgetImportPreviewCount(String ready, String failed) {
+    return 'Bereit zum Import: $ready, fehlerhaft: $failed';
+  }
+
+  @override
+  String budgetImportResult(
+    int total,
+    String imported,
+    String skipped,
+    String failed,
+  ) {
+    return 'Zu importierende Datensätze: $total; importiert: $imported; übersprungen: $skipped; Fehler: $failed';
+  }
+
+  @override
+  String budgetImportLogLine(String line, String reason) {
+    return 'Zeile $line: $reason';
+  }
+
+  @override
+  String get budgetImportReasonAbove => 'steht über der Kopfzeile';
+
+  @override
+  String get budgetImportReasonColumns => 'falsche Spaltenzahl';
+
+  @override
+  String get budgetImportReasonDate => 'das Datum ist nicht lesbar';
+
+  @override
+  String get budgetImportReasonAmount => 'der Betrag ist nicht lesbar';
+
+  @override
+  String get budgetImportReasonTitle => 'die Beschreibung ist leer';
+
+  @override
+  String get budgetImportReasonCategory => 'unbekannte Kategorie';
+
+  @override
+  String get budgetImportReasonCurrency =>
+      'andere Währung als das gewählte Konto oder das Budget';
+
+  @override
+  String get budgetImportReasonDuplicate => 'bereits importiert';
+
+  @override
+  String budgetImportTooLarge(String max) {
+    return 'Die Datei ist zu groß. Ein Import fasst höchstens $max Zeilen und 1 MB.';
+  }
+
+  @override
+  String get budgetImportRequestTooLarge =>
+      'Die Texte in dieser Datei sind zusammen zu lang für einen Import. Teile die Datei auf und importiere die Teile einzeln.';
+
+  @override
+  String get budgetImportNoRows =>
+      'In dieser Datei wurden keine Zeilen gefunden.';
+
+  @override
+  String get budgetImportChooseFile => 'Wähle zuerst eine Datei.';
+
+  @override
+  String get budgetImportNothing => 'Keine Zeile kann importiert werden.';
+
+  @override
+  String get budgetImportChoose => 'Bitte wählen';
+
+  @override
+  String get budgetImportColumns => 'Spalten zuordnen';
+
+  @override
+  String get dailySummaryTitle => 'Tagesübersicht';
+
+  @override
+  String get dailySummarySwitch => 'Tagesübersicht senden';
+
+  @override
+  String get dailySummaryTime => 'Uhrzeit';
+
+  @override
+  String get dailySummaryHint =>
+      'Einmal am Tag deine Termine und fälligen Aufgaben von heute. An leeren Tagen kommt nichts. Gilt für dein Konto: Dieses Gerät zeigt sie, solange „Erinnerungen an diesem Gerät“ an ist, außerdem Browser mit Push und deine eigenen Kanäle. Der Text kann auf dem Sperrbildschirm stehen.';
+
+  @override
+  String get dailySummaryChannelDescription =>
+      'Einmal am Tag deine Termine und fälligen Aufgaben';
+
+  @override
+  String dailySummaryTasks(String titles) {
+    return 'Aufgaben: $titles';
+  }
+
+  @override
+  String get membersReactivate => 'Reaktivieren';
+
+  @override
+  String membersReactivateTitle(String name) {
+    return '$name reaktivieren?';
+  }
+
+  @override
+  String membersReactivateDetail(String name) {
+    return '$name kann sich wieder als normales Mitglied mit dem bestehenden Passwort, der Authenticator-App oder per SSO anmelden. Früher eingerichtete Passkeys gelten sofort wieder. Falls nötig, lässt sich danach unter Bearbeiten ein neues Passwort setzen. Sitzungen, API-Tokens, Feed-Adressen, Wiederherstellungscodes, Push-Abos, eigene Benachrichtigungskanäle, offene Erinnerungen, offene Einladungen, persönliche DMS-Tokens, ausgehende Betreuungsrechte und pausierte Taschengeld-Pläne werden nicht automatisch wiederhergestellt.';
+  }
+
+  @override
+  String membersReactivated(String name) {
+    return '$name reaktiviert.';
+  }
+
+  @override
+  String get membersAlreadyActive => 'Dieses Konto ist bereits aktiv.';
+
+  @override
+  String get membersFormerHint =>
+      'Dieses Konto ist deaktiviert. Was es angelegt hat, bleibt erhalten.';
+
+  @override
+  String get membersLayoutReset => 'Layout zurücksetzen';
+
+  @override
+  String membersLayoutResetTitle(String name) {
+    return 'Layout von $name zurücksetzen?';
+  }
+
+  @override
+  String membersLayoutResetDetail(String name) {
+    return 'Die eigene Übersichtsanordnung von $name wird gelöscht, sodass wieder die Vorgabe des Haushalts gilt - auch bei späteren Änderungen. Menüreihenfolge, Schnellzugriffe auf dem Handy und ausgeblendete Module kehren zum Standard zurück. Zugriffsrechte ändern sich nicht.';
+  }
+
+  @override
+  String membersLayoutResetDone(String name) {
+    return 'Das Layout von $name wurde zurückgesetzt.';
+  }
+
+  @override
+  String get feedEndReaderDetail =>
+      'Der Link liefert sofort nichts mehr. Du hast nur Lesezugriff und kannst ihn nicht selbst wieder einschalten.';
+
+  @override
+  String get contactsFamilyNameFirst =>
+      'Bei Kontakten den Nachnamen zuerst anzeigen';
+
+  @override
+  String get contactsFamilyNameFirstHint =>
+      'Gilt für alle im Haushalt, überall wo ein Kontakt steht. Gespeicherte Namen, der Export und CardDAV bleiben, wie sie sind.';
+
+  @override
+  String budgetMissingRate(String amounts) {
+    return 'Nicht enthalten, weil ein Wechselkurs fehlt: $amounts';
+  }
+
+  @override
+  String todayDosesOf(String name, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Dosen offen',
+      one: '1 Dosis offen',
+    );
+    return '$name: $_temp0';
+  }
+
+  @override
+  String todayDoseOfAt(String medication, String time) {
+    return '$medication · $time';
+  }
+
+  @override
+  String todayDoseOfOverdue(String medication, String time) {
+    return '$medication · überfällig seit $time';
+  }
+
+  @override
+  String rewardNoticeWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Anfragen warten auf deine Entscheidung.',
+      one: 'Eine Anfrage wartet auf deine Entscheidung.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rewardNoticeApproved => 'Deine Prämie wurde freigegeben.';
+
+  @override
+  String get rewardNoticeRejected => 'Deine Prämie wurde abgelehnt.';
+
+  @override
+  String get rewardNoticeWithdrawalApproved =>
+      'Deine Auszahlung wurde freigegeben.';
+
+  @override
+  String get rewardNoticeWithdrawalRejected =>
+      'Deine Auszahlung wurde abgelehnt.';
+
+  @override
+  String get rewardNoticeDepositApproved =>
+      'Deine Einzahlung wurde freigegeben.';
+
+  @override
+  String get rewardNoticeDepositRejected => 'Deine Einzahlung wurde abgelehnt.';
+
+  @override
+  String get quickAddEventHint =>
+      'Tipp: z. B. „Zahnarzt Dienstag 16 Uhr“ füllt Datum und Uhrzeit vorab aus.';
+
+  @override
+  String get quickAddTaskHint =>
+      'Tipp: z. B. „Steuer morgen 9 Uhr“ füllt Fälligkeit und Uhrzeit vorab aus.';
+
+  @override
+  String get quickAddApply => 'Übernehmen';
+
+  @override
+  String get quickAddApplied =>
+      'Felder vorausgefüllt – bitte vor dem Speichern prüfen.';
+
+  @override
+  String quickAddAmount(String name, String quantity) {
+    return '$name, $quantity';
+  }
+
+  @override
+  String get quickAddAsTyped => 'Nicht trennen, so übernehmen wie getippt';
+
+  @override
+  String get copyAddress => 'Adresse kopieren';
+
+  @override
+  String get addressCopied => 'Adresse kopiert';
+
+  @override
+  String copyAddressNamed(String address) {
+    return 'Adresse $address kopieren';
+  }
+
+  @override
+  String get screensaverIdleNever => 'Nie';
+
+  @override
+  String get screensaverNightOnlyLabel => 'Nur in den Nachtstunden starten';
+
+  @override
+  String get screensaverNightOnlyHint =>
+      'Außerhalb der Nachtstunden startet der Bildschirmschoner nicht von selbst. Von Hand lässt er sich immer starten. Gilt nur für dieses Gerät.';
+
+  @override
+  String get largeTextLabel => 'Größerer Text';
+
+  @override
+  String get largeTextHint =>
+      'Nur für dich, auf jedem Gerät, auf dem du angemeldet bist.';
 }

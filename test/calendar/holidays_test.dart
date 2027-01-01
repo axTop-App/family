@@ -122,4 +122,43 @@ void main() {
     // The hour of the day asked for does not matter.
     expect(holidaysOn(all, DateTime.utc(2026, 12, 25, 18)), hasLength(4));
   });
+
+  test('one region stands before the name, several behind it; without '
+      'regions the name stands alone', () {
+    Holiday of(List<String>? regions) => Holiday.fromRow({
+      ...christmas,
+      'name': 'Neujahr',
+      'regions': ?regions,
+    })!;
+
+    expect(of(null).title, 'Neujahr');
+    expect(of(null).spoken, 'Neujahr');
+    expect(of(['DE-BY']).title, 'DE-BY · Neujahr');
+    expect(of(['DE-BY']).spoken, 'Neujahr (DE-BY)');
+    expect(of(['DE-BY', 'AT']).title, 'Neujahr (DE-BY, AT)');
+  });
+
+  test('a day has one stroke per kind and colour, public holidays first, '
+      'four at most', () {
+    Holiday of(String color, {bool school = false}) => Holiday.fromRow(
+      row('A', '2026-12-25', type: school ? 'school' : 'public', color: color),
+    )!;
+
+    expect(
+      [
+        for (final s in holidayStrokes([
+          of('#000001', school: true),
+          of('#000002'),
+          of('#000002'),
+          of('#000003'),
+        ]))
+          (s.school, s.color, s.at),
+      ],
+      [(false, '#000002', 0), (false, '#000003', 1), (true, '#000001', 0)],
+    );
+    expect(
+      holidayStrokes([for (var i = 1; i < 8; i++) of('#00000$i')]),
+      hasLength(4),
+    );
+  });
 }

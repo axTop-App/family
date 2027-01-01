@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 
+import '../../core/birthdays/birthdays.dart' show YearlyDayKind;
 import '../../core/calendar/event_people.dart';
 import '../../core/calendar/event_time.dart';
 import '../../core/db/database.dart';
@@ -29,11 +30,42 @@ String? eventColor(CalendarEventRow event) {
 String eventTitle(AppLocalizations l, CalendarEventRow event, String day) {
   final name = event.birthdayName;
   if (name == null || name.isEmpty) return event.title;
-  if (event.birthdayKind == 'name_day') return l.eventNameDayOf(name);
-  final born = int.tryParse((event.birthdayDate ?? '').split('-').first);
-  final year = int.tryParse(day.split('-').first);
-  final age = born == null || year == null ? 0 : year - born;
-  return age > 0 ? l.eventBirthdayTurns(name, age) : l.eventBirthdayOf(name);
+  return occasionTitle(
+    l,
+    name: name,
+    kind: event.birthdayKind,
+    date: event.birthdayDate,
+    day: day,
+  );
+}
+
+/// The name of a birthday, a name day or another yearly day on its [day],
+/// with the years since [date] where that is known. [kind] is as the
+/// server writes it into the appointment; none means a birthday.
+String occasionTitle(
+  AppLocalizations l, {
+  required String name,
+  required String? kind,
+  required String? date,
+  required String? day,
+}) {
+  if (kind == 'name_day') return l.eventNameDayOf(name);
+  final since = int.tryParse((date ?? '').split('-').first);
+  final year = int.tryParse((day ?? '').split('-').first);
+  final years = since == null || year == null ? 0 : year - since;
+  final counted = years > 0;
+  return switch (YearlyDayKind.of(kind)) {
+    YearlyDayKind.birthday =>
+      counted ? l.eventBirthdayTurns(name, years) : l.eventBirthdayOf(name),
+    YearlyDayKind.anniversary =>
+      counted
+          ? l.eventAnniversaryYears(years, name)
+          : l.eventAnniversaryOf(name),
+    YearlyDayKind.memorial =>
+      counted ? l.eventMemorialYears(years, name) : l.eventMemorialOf(name),
+    YearlyDayKind.other =>
+      counted ? l.eventYearlyDayYears(years, name) : l.eventYearlyDayOf(name),
+  };
 }
 
 /// Whether the source of the appointment called it off.

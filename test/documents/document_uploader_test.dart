@@ -97,6 +97,16 @@ void main() {
       'application/pdf',
     );
     expect(uploadTypeOf('foto.jpeg', null), 'image/jpeg');
+    for (final (ending, kind) in [
+      ('odt', 'text'),
+      ('ODS', 'spreadsheet'),
+      ('odp', 'presentation'),
+    ]) {
+      expect(
+        uploadTypeOf('plan.$ending', 'application/zip'),
+        'application/vnd.oasis.opendocument.$kind',
+      );
+    }
     expect(uploadTypeOf('liste.txt', 'text/x-whatever'), 'text/plain');
     expect(uploadTypeOf('archiv.zip', 'application/zip'), 'application/zip');
     expect(uploadTypeOf('ohne', ''), 'application/octet-stream');

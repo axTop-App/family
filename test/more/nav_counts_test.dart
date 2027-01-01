@@ -31,6 +31,7 @@ TaskRow _task(
   visibility: 'all',
   locked: false,
   countdown: false,
+  isRoutine: false,
   tags: '[]',
   externalSource: 'local',
   pendingDelete: pendingDelete,

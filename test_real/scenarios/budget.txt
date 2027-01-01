@@ -78,6 +78,29 @@ ben DELETE /budget/loans/{car}/payments/{payment}
 ben GET /budget/loans
 ben DELETE /budget/loans/{house}
 ben GET /budget/loans
+# The last day of a series (v2.104.0): given at the start, set from an
+# occurrence, taken away again; a booked entry before today stays.
+ben POST /budget {"title":"Kurs","amount":-20,"date":"{month-2}-03","category":"food","is_recurring":true,"recurrence_interval":"monthly","end_date":"{month-1}-28"} > course
+ben GET /budget?month={month-1}
+ben GET /budget?month={month}
+ben GET /budget?q=kurs
+ben PUT /budget/{course}/series {"end_date":null}
+ben GET /budget?month={month+1}
+ben PUT /budget/{course}/series {"end_date":"{month}-28"}
+ben GET /budget?month={month+1}
+ben GET /budget?month={month}
+ben PUT /budget/{course} {"end_date":"{month+1}-28"}
+ben GET /budget?month={month+1}
+ben DELETE /budget/{course}/series
+# A new entry shared with a group.
+ben POST /split-expenses/groups {"name":"Haushaltskasse","type":"household","default_currency":"EUR"} > purse
+ben POST /split-expenses/groups/{purse}/members {"user_id":1}
+ben POST /budget {"title":"Pizza","amount":-24,"date":"{today}","category":"food","split":{"group_id":"{purse}","payer_id":2,"split_method":"equal","participants":[2,1],"splits":[]}} > pizza
+ben POST /budget {"title":"Öl","amount":-10,"date":"{today}","category":"food","split":{"group_id":"{purse}","payer_id":1,"split_method":"exact","participants":[2,1],"splits":[{"user_id":2,"amount":"4.00"},{"user_id":1,"amount":"6.00"}]}} > oil
+ben GET /split-expenses/groups/{purse}/expenses
+ben GET /split-expenses/groups/{purse}/balances
+ben DELETE /budget/{pizza}
+ben DELETE /budget/{oil}
 # A month that starts on another day: up to the 15th it carries the month it
 # starts in, from the 16th the one it ends in.
 ben POST /budget {"title":"Vor dem Sechsten","amount":-1,"date":"{month}-05","category":"food"}

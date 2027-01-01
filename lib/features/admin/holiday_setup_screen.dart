@@ -10,6 +10,8 @@ import '../../core/look/clock.dart';
 import '../../core/widgets/color_dots.dart';
 import '../../core/widgets/common.dart';
 import 'account_action.dart';
+import 'holiday_place_fields.dart';
+import 'holiday_region_screen.dart';
 
 /// Which public and school holidays the household sees, and in which
 /// colours; an admin saves it with the administration.
@@ -23,9 +25,7 @@ class HolidaySetupScreen extends ConsumerStatefulWidget {
 class _HolidaySetupScreenState extends ConsumerState<HolidaySetupScreen> {
   HolidaySetup? _saved;
   HolidaySetup? _draft;
-  List<HolidayPlace> _countries = const [];
-  List<HolidayPlace> _subdivisions = const [];
-  List<HolidayPlace> _groups = const [];
+  HolidayPlaceBook? _book;
 
   /// Why the page could not load; `null` while it loads or once it did.
   String? _failed;
@@ -47,54 +47,76 @@ class _HolidaySetupScreenState extends ConsumerState<HolidaySetupScreen> {
     setState(() => _failed = null);
     try {
       final setup = await _service.read();
-      final countries = await _service.countries();
-      final places = await _places(setup.country, setup.subdivision);
+      if (!mounted) return;
+      final book = HolidayPlaceBook(_service, context.l10n.localeName);
+      await Future.wait([
+        book.loadCountries(),
+        book.load(setup.country, setup.subdivision),
+      ]);
+      // One after the other: regions of the same country ask only once.
+      for (final region in setup.extra ?? const <HolidayRegion>[]) {
+        await book.load(region.country, region.subdivision);
+      }
       if (!mounted) return;
       setState(() {
         _saved = _draft = setup;
-        _countries = countries;
-        _subdivisions = places.$1;
-        _groups = places.$2;
+        _book = book;
       });
     } on AccountException catch (e) {
       if (mounted) setState(() => _failed = _errorText(e));
     }
   }
 
-  /// The regions of [country] and the groups of it or of [subdivision].
-  Future<(List<HolidayPlace>, List<HolidayPlace>)> _places(
-    String? country,
-    String? subdivision,
-  ) async {
-    if (country == null) {
-      return (const <HolidayPlace>[], const <HolidayPlace>[]);
+  /// Whether any of the places has school holidays; the switch counts for
+  /// all of them.
+  bool _schoolKnown(HolidaySetup setup) =>
+      !setup.any || setup.countries.any(_book!.schoolHolidays);
+
+  /// Takes [next]; school holidays go off where no place has any.
+  Future<void> _choose(HolidaySetup next) async {
+    if (next.showSchool && !_schoolKnown(next)) {
+      next = next.copyWith(showSchool: false);
     }
-    return (
-      await _service.subdivisions(country, context.l10n.localeName),
-      await _service.groups(country, subdivision),
-    );
-  }
-
-  bool _schoolKnown(String? country) =>
-      _countries
-          .where((place) => place.code == country)
-          .firstOrNull
-          ?.schoolHolidays ??
-      true;
-
-  Future<void> _choose(HolidaySetup next, {bool places = false}) async {
     setState(() => _draft = next);
-    if (!places) return;
+    final book = _book!;
+    if (book.knows(next.country, next.subdivision)) return;
     try {
-      final found = await _places(next.country, next.subdivision);
-      if (!mounted || _draft != next) return;
-      setState(() {
-        if (next.subdivision == null) _subdivisions = found.$1;
-        _groups = found.$2;
-      });
+      await book.load(next.country, next.subdivision);
+      if (mounted) setState(() {});
     } on AccountException catch (e) {
       if (mounted) _say(_errorText(e));
     }
+  }
+
+  /// Without a region a country shows only the school holidays that count
+  /// in all of it; where it has groups only, the group is the region.
+  bool _regionMissing(HolidaySetup draft) {
+    final book = _book!;
+    if (!draft.showSchool ||
+        draft.country == null ||
+        draft.subdivision != null) {
+      return false;
+    }
+    return book.subdivisionsOf(draft.country).isNotEmpty ||
+        (draft.group == null && book.groupsOf(draft.country, null).isNotEmpty);
+  }
+
+  Future<void> _region(HolidaySetup draft, [HolidayRegion? region]) async {
+    final chosen = await Navigator.of(context).push<HolidayRegion>(
+      MaterialPageRoute(
+        builder: (_) =>
+            HolidayRegionScreen(setup: draft, book: _book!, region: region),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    final extra = draft.extra ?? const <HolidayRegion>[];
+    await _choose(
+      draft.copyWith(
+        extra: region == null
+            ? [...extra, chosen]
+            : [for (final r in extra) identical(r, region) ? chosen : r],
+      ),
+    );
   }
 
   void _say(String text) => ScaffoldMessenger.of(context)
@@ -111,7 +133,11 @@ class _HolidaySetupScreenState extends ConsumerState<HolidaySetupScreen> {
       if (!mounted) return;
       setState(() => _saved = _draft = kept);
       _say(
-        kept.country == null ? l.holidaySetupSavedNone : l.holidaySetupSaved,
+        !kept.any
+            ? l.holidaySetupSavedNone
+            : kept.incomplete
+            ? l.holidaySyncIncomplete
+            : l.holidaySetupSaved,
       );
     } on AccountException catch (e) {
       if (mounted) {
@@ -178,115 +204,22 @@ class _HolidaySetupScreenState extends ConsumerState<HolidaySetupScreen> {
               children: [
                 Text(l.holidaySetupHint, style: muted),
                 const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  key: ValueKey('country ${draft.country}'),
-                  initialValue: draft.country ?? '',
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: l.holidayCountry),
-                  items: [
-                    DropdownMenuItem(
-                      value: '',
-                      child: Text(l.holidayCountryNone),
-                    ),
-                    for (final country in _countries)
-                      DropdownMenuItem(
-                        value: country.code,
-                        child: Text(country.name),
-                      ),
-                    // A country the server no longer lists stays as it is.
-                    if (draft.country case final code?
-                        when !_countries.any((c) => c.code == code))
-                      DropdownMenuItem(value: code, child: Text(code)),
-                  ],
-                  onChanged: (code) {
-                    final country = code == null || code.isEmpty ? null : code;
-                    if (country == draft.country) return;
-                    _subdivisions = const [];
-                    _groups = const [];
-                    unawaited(
-                      _choose(
-                        draft.copyWith(
-                          country: () => country,
-                          subdivision: () => null,
-                          group: () => null,
-                          showSchool: _schoolKnown(country)
-                              ? draft.showSchool
-                              : false,
-                        ),
-                        places: true,
-                      ),
-                    );
-                  },
-                ),
-                if (draft.country != null && _subdivisions.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey(
-                      'region ${draft.country} ${draft.subdivision}',
-                    ),
-                    initialValue: draft.subdivision ?? '',
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: l.holidaySubdivision,
-                    ),
-                    items: [
-                      DropdownMenuItem(
-                        value: '',
-                        child: Text(l.holidaySubdivisionNone),
-                      ),
-                      for (final region in _subdivisions)
-                        DropdownMenuItem(
-                          value: region.code,
-                          child: Text(region.name),
-                        ),
-                      if (draft.subdivision case final code?
-                          when !_subdivisions.any((s) => s.code == code))
-                        DropdownMenuItem(value: code, child: Text(code)),
-                    ],
-                    onChanged: (code) {
-                      final region = code == null || code.isEmpty ? null : code;
-                      if (region == draft.subdivision) return;
-                      unawaited(
-                        _choose(
-                          draft.copyWith(
-                            subdivision: () => region,
-                            group: () => null,
-                          ),
-                          places: true,
-                        ),
-                      );
-                    },
-                  ),
-                ],
-                if (draft.country != null && _groups.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('group ${draft.country} ${draft.group}'),
-                    initialValue: draft.group ?? '',
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: l.holidayGroup,
-                      helperText: l.holidayGroupHint,
-                      helperMaxLines: 3,
-                    ),
-                    items: [
-                      DropdownMenuItem(
-                        value: '',
-                        child: Text(l.holidayGroupNone),
-                      ),
-                      for (final group in _groups)
-                        DropdownMenuItem(
-                          value: group.code,
-                          child: Text(group.name),
-                        ),
-                    ],
-                    onChanged: (code) => _choose(
+                HolidayPlaceFields(
+                  book: _book!,
+                  country: draft.country,
+                  subdivision: draft.subdivision,
+                  group: draft.group,
+                  noCountry: l.holidayCountryNone,
+                  onChanged: (country, subdivision, group) => unawaited(
+                    _choose(
                       draft.copyWith(
-                        group: () => code == null || code.isEmpty ? null : code,
+                        country: () => country,
+                        subdivision: () => subdivision,
+                        group: () => group,
                       ),
                     ),
                   ),
-                ],
+                ),
                 const SizedBox(height: 16),
                 Card(
                   clipBehavior: Clip.antiAlias,
@@ -311,11 +244,13 @@ class _HolidaySetupScreenState extends ConsumerState<HolidaySetupScreen> {
                         ),
                       SwitchListTile(
                         title: Text(l.holidayShowSchool),
-                        subtitle: _schoolKnown(draft.country)
-                            ? null
-                            : Text(l.holidaySchoolUnavailable),
+                        subtitle: !_schoolKnown(draft)
+                            ? Text(l.holidaySchoolUnavailable)
+                            : _regionMissing(draft)
+                            ? Text(l.holidaySchoolRegionHint)
+                            : null,
                         value: draft.showSchool,
-                        onChanged: _schoolKnown(draft.country)
+                        onChanged: _schoolKnown(draft)
                             ? (on) => _choose(draft.copyWith(showSchool: on))
                             : null,
                       ),
@@ -333,6 +268,22 @@ class _HolidaySetupScreenState extends ConsumerState<HolidaySetupScreen> {
                     ],
                   ),
                 ),
+                if (draft.extra case final extra?)
+                  _ExtraRegions(
+                    regions: extra,
+                    primary: draft.country != null,
+                    nameOf: _book!.nameOf,
+                    onAdd: () => _region(draft),
+                    onEdit: (region) => _region(draft, region),
+                    onRemove: (region) => _choose(
+                      draft.copyWith(
+                        extra: [
+                          for (final r in extra)
+                            if (!identical(r, region)) r,
+                        ],
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 Text(switch (draft.lastSync) {
                   final at? => l.holidayLastSync(
@@ -346,6 +297,76 @@ class _HolidaySetupScreenState extends ConsumerState<HolidaySetupScreen> {
           ),
         },
       ),
+    );
+  }
+}
+
+/// The further regions beside the first, each with its colour.
+class _ExtraRegions extends StatelessWidget {
+  const _ExtraRegions({
+    required this.regions,
+    required this.primary,
+    required this.nameOf,
+    required this.onAdd,
+    required this.onEdit,
+    required this.onRemove,
+  });
+
+  final List<HolidayRegion> regions;
+
+  /// Whether a first place is chosen above; only then another can follow.
+  final bool primary;
+  final String Function(HolidayRegion region) nameOf;
+  final VoidCallback onAdd;
+  final ValueChanged<HolidayRegion> onEdit;
+  final ValueChanged<HolidayRegion> onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final full = regions.length >= holidayExtraRegionsMost;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 24),
+        Text(l.holidayExtraTitle, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(l.holidayExtraHint, style: muted),
+        const SizedBox(height: 8),
+        if (regions.isEmpty) Text(l.holidayExtraEmpty, style: muted),
+        for (final region in regions)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              Icons.circle,
+              size: 20,
+              color: parseHexColor(
+                region.color,
+                fallback: theme.colorScheme.primary,
+              ),
+            ),
+            title: Text(nameOf(region)),
+            onTap: () => onEdit(region),
+            trailing: IconButton(
+              tooltip: l.holidayExtraRemove(nameOf(region)),
+              icon: const Icon(Icons.close),
+              onPressed: () => onRemove(region),
+            ),
+          ),
+        TextButton.icon(
+          onPressed: primary && !full ? onAdd : null,
+          icon: const Icon(Icons.add),
+          label: Text(l.holidayExtraAdd),
+        ),
+        if (!primary)
+          Text(l.holidayExtraPrimaryRequired, style: muted)
+        else if (full)
+          Text(l.holidayExtraLimit(holidayExtraRegionsMost), style: muted),
+      ],
     );
   }
 }

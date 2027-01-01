@@ -33,6 +33,7 @@ int reminderMinutes(String offset) =>
 class BirthdayDraft {
   const BirthdayDraft({
     this.name = '',
+    this.kind = YearlyDayKind.birthday,
     this.birthDate,
     this.yearUnknown = false,
     this.nameDay,
@@ -42,10 +43,12 @@ class BirthdayDraft {
     this.reminderUnit = 'days',
     this.contactId,
     this.photo,
+    this.personIds = const [],
   });
 
   factory BirthdayDraft.of(Birthday birthday) => BirthdayDraft(
     name: birthday.name,
+    kind: birthday.kind,
     birthDate: birthday.birthDate,
     yearUnknown: birthday.yearUnknown,
     nameDay: birthday.nameDay,
@@ -57,9 +60,11 @@ class BirthdayDraft {
         : 'days',
     contactId: birthday.contactId,
     photo: birthday.photo,
+    personIds: [for (final person in birthday.people) person.id],
   );
 
   final String name;
+  final YearlyDayKind kind;
 
   /// UTC midnight; the year means nothing where [yearUnknown].
   final DateTime? birthDate;
@@ -80,8 +85,12 @@ class BirthdayDraft {
   /// The photo as a data URL.
   final String? photo;
 
+  /// Whom the day concerns; empty for everybody.
+  final List<int> personIds;
+
   BirthdayDraft copyWith({
     String? name,
+    YearlyDayKind? kind,
     DateTime? birthDate,
     bool? yearUnknown,
     MonthDay? Function()? nameDay,
@@ -91,8 +100,10 @@ class BirthdayDraft {
     String? reminderUnit,
     int? Function()? contactId,
     String? Function()? photo,
+    List<int>? personIds,
   }) => BirthdayDraft(
     name: name ?? this.name,
+    kind: kind ?? this.kind,
     birthDate: birthDate ?? this.birthDate,
     yearUnknown: yearUnknown ?? this.yearUnknown,
     nameDay: nameDay == null ? this.nameDay : nameDay(),
@@ -102,6 +113,7 @@ class BirthdayDraft {
     reminderUnit: reminderUnit ?? this.reminderUnit,
     contactId: contactId == null ? this.contactId : contactId(),
     photo: photo == null ? this.photo : photo(),
+    personIds: personIds ?? this.personIds,
   );
 
   /// The day as the server wants it: with the placeholder year where the
@@ -139,11 +151,15 @@ class BirthdayDraft {
 /// What the form sends: everything for a new birthday ([before] `null`),
 /// only what changed for one that exists. The day goes with its year
 /// switch, the reminder with its number and unit, the contact and the
-/// photo where they changed.
+/// photo where they changed. A server that knows no kinds is sent none: a
+/// birthday for everybody names neither.
 Map<String, Object?> birthdayBody(BirthdayDraft draft, BirthdayDraft? before) {
   final body = <String, Object?>{};
   final name = draft.name.trim();
   if (before == null || name != before.name.trim()) body['name'] = name;
+  if (draft.kind != (before?.kind ?? YearlyDayKind.birthday)) {
+    body['kind'] = draft.kind.name;
+  }
   if (before == null ||
       draft.sentBirthDate != before.sentBirthDate ||
       draft.yearUnknown != before.yearUnknown) {
@@ -172,6 +188,11 @@ Map<String, Object?> birthdayBody(BirthdayDraft draft, BirthdayDraft? before) {
   }
   if (before == null ? draft.photo != null : draft.photo != before.photo) {
     body['photo_data'] = draft.photo;
+  }
+  final people = draft.personIds.toSet();
+  final had = (before?.personIds ?? const <int>[]).toSet();
+  if (people.length != had.length || !people.containsAll(had)) {
+    body['person_ids'] = [...people];
   }
   return body;
 }

@@ -35,6 +35,9 @@ ben GET /inventory/locations
 ben DELETE /inventory/locations/{house}/subcategories/{cellar}
 ben POST /inventory/categories {"name":"Garten"} > garden=data.key
 ben PUT /inventory/categories/{garden} {"name":"Garten und Hof"}
+ben PUT /inventory/categories/vehicles {"icon":"bike"}
+ben POST /inventory/categories {"name":"Werkzeug","icon":"hammer"} > tools=data.key
+ben PUT /inventory/categories/{tools} {"name":"Geräte","icon":"drill"}
 ben PATCH /inventory/categories/reorder {"order":["{garden}","electronics","vehicles"]}
 ben GET /inventory/categories
 ben DELETE /inventory/categories/{garden}

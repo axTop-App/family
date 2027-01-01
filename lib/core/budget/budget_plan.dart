@@ -2,6 +2,8 @@
 /// month and what the month should save, with how far the month has come.
 library;
 
+import 'budget_conversion.dart';
+
 /// The key under which the server keeps the savings goal.
 const budgetSavingsKey = '__savings__';
 
@@ -74,6 +76,7 @@ class BudgetPlan {
     required this.current,
     required this.rows,
     this.savings,
+    this.conversion,
   });
 
   /// `YYYY-MM`.
@@ -88,6 +91,9 @@ class BudgetPlan {
   /// `null` where no goal is set.
   final BudgetSavings? savings;
 
+  /// What of the sums is converted.
+  final BudgetConversion? conversion;
+
   static BudgetPlan? fromJson(Map<String, dynamic> json) {
     final month = json['month'];
     final plans = json['plans'];
@@ -96,6 +102,7 @@ class BudgetPlan {
     return BudgetPlan(
       month: month,
       current: json['isCurrentMonth'] == true,
+      conversion: BudgetConversion.fromJson(json['conversion']),
       rows: [for (final row in plans) ?BudgetPlanRow.fromJson(row)],
       savings: savings is Map<String, dynamic>
           ? BudgetSavings(

@@ -395,6 +395,37 @@ void main() {
       expect(find.text('Linsensuppe'), findsOneWidget);
     });
 
+    testWidgets('what is usually at home stays off the list, and it says so', (
+      tester,
+    ) async {
+      server
+        ..addRecipe('Brühe', ingredients: [('Salz', '1 TL'), ('Möhren', '2')])
+        ..addUsual('salz');
+      final shop = await list(tester, 'Wocheneinkauf');
+      await show(tester);
+      await tap(tester, find.text('Brühe'));
+      await tap(tester, byKey('recipe to shopping'));
+      expect(
+        find.text(
+          '1 Zutat auf Wocheneinkauf übernommen. '
+          '1 weggelassen (meist zu Hause).',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        [
+          for (final item in server.items.values)
+            if (item['list_id'] == shop) item['name'],
+        ],
+        ['Möhren'],
+      );
+      await tap(tester, byKey('recipe to shopping'));
+      expect(
+        find.text('1 stand schon darauf. 1 weggelassen (meist zu Hause).'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('more servings scale the quantities, and those go on the '
         'list; taking them back takes them off', (tester) async {
       final id = server.addRecipe(

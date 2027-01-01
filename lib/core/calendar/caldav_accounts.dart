@@ -294,6 +294,17 @@ class CaldavDraft {
     'password': password,
   };
 
+  /// Whether an account that is connected already can be changed to this: an
+  /// empty password keeps the one the server has.
+  bool get completeForChange =>
+      name.trim().isNotEmpty &&
+      url.trim().isNotEmpty &&
+      username.trim().isNotEmpty;
+
+  /// What a change sends; no password where it stays.
+  Map<String, Object?> get changeBody =>
+      password.isEmpty ? ({...body}..remove('password')) : body;
+
   /// Whether every field the Apple calendar needs is filled; it has no name.
   bool get completeForApple =>
       url.trim().isNotEmpty &&
@@ -582,6 +593,14 @@ enum CaldavFailure {
   /// An account with this address and username is connected already.
   duplicate,
 
+  /// Another server or username needs the password typed again; the server
+  /// never sends the one it keeps anywhere else.
+  passwordRequired,
+
+  /// Somebody else changed the account while the server tried the
+  /// connection; nothing is saved.
+  accountChanged,
+
   /// The account answered, but has no calendars.
   noCalendars,
 
@@ -659,6 +678,10 @@ class CaldavAccounts {
   static CaldavFailure? _failureOf(ApiException e) {
     final reason = e.reason;
     if (reason == 'caldav_account_exists') return CaldavFailure.duplicate;
+    if (e.errorCode == 'password_required') {
+      return CaldavFailure.passwordRequired;
+    }
+    if (reason == 'caldav_account_changed') return CaldavFailure.accountChanged;
     if (reason == 'caldav_no_calendars' || reason == 'apple_no_calendars') {
       return CaldavFailure.noCalendars;
     }
@@ -724,6 +747,16 @@ class CaldavAccounts {
   /// Connects the account [draft] names; its calendars come unticked.
   Future<void> connect(CaldavDraft draft) =>
       _run((api) => api.post('/calendar/caldav/accounts', body: draft.body));
+
+  /// Changes name, address or sign-in of [account] to [draft]; its calendars
+  /// keep their ticks and its events stay. The server tries a new sign-in
+  /// before it saves anything.
+  Future<void> change(CaldavAccount account, CaldavDraft draft) => _run(
+    (api) => api.put(
+      '/calendar/caldav/accounts/${account.id}',
+      body: draft.changeBody,
+    ),
+  );
 
   /// Ticks or unticks [calendar]; with [deleteEvents] the events it brought
   /// in go. Answers how many went.

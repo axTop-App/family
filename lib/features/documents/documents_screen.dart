@@ -342,6 +342,7 @@ IconData documentIcon(String? mimeType) {
   if (type.contains('sheet') || type.contains('excel')) {
     return Icons.table_chart_outlined;
   }
+  if (type.contains('presentation')) return Icons.slideshow_outlined;
   return Icons.insert_drive_file_outlined;
 }
 

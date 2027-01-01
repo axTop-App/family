@@ -1,3 +1,4 @@
+import '../../core/tasks/routine.dart';
 import '../../core/account/own_defaults.dart' show TaskVisibility;
 import '../../core/calendar/calendar_window.dart' show shiftDay;
 import '../../core/calendar/event_people.dart';
@@ -203,7 +204,7 @@ WallModel composeWall({
             !(e.placed.span.start?.isAfter(now) ?? true),
       ),
     for (final task in sheet.tasks)
-      WallTask(task, overdue: task.dueDate!.compareTo(today) < 0),
+      WallTask(task, overdue: isOverdueTask(task, today: today)),
     for (final pickup in sheet.pickupsToday) WallPickup(pickup),
     if (expiring.isNotEmpty) WallPantry(expiring, more: expiringMore),
     for (final help in helpers) WallHelp(name: help.name, since: help.since),

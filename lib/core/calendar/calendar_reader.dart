@@ -66,6 +66,7 @@ CalendarEventRow? eventFromJson(Map<String, dynamic> json) {
     localCalendarName: _text(json['local_calendar_name']),
     icon: _text(json['icon']),
     countdown: _flag(json['countdown']),
+    isMarker: _flag(json['is_marker']),
     visibility: _text(json['visibility']) ?? 'all',
     recurrenceRule: _text(json['recurrence_rule']),
     createdBy: json['created_by'] is int ? json['created_by'] as int : null,
@@ -75,6 +76,10 @@ CalendarEventRow? eventFromJson(Map<String, dynamic> json) {
     birthdayDate: _text(json['birthday_date']),
     birthdayKind: _text(json['birthday_event_kind']),
     nameDay: _text(json['name_day']),
+    birthdayPeople: switch (json['birthday_person_ids']) {
+      final List<dynamic> ids => jsonEncode(ids.whereType<int>().toList()),
+      _ => null,
+    },
     attachmentName: _text(json['attachment_name']),
     attachmentDocumentId: json['attachment_document_id'] is int
         ? json['attachment_document_id'] as int

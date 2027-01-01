@@ -147,6 +147,27 @@ void main() {
       expect(find.textContaining('Zahnarzt', findRichText: true), findsOne);
     });
 
+    testWidgets('the place stands in one line, without signs of iCalendar', (
+      tester,
+    ) async {
+      final row = eventFromJson({
+        'id': 3,
+        'title': 'Kino',
+        'start_datetime': '2026-12-20T20:00',
+        'location': 'Kino\\, Hauptstr. 5\nKöln',
+      })!;
+      await tester.pumpWidget(
+        _app(
+          EventTile(
+            event: placeEvents([row]).single,
+            day: '2026-12-20',
+            now: DateTime(2026, 12, 12, 10),
+          ),
+        ),
+      );
+      expect(find.textContaining(' · Kino, Hauptstr. 5, Köln'), findsOne);
+    });
+
     testWidgets('the calendar icon is none', (tester) async {
       await line(tester, 'calendar');
       expect(find.byType(LucideIcon), findsNothing);

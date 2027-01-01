@@ -27,15 +27,16 @@ Die Familie auf den Bildern ist erfunden.
 ## Was die App kann
 
 - **Heute auf einen Blick.** Termine, fällige Aufgaben, Müllabfuhr und offene Einkäufe auf einer Seite. Der Abschnitt „Familie“ zeigt, wer heute was vorhat.
-- **Gemeinsamer Kalender.** Monat, Woche, Tag oder Liste, jede Person in ihrer Farbe. Einzelne Termine und Serien, mit Feiertagen und Ferien.
-- **Aufgaben für alle.** Zuweisen, Fälligkeit, Wiederholung und Unteraufgaben. Aufgaben, die reihum gehen. Punkte und Belohnungen für Kinder.
-- **Einkauf und Küche.** Gemeinsame Einkaufslisten, sortiert nach Kategorien. Essensplan, Rezepte und Vorrat. Zutaten wandern vom Essensplan auf die Einkaufsliste.
-- **Und der ganze Rest.** Notizen, Kontakte, Geburtstage, Dokumente, Müllabfuhr, Schichtplan, Budget, Inventar, Haushaltshilfe und Gesundheit. Die App zeigt die Bereiche, die euer Haushalt in Yuvomi nutzt.
+- **Gemeinsamer Kalender.** Monat, Woche, Tag oder Liste, jede Person in ihrer Farbe. Die Woche auch mit einer Spalte je Person. Einzelne Termine und Serien, mit Feiertagen, Ferien und Jahrestagen, dazu Kommentare.
+- **Aufgaben für alle.** „Steuer morgen 9 Uhr“ eintippen, und Tag und Uhrzeit sind ausgefüllt. Zuweisen, Fälligkeit, Wiederholung und Unteraufgaben. Routinen und Vorlagen. Aufgaben, die reihum gehen. Punkte und Belohnungen für Kinder.
+- **Einkauf und Küche.** Gemeinsame Einkaufslisten, sortiert nach Kategorien. Essensplan, Rezepte, auch von einer Webseite, und Vorrat. Zutaten wandern vom Essensplan auf die Einkaufsliste.
+- **Budget.** Ausgaben, Abos und Darlehen, geteilte Ausgaben und die CSV-Datei der Bank.
+- **Und der ganze Rest.** Notizen, Kontakte, Geburtstage, Dokumente, Müllabfuhr, Schichtplan, Inventar, Haushaltshilfe und Gesundheit. Die App zeigt die Bereiche, die euer Haushalt in Yuvomi nutzt.
 - **Auch im Funkloch.** Einkaufslisten und Aufgaben lest und ändert ihr auch ohne Netz. Den Kalender und vieles andere könnt ihr lesen. Sobald wieder Verbindung da ist, gleicht die App ab.
 - **Erinnerungen vom Handy.** Erinnerungen an Termine und Aufgaben kommen direkt vom Gerät, auch ohne Netz und bei geschlossener App.
 - **Auf dem Startbildschirm.** Unter Android zeigt das Widget „Heute“ den Tag, und am App-Symbol öffnet ihr direkt eine neue Aufgabe, einen Termin oder den Einkauf.
 
-axTop Family gibt es auf Deutsch und Englisch, für Handy und Tablet, in hellem und dunklem Design. Die App läuft ab Android 7 und ab iOS 15.
+axTop Family gibt es auf Deutsch und Englisch, für Handy und Tablet, in hellem und dunklem Design. Die App läuft ab Android 7 und ab iOS 15. Einige Funktionen brauchen einen aktuellen Yuvomi-Server.
 
 ## Eure Daten bleiben bei euch
 

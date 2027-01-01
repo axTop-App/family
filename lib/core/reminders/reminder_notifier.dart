@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import '../db/database.dart';
+import 'daily_summary.dart' show dailySummaryKind;
 import 'reminder_origins.dart';
+import 'reward_notices.dart' show rewardDecisionKind, rewardRequestKind;
 
 /// The two answers a notification offers besides being tapped.
 abstract final class ReminderAction {
@@ -129,6 +131,14 @@ class ReminderPayload {
   }
 }
 
+/// Whether the device says something of [kind] by itself: no reminder of the
+/// server stands behind it, so there is nothing to put off or to settle.
+bool madeOnDevice(String kind) => const {
+  dailySummaryKind,
+  rewardRequestKind,
+  rewardDecisionKind,
+}.contains(kind);
+
 /// One notification as the system gets it.
 class ReminderNotification {
   const ReminderNotification({
@@ -138,6 +148,7 @@ class ReminderNotification {
     required this.channel,
     required this.payload,
     required this.completable,
+    this.postponable = true,
   });
 
   factory ReminderNotification.of(PlannedReminderRow row) =>
@@ -150,6 +161,7 @@ class ReminderNotification {
             ReminderChannel.household,
         payload: ReminderPayload.of(row).encode(),
         completable: row.entityType == 'task',
+        postponable: !madeOnDevice(row.entityType),
       );
 
   /// The reminder's id on the server; the same number replaces or cancels
@@ -162,6 +174,9 @@ class ReminderNotification {
 
   /// Whether it offers "Done" next to "Later".
   final bool completable;
+
+  /// Whether it offers "Later"; what the device says itself does not.
+  final bool postponable;
 }
 
 /// The one place that talks to the operating system about notifications.

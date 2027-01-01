@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/tasks/routine.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/birthdays/birthdays.dart';
 import '../../core/birthdays/birthdays_held.dart';
@@ -8,7 +9,6 @@ import '../../core/db/database.dart';
 import '../../core/inventory/inventory.dart';
 import '../../core/inventory/inventory_held.dart';
 import '../../core/time/clock.dart';
-import '../tasks/tasks_repository.dart';
 import '../tasks/tasks_screen.dart' show allTasksProvider;
 
 // The numbers at the places of the navigation, by the rules of the web
@@ -25,9 +25,7 @@ int overdueTaskCount(Iterable<TaskRow> tasks, String today) => tasks
       (task) =>
           task.parentId == null &&
           !task.pendingDelete &&
-          task.status != TaskStatus.done &&
-          task.dueDate != null &&
-          task.dueDate!.compareTo(today) < 0,
+          isOverdueTask(task, today: today),
     )
     .length;
 

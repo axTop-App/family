@@ -59,3 +59,36 @@ ben GET /calendar/subscriptions
 ben DELETE /calendar/subscriptions/{feed}
 ben POST /calendar/import {"color":"#007AFF","local_calendar_id":1,"ics":"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//EN\r\nBEGIN:VEVENT\r\nUID:a@b\r\nDTSTAMP:20261201T000000Z\r\nDTSTART;VALUE=DATE:20270110\r\nDTEND;VALUE=DATE:20270111\r\nSUMMARY:Import\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"}
 ben GET /calendar?from=2027-01-09&to=2027-01-12
+# Comments: one thread for a series; only the author changes one.
+ben POST /calendar/{dentist}/comments {"comment":"Karte liegt im Flur"} > note
+ada POST /calendar/{dentist}/comments {"comment":"@ben danke"} > thanks
+ben PATCH /calendar/{dentist}/comments/{note} {"comment":"Karte liegt in der Küche"}
+ben GET /calendar/{dentist}/comments
+ben PATCH /calendar/{dentist}/comments/{thanks} {"comment":"nein"} !403
+ben POST /calendar/{dentist}/comments {"comment":"  "} !400
+ben POST /calendar/{dentist}/comments {} !400
+ben DELETE /calendar/{dentist}/comments/{note}
+ben DELETE /calendar/{dentist}/comments/{note} !404
+ben GET /calendar/{dentist}/comments
+ben POST /calendar/{training}/comments {"comment":"Halle 2"}
+ben GET /calendar/{training}/comments
+ben GET /calendar/999999/comments !404
+# A thin band, and a weekday of the month.
+ben POST /calendar {"title":"Ferienwoche","start_datetime":"{today+2}","end_datetime":"{today+6}","all_day":true,"is_marker":true} > band
+ben GET /calendar/{band}
+ben PUT /calendar/{band} {"is_marker":false}
+ben PUT /calendar/{band} {"is_marker":"ja"} !400
+ben POST /calendar {"title":"Stammtisch","start_datetime":"2027-01-01T19:00","recurrence_rule":"FREQ=MONTHLY;BYDAY=3TH;COUNT=4"} > table
+ben GET /calendar?from=2027-01-01&to=2027-05-31
+ben PUT /calendar/{table} {"recurrence_rule":"FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR"}
+ben GET /calendar?from=2027-01-01&to=2027-06-30
+ben PUT /calendar/{table} {"recurrence_rule":"FREQ=MONTHLY;BYDAY=5FR"} !400
+ben PUT /calendar/{table} {"recurrence_rule":"FREQ=MONTHLY;BYDAY=2FR;BYMONTHDAY=-1"} !400
+ben DELETE /calendar/{table}
+# What a calendar says about new appointments.
+ben POST /calendar/calendars {"name":"Eltern","color":"#34C759","default_assignee_user_ids":[2],"default_visibility":"assignees"} > parents
+ben PUT /calendar/calendars/{parents} {"default_assignee_user_ids":[2,1],"default_visibility":"private"}
+ben GET /calendar/calendars
+ben PUT /calendar/calendars/{parents} {"default_assignee_user_ids":[]}
+ben PUT /calendar/calendars/{parents} {"default_visibility":"niemand"} !400
+ben DELETE /calendar/calendars/{parents} {"mode":"delete"}

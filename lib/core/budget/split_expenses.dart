@@ -4,10 +4,13 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import '../search/places.dart' show foldForSearch;
 import 'budget.dart' show BudgetReceipt;
+import 'split_income.dart';
 
 String? _text(Object? value) =>
     value is String && value.trim().isNotEmpty ? value : null;
@@ -555,6 +558,10 @@ class SplitActivity {
     this.expenseDeleted = false,
     this.settlementId,
     this.canReverse = false,
+    this.payeeId,
+    this.canAddIncome = false,
+    this.income,
+    this.incomeHidden = false,
   });
 
   final int id;
@@ -581,6 +588,13 @@ class SplitActivity {
   /// person may take it back (the server tells per reader).
   final int? settlementId;
   final bool canReverse;
+  final int? payeeId;
+
+  /// Whether the person may book the payment as income; the income booked
+  /// for it; or that there is one the person may not see (v2.104.0).
+  final bool canAddIncome;
+  final SplitLinkedIncome? income;
+  final bool incomeHidden;
 
   static SplitActivity? fromJson(Object? json) {
     if (json is! Map<String, dynamic>) return null;
@@ -608,6 +622,10 @@ class SplitActivity {
       reversed: paid?['reversed_at'] != null,
       settlementId: _int(paid?['id']),
       canReverse: paid?['can_reverse'] == true,
+      payeeId: _int(paid?['payee_id']),
+      canAddIncome: paid?['can_add_income'] == true,
+      income: SplitLinkedIncome.fromJson(paid?['budget_income']),
+      incomeHidden: paid?['budget_income_recorded'] == true,
       expenseDeleted: switch (json['expense']) {
         final Map<String, dynamic> expense => expense['deleted_at'] != null,
         _ => false,
@@ -616,7 +634,17 @@ class SplitActivity {
   }
 }
 
-/// A part of a long list, and where the next part starts.
+/// What the file of the exported [group] is called: the name the server
+/// gives it, `split-wg-koln-1.csv`.
+String splitExportName(SplitGroup group, {required bool json}) {
+  var slug = foldForSearch(group.name.replaceAll('ß', '-'))
+      .replaceAll(RegExp('[^a-z0-9]+'), '-');
+  if (slug.length > 48) slug = slug.substring(0, 48);
+  slug = slug.replaceAll(RegExp(r'^-+|-+$'), '');
+  return 'split-${slug.isEmpty ? '' : '$slug-'}${group.id}.'
+      '${json ? 'json' : 'csv'}';
+}
+
 /// The [groups] whose name holds [query], whatever the case; all of them
 /// for an empty one.
 List<SplitGroup> splitGroupsMatching(List<SplitGroup> groups, String query) {
@@ -628,6 +656,7 @@ List<SplitGroup> splitGroupsMatching(List<SplitGroup> groups, String query) {
   ];
 }
 
+/// A part of a long list, and where the next part starts.
 class SplitPage<T> {
   const SplitPage(this.items, {this.next});
 
@@ -756,6 +785,26 @@ class SplitReader {
       for (final row in _list(answer)) ?SplitExpense.fromJson(row),
     ], next: _next(answer));
   }
+
+  /// The whole [group] as a file of the server, as CSV or with [json] as
+  /// JSON (since v2.104.0).
+  Future<Uint8List> export(int group, {required bool json}) => api.getBytes(
+    '/split-expenses/groups/$group/export',
+    query: {'format': json ? 'json' : 'csv'},
+  );
+
+  /// What the server proposes where a payment in [group] to [payee]
+  /// becomes income (since v2.104.0).
+  Future<SplitIncomeDefaults> incomeDefaults(int group, int? payee) async =>
+      SplitIncomeDefaults.fromJson(
+        _data(
+          await api.get(
+            '/split-expenses/groups/$group/settlement-income-defaults',
+            query: {if (payee != null) 'payee_id': '$payee'},
+          ),
+        ),
+      ) ??
+      (throw const ApiException(ApiErrorKind.protocol));
 
   /// The recurring expenses of [group], newest first.
   Future<List<SplitRecurring>> recurring(int group) async {

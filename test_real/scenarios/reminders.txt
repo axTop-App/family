@@ -21,6 +21,20 @@ ben GET /reminders/pending
 ben DELETE /reminders?entity_type=task&entity_id={tax}
 ben DELETE /reminders?entity_type=event&entity_id={dentist}
 ben GET /reminders/upcoming?from={today}&to={today+7}
+# The reminder of a planned meal, with a note; it moves with the meal.
+ben POST /meals {"date":"{today+3}","meal_type":"dinner","title":"Braten"} > roast
+ben GET /reminders?entity_type=meal&entity_id={roast}
+ben POST /reminders {"entity_type":"meal","entity_id":"{roast}","remind_at":"{today+2}T17:00:00Z","note":"Fleisch auftauen"}
+ben GET /reminders?entity_type=meal&entity_id={roast}
+ada GET /reminders?entity_type=meal&entity_id={roast}
+ben GET /meals?week={today+3}
+ada GET /meals?week={today+3}
+ben GET /reminders/upcoming?from={today}&to={today+7}
+ben PUT /meals/{roast} {"date":"{today+4}"}
+ben GET /reminders?entity_type=meal&entity_id={roast}
+ben POST /reminders {"entity_type":"meal","entity_id":"{roast}","remind_at":"{today+3}T08:00:00Z","note":null}
+ben DELETE /reminders?entity_type=meal&entity_id={roast}
+ben GET /reminders?entity_type=meal&entity_id={roast}
 ben GET /availability
 ben PUT /availability {"state":"busy","note":"Bis Mittag","expires_at":"{at+3}"}
 ben GET /availability

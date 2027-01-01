@@ -137,14 +137,23 @@ void main() {
         '2026-12-19',
         '2026-12-25',
       );
-      expect(preview, (
-        failure: null,
-        transferred: 4,
-        added: 2,
-        raised: 0,
-        skipped: 1,
-        meals: 2,
-      ));
+      expect(preview.failure, isNull);
+      expect(
+        (
+          preview.transferred,
+          preview.added,
+          preview.raised,
+          preview.skipped,
+          preview.usual,
+          preview.meals,
+        ),
+        (4, 2, 0, 1, 0, 2),
+      );
+      expect(preview.items, [
+        (name: 'Nudeln', quantity: '500 g', listed: false, usual: false),
+        (name: 'Milch', quantity: null, listed: true, usual: false),
+        (name: 'Mehl', quantity: '250 g', listed: false, usual: false),
+      ]);
       expect(
         mealPlanPreviewText(l, preview),
         '2 Zutaten aus 2 Mahlzeiten werden übernommen. '
@@ -213,6 +222,77 @@ void main() {
       expect(await meals.undoTransfer(done), isNull);
       expect(server.items[noodles]!['quantity'], '300 g');
       expect(server.items[flour]!['quantity'], '3 Tüten');
+    });
+
+    test('leaves out what is usually at home and what was put off', () async {
+      server.addUsual('MEHL');
+      final meals = await writer();
+      final preview = await meals.previewMealPlan(
+        week,
+        '2026-12-19',
+        '2026-12-25',
+      );
+      expect((preview.added, preview.usual), (1, 1));
+      expect(
+        [
+          for (final i in preview.items)
+            if (i.usual) i.name,
+        ],
+        ['Mehl'],
+      );
+
+      final other = await meals.previewMealPlan(
+        week,
+        '2026-12-19',
+        '2026-12-25',
+        exclude: ['Nudeln'],
+        include: ['Mehl'],
+      );
+      expect((other.added, other.usual), (1, 0));
+      expect(server.mealImports.last['exclude'], ['Nudeln']);
+      expect(server.mealImports.last['include'], ['Mehl']);
+
+      final none = await meals.previewMealPlan(
+        week,
+        '2026-12-19',
+        '2026-12-25',
+        exclude: ['Nudeln'],
+      );
+      expect(mealPlanNoneChosen(none), isTrue);
+      expect(mealPlanPreviewText(l, none), 'Keine Zutat ausgewählt.');
+
+      final done = await meals.importMealPlan(
+        week,
+        '2026-12-19',
+        '2026-12-25',
+        exclude: ['Nudeln'],
+        include: ['Mehl'],
+      );
+      expect(namesOn(week), ['Milch', 'Mehl']);
+      expect(done.usual, 0);
+    });
+
+    test('says when what is left is usually at home', () async {
+      server
+        ..meals.clear()
+        ..addUsual('Reis')
+        ..addMeal('2026-12-20', 'lunch', 'Reis', ingredients: [('Reis', null)]);
+      final meals = await writer();
+      final done = await meals.importMealPlan(week, '2026-12-19', '2026-12-25');
+      expect((done.transferred, done.usual), (0, 1));
+    });
+
+    test('an older server is told of no choice and names no items', () async {
+      server.raisesAmounts = false;
+      final preview = await (await writer()).previewMealPlan(
+        week,
+        '2026-12-19',
+        '2026-12-25',
+      );
+      expect(preview.items, isEmpty);
+      expect(server.mealImports.last.keys, isNot(contains('exclude')));
+      expect(server.mealImports.last.keys, isNot(contains('include')));
+      expect(mealPlanNoneChosen(preview), isFalse);
     });
 
     test('says when all are there already', () async {
@@ -376,6 +456,24 @@ void main() {
       );
     });
 
+    testWidgets('marked as usually at home since the preview: both reasons '
+        'are said', (tester) async {
+      withoutAmounts();
+      server
+        ..addItem(week, 'Nudeln')
+        ..addItem(week, 'Mehl');
+      await show(tester);
+      await open(tester);
+      server.addUsual('Mehl');
+      await tester.tap(find.byKey(const ValueKey('meal import apply')));
+      await settle(tester);
+      expect(find.text('Aus dem Essensplan übernehmen'), findsNothing);
+      expect(
+        find.text('2 standen schon darauf. 1 weggelassen (meist zu Hause).'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('"Von" after "Bis" takes "Bis" along', (tester) async {
       await show(tester);
       await open(tester);
@@ -392,6 +490,118 @@ void main() {
         tester.widget<Text>(preview()).data,
         '1 Zutat aus 1 Mahlzeit wird übernommen.',
       );
+    });
+
+    testWidgets('each ingredient can be left out or taken', (tester) async {
+      server.addUsual('mehl');
+      await show(tester);
+      await open(tester);
+      Finder item(String key) => find.byKey(ValueKey('meal import item $key'));
+      bool? on(String key) => tester.widget<CheckboxListTile>(item(key)).value;
+      Future<void> tap(Finder at) async {
+        await tester.tap(at);
+        await settle(tester);
+      }
+
+      expect(find.text('Zu Hause'), findsOneWidget);
+      expect((on('nudeln'), on('mehl')), (true, false));
+      // On the list already, and it stays as it is there.
+      expect(item('milch'), findsNothing);
+
+      await tap(item('nudeln'));
+      expect((on('nudeln'), on('mehl')), (false, false));
+      expect(tester.widget<Text>(preview()).data, 'Keine Zutat ausgewählt.');
+      final asked = server.mealImports.length;
+      await tap(find.byKey(const ValueKey('meal import apply')));
+      expect(server.mealImports, hasLength(asked));
+
+      // The choice stays without a connection.
+      server.offline = true;
+      await tap(item('mehl'));
+      expect(on('mehl'), isTrue);
+      expect(tester.widget<Text>(preview()).data, l.noteFailOffline);
+      server.offline = false;
+      await tap(find.byKey(const ValueKey('meal import apply')));
+      expect(namesOn(week), ['Milch', 'Mehl']);
+      expect(server.mealImports.last['exclude'], ['Nudeln']);
+      expect(server.mealImports.last['include'], ['Mehl']);
+    });
+
+    testWidgets('an ingredient taken back goes on as before', (tester) async {
+      await show(tester);
+      await open(tester);
+      final noodles = find.byKey(const ValueKey('meal import item nudeln'));
+      await tester.tap(noodles);
+      await settle(tester);
+      await tester.tap(noodles);
+      await settle(tester);
+      expect(server.mealImports.last.keys, isNot(contains('exclude')));
+      await tester.tap(find.byKey(const ValueKey('meal import apply')));
+      await settle(tester);
+      expect(namesOn(week), ['Milch', 'Nudeln', 'Mehl']);
+    });
+
+    testWidgets('only what is usually at home: says so and stays open', (
+      tester,
+    ) async {
+      server
+        ..meals.clear()
+        ..addUsual('Reis')
+        ..addMeal('2026-12-20', 'lunch', 'Reis', ingredients: [('Reis', null)]);
+      await show(tester);
+      await open(tester);
+      server.addUsual('Reis');
+      expect(find.text('Zu Hause'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('meal import apply')));
+      await settle(tester);
+      expect(find.text('Aus dem Essensplan übernehmen'), findsOneWidget);
+      expect(namesOn(week), ['Milch']);
+    });
+
+    testWidgets('all marked as usually at home since the preview: says so and '
+        'stays open', (tester) async {
+      server
+        ..meals.clear()
+        ..addMeal('2026-12-20', 'lunch', 'Reis', ingredients: [('Reis', null)]);
+      await show(tester);
+      await open(tester);
+      server.addUsual('Reis');
+      await tester.tap(find.byKey(const ValueKey('meal import apply')));
+      await settle(tester);
+      expect(find.text('Aus dem Essensplan übernehmen'), findsOneWidget);
+      expect(
+        find.text(
+          'Nichts zu übernehmen: Was noch offen ist, ist meist zu Hause.',
+        ),
+        findsOneWidget,
+      );
+      expect(namesOn(week), ['Milch']);
+    });
+
+    testWidgets('the menu has what is usually at home, on newer servers', (
+      tester,
+    ) async {
+      await show(tester);
+      await tester.tap(find.byTooltip('Mehr').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Meist zu Hause'), findsOneWidget);
+    });
+
+    testWidgets('an older server has no such entry and no choice', (
+      tester,
+    ) async {
+      server
+        ..version = '2.95.0'
+        ..raisesAmounts = false;
+      await show(tester);
+      await open(tester);
+      expect(find.byType(CheckboxListTile), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('meal import apply')));
+      await settle(tester);
+      expect(namesOn(week), ['Milch', 'Nudeln', 'Mehl']);
+      await tester.tap(find.byTooltip('Mehr').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Meist zu Hause'), findsNothing);
     });
 
     testWidgets('no entry with the meal plan only to read', (tester) async {

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/api/server_since.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/auth/session.dart';
 import '../../core/feeds/feed_links.dart';
@@ -52,6 +53,11 @@ final feedCopierProvider = Provider<Future<void> Function(String address)>(
     title: l.feedBirthdaysTitle,
     description: l.feedBirthdaysDescription,
     hint: l.feedBirthdaysHint,
+  ),
+  FeedKind.meals => (
+    title: l.feedMealsTitle,
+    description: l.feedMealsDescription,
+    hint: l.feedMealsHint,
   ),
   FeedKind.inventory => (
     title: l.feedInventoryTitle,
@@ -135,6 +141,7 @@ class _FeedLinksScreenState extends ConsumerState<FeedLinksScreen> {
     var kinds = const <WasteKind>[];
     try {
       for (final kind in feedKindsFor(session)) {
+        if (!await writer.offers(kind)) continue;
         try {
           states[kind] = await writer.read(kind);
         } on FeedException catch (e) {
@@ -201,7 +208,10 @@ class _FeedLinksScreenState extends ConsumerState<FeedLinksScreen> {
     final sure = await confirmAction(
       context,
       title: l.feedDisableConfirm,
-      detail: l.feedDisableConfirmDetail,
+      // Whoever only reads the area ends the own feed for good.
+      detail: ref.read(authProvider).value?.canWrite(kind.module) ?? false
+          ? l.feedDisableConfirmDetail
+          : l.feedEndReaderDetail,
       confirm: l.feedDisable,
       destructive: true,
     );
@@ -325,20 +335,25 @@ class _FeedLinksScreenState extends ConsumerState<FeedLinksScreen> {
           ),
         ),
         (null, _) => const Center(child: CircularProgressIndicator()),
-        (final Map<FeedKind, FeedState> states, _) => ListView(
+        (final Map<FeedKind, FeedState> states, _) => SingleChildScrollView(
+          // All of them at once, so that the one asked for is there to be
+          // scrolled to, however far down it stands.
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            Text(l.feedPageDescription, style: muted),
-            const SizedBox(height: 12),
-            for (final entry in states.entries)
-              if (entry.key == widget.focus)
-                KeyedSubtree(
-                  key: _focusKey,
-                  child: _section(context, session, entry.key, entry.value),
-                )
-              else
-                _section(context, session, entry.key, entry.value),
-          ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l.feedPageDescription, style: muted),
+              const SizedBox(height: 12),
+              for (final entry in states.entries)
+                if (entry.key == widget.focus)
+                  KeyedSubtree(
+                    key: _focusKey,
+                    child: _section(context, session, entry.key, entry.value),
+                  )
+                else
+                  _section(context, session, entry.key, entry.value),
+            ],
+          ),
         ),
       },
     );
@@ -357,6 +372,7 @@ class _FeedLinksScreenState extends ConsumerState<FeedLinksScreen> {
     );
     final texts = feedTexts(l, kind);
     final canWrite = session?.canWrite(kind.module) ?? false;
+    final readersEnd = ref.watch(serverSinceProvider((2, 104))).value ?? false;
     final busy = _busy.contains(kind);
     final url = state.url;
     final kinds = state.typeIds;
@@ -376,7 +392,7 @@ class _FeedLinksScreenState extends ConsumerState<FeedLinksScreen> {
               key: ValueKey('feed switch ${kind.name}'),
               title: Text(l.feedActivate),
               value: state.on,
-              onChanged: canWrite && !busy
+              onChanged: !busy && (canWrite || (state.on && readersEnd))
                   ? (on) => on ? _enable(kind) : _disable(kind)
                   : null,
             ),

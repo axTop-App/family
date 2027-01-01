@@ -232,6 +232,28 @@ class NutritionClient {
         }
       });
 
+  /// Files [portions] of [recipe] as eaten by [forUser] (the account when
+  /// `null`): the server reckons the values from those the recipe states
+  /// for one portion, and copies them. Since Yuvomi 2.104.
+  Future<void> ateRecipe(
+    int recipe, {
+    required num portions,
+    required DateTime consumedAt,
+    required String mealType,
+    int? forUser,
+  }) => _call(
+    () => api.post(
+      '/health/nutrition/entries/from-recipe',
+      body: {
+        'recipe_id': recipe,
+        'portions': portions,
+        'consumed_at': wallTimeText(consumedAt),
+        'meal_type': mealType,
+        'user_id': ?forUser,
+      },
+    ),
+  );
+
   /// Deletes the entry [id]; one that is gone already counts as deleted.
   Future<void> delete(int id) async {
     try {

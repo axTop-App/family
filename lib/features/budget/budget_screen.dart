@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/server_since.dart';
 import '../../core/budget/budget.dart';
 import '../../core/db/database.dart' show MemberRow;
 import '../../core/look/clock.dart';
@@ -10,9 +11,11 @@ import '../../core/providers.dart';
 import '../../core/time/clock.dart';
 import '../../core/widgets/area_scaffold.dart';
 import '../../core/widgets/common.dart';
+import 'budget_conversion_note.dart';
 import 'budget_entry_sheet.dart';
 import 'budget_actions.dart';
 import 'budget_providers.dart';
+import '../../l10n/app_localizations.dart';
 import '../tasks/tasks_screen.dart' show membersProvider;
 
 /// "Budget": one month with its sums and entries.
@@ -22,8 +25,9 @@ class BudgetScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
+    final mayWrite = ref.watch(budgetMayWriteProvider);
     return AreaScaffold(
-      floatingActionButton: ref.watch(budgetMayWriteProvider)
+      floatingActionButton: mayWrite
           ? FloatingActionButton(
               tooltip: l.budgetNew,
               onPressed: () => context.push('/more/budget/new'),
@@ -53,6 +57,12 @@ class BudgetScreen extends ConsumerWidget {
         ),
         (label: l.splitTitle, onTap: () => context.push('/more/budget/split')),
         (label: l.budgetStats, onTap: () => context.push('/more/budget/stats')),
+        if (mayWrite &&
+            (ref.watch(serverSinceProvider((2, 104))).value ?? false))
+          (
+            label: l.budgetImportTitle,
+            onTap: () => context.push('/more/budget/import'),
+          ),
         (label: l.budgetExport, onTap: () => exportBudgetMonth(context, ref)),
         (
           label: l.budgetExportRange,
@@ -241,7 +251,11 @@ class _BudgetMonthViewState extends ConsumerState<BudgetMonthView> {
     // lets the list be narrowed to one.
     final subs = category == null
         ? const <SubcategorySum>[]
-        : subcategorySums(month.entries, category);
+        : subcategorySums(
+            month.entries,
+            category,
+            cents: (entry) => held.householdCents(entry) ?? 0,
+          );
     final subShown = subs.length > 1;
     final sub = subShown && subs.any((row) => (row.key ?? '') == _sub)
         ? _sub
@@ -365,7 +379,7 @@ class _BudgetMonthViewState extends ConsumerState<BudgetMonthView> {
                     key: ValueKey('budget sub ${row.key ?? ''}'),
                     label: Text(
                       '${row.key == null ? l.budgetSubNone : held.categories[category]?.subcategories[row.key] ?? row.key!} · '
-                      '${budgetAmountText(row.cents, currency, l.localeName, sign: true)}',
+                      '${_subSum(l, held, month, category!, row, currency)}',
                     ),
                     selected: sub == (row.key ?? ''),
                     onSelected: (_) => setState(() => _sub = row.key ?? ''),
@@ -499,6 +513,33 @@ class BudgetMonthName extends StatelessWidget {
   }
 }
 
+/// What [row] comes to: the sum in [currency], and next to it what no rate
+/// puts into it.
+String _subSum(
+  AppLocalizations l,
+  BudgetHeld held,
+  BudgetMonth month,
+  String category,
+  SubcategorySum row,
+  String currency,
+) {
+  final lacking = <String, int>{};
+  var count = 0;
+  for (final entry in month.entries) {
+    if (entry.category != category || !inSubcategory(entry, row.key)) continue;
+    if (held.householdCents(entry) != null) continue;
+    final own = held.currencyOf(entry.accountId) ?? currency;
+    lacking[own] = (lacking[own] ?? 0) + entry.cents;
+    count++;
+  }
+  return [
+    if (count < row.count)
+      budgetAmountText(row.cents, currency, l.localeName, sign: true),
+    for (final MapEntry(key: own, value: cents) in lacking.entries)
+      budgetAmountText(cents, own, l.localeName, sign: true),
+  ].join(' · ');
+}
+
 class _SummaryCard extends ConsumerWidget {
   const _SummaryCard({required this.summary, this.previous});
 
@@ -534,9 +575,11 @@ class _SummaryCard extends ConsumerWidget {
       ),
     );
 
+    String monthName(String month) =>
+        DateFormat.MMM(l.localeName).format(DateTime.parse('$month-01'));
+
     String trend(int now, int before, String month) {
-      final name = DateFormat.MMM(l.localeName)
-          .format(DateTime.parse('$month-01'));
+      final name = monthName(month);
       return now == before
           ? l.budgetTrendSame(name)
           : l.budgetTrendDelta(money(now - before, sign: true), name);
@@ -606,6 +649,22 @@ class _SummaryCard extends ConsumerWidget {
                 ),
               ),
             ],
+            for (final note in {
+              budgetConversionText(l, summary.conversion),
+              if (previous case final before?)
+                budgetPreviousConversionText(
+                  l,
+                  before.conversion,
+                  (text) => '${monthName(before.month)}: $text',
+                  current: summary.conversion,
+                ),
+              if (summary.pendingCount > 0)
+                budgetConversionText(l, summary.pendingConversion),
+            })
+              BudgetConversionNote(
+                note,
+                padding: const EdgeInsets.only(top: 12),
+              ),
             // Moves between accounts are neither income nor expense.
             if (summary.transfersOut > 0 || summary.transfersIn > 0) ...[
               const SizedBox(height: 12),

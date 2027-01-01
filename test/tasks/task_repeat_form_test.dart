@@ -103,6 +103,7 @@ void main() {
     visibility: visibility,
     locked: locked,
     countdown: false,
+    isRoutine: false,
     tags: '[]',
     externalSource: 'local',
     pendingDelete: false,

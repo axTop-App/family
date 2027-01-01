@@ -6,10 +6,12 @@ import '../../core/account/own_account.dart' show ownColors;
 import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/calendar/own_calendars.dart';
+import '../../core/db/database.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/name_sheet.dart';
 import '../../l10n/app_localizations.dart';
 import 'calendar_exports_screen.dart';
+import '../tasks/tasks_screen.dart' show MemberAvatar, membersProvider;
 import 'calendar_providers.dart';
 
 /// What the page says when a change of the calendars did not go through.
@@ -79,47 +81,81 @@ class _OwnCalendarsScreenState extends ConsumerState<OwnCalendarsScreen> {
             Future.value(false));
     if (!mounted) return;
     CalendarEventsChoice? events;
+    // Where the server keeps it and there is somebody else, the sheet asks
+    // what new appointments start with.
+    final all = ref.read(ownCalendarsProvider).value ?? const <OwnCalendar>[];
+    final members = ref.read(membersProvider).value ?? const <MemberRow>[];
+    final offersPresets =
+        members.length > 1 && all.any((c) => c.newEvents != null);
+    final shown = (calendar?.newEvents ?? const NewEventPresets()).among({
+      for (final m in members) m.id,
+    });
+    var presets = shown;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (context) => NameSheet(
-        title: calendar == null ? l.ownCalendarNew : l.ownCalendarEdit,
-        name: calendar?.name ?? '',
-        maxLength: ownCalendarNameMax,
-        colors: ownColors,
-        color: color,
-        colorLabel: l.ownCalendarColor,
-        onColor: (tone) => color = tone,
-        onSave: (name, key) async {
-          final writer = ref.read(ownCalendarWriterProvider);
-          if (writer == null) return _refusal(OwnCalendarFailure.failed);
-          return _refusal(
-            calendar == null
-                ? await writer.create(name, color, key: key)
-                : await writer.change(calendar, name: name, color: color),
-          );
-        },
-        onDelete: calendar == null || calendar.isDefault
-            ? null
-            : () async {
-                final writer = ref.read(ownCalendarWriterProvider);
-                if (writer == null) return _refusal(OwnCalendarFailure.failed);
-                return _refusal(await writer.delete(calendar, events: events));
-              },
-        confirmDelete: !choice
-            ? null
-            : (context) async {
-                events = await showDialog<CalendarEventsChoice>(
-                  context: context,
-                  builder: (context) =>
-                      _DeleteChoiceDialog(calendar: calendar, others: others),
-                );
-                return events != null;
-              },
-        deleteTitle: l.ownCalendarDeleteTitle(calendar?.name ?? ''),
-        deleteBody: l.ownCalendarDeleteDetail,
+      builder: (context) => SingleChildScrollView(
+        child: NameSheet(
+          title: calendar == null ? l.ownCalendarNew : l.ownCalendarEdit,
+          name: calendar?.name ?? '',
+          maxLength: ownCalendarNameMax,
+          colors: ownColors,
+          color: color,
+          colorLabel: l.ownCalendarColor,
+          onColor: (tone) => color = tone,
+          extra: offersPresets
+              ? _NewEventFields(
+                  members: members,
+                  presets: shown,
+                  onChanged: (next) => presets = next,
+                )
+              : null,
+          extraChanged: () => presets.changeFrom(shown).isNotEmpty,
+          onSave: (name, key) async {
+            final writer = ref.read(ownCalendarWriterProvider);
+            if (writer == null) return _refusal(OwnCalendarFailure.failed);
+            return _refusal(
+              calendar == null
+                  ? await writer.create(
+                      name,
+                      color,
+                      key: key,
+                      newEvents: presets,
+                    )
+                  : await writer.change(
+                      calendar,
+                      name: name,
+                      color: color,
+                      newEvents: presets.changeFrom(shown),
+                    ),
+            );
+          },
+          onDelete: calendar == null || calendar.isDefault
+              ? null
+              : () async {
+                  final writer = ref.read(ownCalendarWriterProvider);
+                  if (writer == null) {
+                    return _refusal(OwnCalendarFailure.failed);
+                  }
+                  return _refusal(
+                    await writer.delete(calendar, events: events),
+                  );
+                },
+          confirmDelete: !choice
+              ? null
+              : (context) async {
+                  events = await showDialog<CalendarEventsChoice>(
+                    context: context,
+                    builder: (context) =>
+                        _DeleteChoiceDialog(calendar: calendar, others: others),
+                  );
+                  return events != null;
+                },
+          deleteTitle: l.ownCalendarDeleteTitle(calendar?.name ?? ''),
+          deleteBody: l.ownCalendarDeleteDetail,
+        ),
       ),
     );
     if (mounted) _reload();
@@ -213,6 +249,95 @@ class _OwnCalendarsScreenState extends ConsumerState<OwnCalendarsScreen> {
       for (final id in moved) ...calendars.where((c) => c.id == id),
       ...calendars.where((c) => !moved.contains(c.id)),
     ];
+  }
+}
+
+/// What new appointments of a calendar start with: its people and who sees
+/// them, chosen as in the form of an appointment.
+class _NewEventFields extends StatefulWidget {
+  const _NewEventFields({
+    required this.members,
+    required this.presets,
+    required this.onChanged,
+  });
+
+  final List<MemberRow> members;
+  final NewEventPresets presets;
+  final ValueChanged<NewEventPresets> onChanged;
+
+  @override
+  State<_NewEventFields> createState() => _NewEventFieldsState();
+}
+
+class _NewEventFieldsState extends State<_NewEventFields> {
+  late var _presets = widget.presets;
+
+  void _set(NewEventPresets presets) {
+    setState(() => _presets = presets);
+    widget.onChanged(presets);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final people = _presets.people;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l.ownCalendarNewEventsPeople, style: theme.textTheme.bodyMedium),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final member in widget.members)
+              FilterChip(
+                key: ValueKey('calendar new events ${member.id}'),
+                avatar: MemberAvatar(member: member, radius: 10),
+                showCheckmark: false,
+                label: Text(member.displayName),
+                selected: people.contains(member.id),
+                onSelected: (on) => _set(
+                  NewEventPresets(
+                    people: [
+                      for (final id in people)
+                        if (id != member.id) id,
+                      if (on) member.id,
+                    ],
+                    visibility: _presets.visibility,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          key: const ValueKey('calendar new events visibility'),
+          initialValue: _presets.visibility,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: l.ownCalendarNewEventsVisibility,
+            helperText: l.ownCalendarNewEventsHint,
+            helperMaxLines: 3,
+            border: const OutlineInputBorder(),
+          ),
+          items: [
+            for (final visibility in const ['all', 'assignees', 'private'])
+              DropdownMenuItem(
+                value: visibility,
+                child: Text(l.eventVisibility(visibility)),
+              ),
+          ],
+          onChanged: (visibility) => _set(
+            NewEventPresets(
+              people: people,
+              visibility: visibility ?? _presets.visibility,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 

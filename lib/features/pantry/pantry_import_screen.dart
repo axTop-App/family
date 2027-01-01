@@ -2,16 +2,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/server_since.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/db/database.dart';
 import '../../core/health/medication_draft.dart' show parseAmount;
 import '../../core/pantry/pantry.dart';
 import '../../core/pantry/pantry_import.dart';
+import '../../core/look/clock.dart';
 import '../../core/pantry/pantry_writer.dart';
 import '../../core/providers.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/widgets/common.dart';
 import 'pantry_providers.dart';
+import 'pantry_target_sheet.dart';
 
 /// Brings what was just checked up to the server, before the server is
 /// asked to take the checked items; it takes only what it knows checked.
@@ -34,7 +37,9 @@ Future<void> openPantryImport(
 );
 
 /// "To pantry": one row for each checked item, with amount, unit and place
-/// proposed as the web app does, and all of it can still be changed.
+/// proposed as the web app does, and all of it can still be changed. An
+/// item can go into a row of the pantry the person picks, and be split over
+/// several.
 class PantryImportScreen extends ConsumerStatefulWidget {
   const PantryImportScreen({
     super.key,
@@ -49,19 +54,41 @@ class PantryImportScreen extends ConsumerStatefulWidget {
   ConsumerState<PantryImportScreen> createState() => _PantryImportState();
 }
 
+/// What goes into one row of the pantry: a checked item, or with [part]
+/// above 0 a further part of it.
 class _Row {
   _Row(this.item, PantryImportPreset preset, String locale)
-    : quantity = TextEditingController(
+    : part = 0,
+      quantity = TextEditingController(
         text: pantryNumber(preset.quantity, locale),
       ),
       unit = preset.unit,
       location = preset.locationId;
 
+  /// Another part of [of]: its amount is for the person to say.
+  _Row.partOf(_Row of, this.part)
+    : item = of.item,
+      quantity = TextEditingController(),
+      unit = of.unit,
+      location = of.location;
+
   final ShoppingItemRow item;
+  final int part;
   final TextEditingController quantity;
   String unit;
   int? location;
+  String? expires;
+  PantryTarget target = const PantryTargetAuto();
   String? error;
+
+  /// Tells the fields of the row apart from those of the others.
+  String get key => part == 0 ? '${item.id}' : '${item.id}.$part';
+
+  /// The row of [stock] it goes into, where the person picked one.
+  PantryItem? rowIn(PantryStock stock) => switch (target) {
+    PantryTargetRow(:final id) => stock.item(id),
+    _ => null,
+  };
 }
 
 class _PantryImportState extends ConsumerState<PantryImportScreen> {
@@ -74,6 +101,7 @@ class _PantryImportState extends ConsumerState<PantryImportScreen> {
   /// As in the web app, the proposals start from the pantry as it stands
   /// now; offline from what the device holds.
   bool _read = false;
+  int _parts = 0;
 
   @override
   void initState() {
@@ -125,6 +153,12 @@ class _PantryImportState extends ConsumerState<PantryImportScreen> {
       } else {
         amounts[row] = amount.toDouble();
       }
+      // The server adds only to a row in the same unit; the field says so.
+      final target = row.rowIn(stock);
+      if (row.target is PantryTargetRow &&
+          (target == null || target.unit != row.unit)) {
+        valid = false;
+      }
     }
     setState(() {
       _failure = null;
@@ -167,7 +201,14 @@ class _PantryImportState extends ConsumerState<PantryImportScreen> {
           item: held[row.item.id]!.serverId!,
           quantity: amounts[row]!,
           unit: row.unit,
-          locationId: row.location,
+          // The row that was picked is where it is.
+          locationId: row.target is PantryTargetRow ? null : row.location,
+          expiresOn: row.rowIn(stock)?.expiresOn == null ? row.expires : null,
+          target: switch (row.target) {
+            PantryTargetRow(:final id) => id,
+            _ => null,
+          },
+          createNew: row.target is PantryTargetNew,
         ),
     ]);
     if (!mounted) return;
@@ -181,14 +222,19 @@ class _PantryImportState extends ConsumerState<PantryImportScreen> {
       return;
     }
     final repository = container.read(shoppingRepositoryProvider);
-    final removed = [for (final row in sent) held[row.item.id]!];
+    final removed = {for (final row in sent) held[row.item.id]!}.toList();
     if (clear) {
       await repository.clearChecked(
         widget.listId,
         only: {for (final item in removed) item.id},
       );
     }
-    final places = {for (final row in sent) row.location};
+    final places = {
+      for (final row in sent)
+        row.target is PantryTargetRow
+            ? row.rowIn(stock)?.locationId
+            : row.location,
+    };
     final place = places.length == 1 && places.first != null
         ? stock.location(places.first!)
         : null;
@@ -256,6 +302,8 @@ class _PantryImportState extends ConsumerState<PantryImportScreen> {
     }
     final rows = _rowsFor(stock, l.localeName);
     final places = stock.locations;
+    // Older servers find the row on their own.
+    final pick = ref.watch(serverSinceProvider((2, 104))).value ?? false;
     return Scaffold(
       appBar: AppBar(
         title: Text(l.pantryImportTitle),
@@ -270,7 +318,7 @@ class _PantryImportState extends ConsumerState<PantryImportScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          Text(l.pantryImportIntro(rows.length)),
+          Text(l.pantryImportIntro(widget.items.length)),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
             key: const ValueKey('to pantry all'),
@@ -294,7 +342,7 @@ class _PantryImportState extends ConsumerState<PantryImportScreen> {
             }),
           ),
           const SizedBox(height: 8),
-          for (final row in rows) _row(row, places),
+          for (final row in rows) _row(row, stock, pick: pick),
           if (session?.canWrite('shopping') ?? false)
             SwitchListTile(
               key: const ValueKey('to pantry clear'),
@@ -322,16 +370,84 @@ class _PantryImportState extends ConsumerState<PantryImportScreen> {
     );
   }
 
-  Widget _row(_Row row, List<PantryLocation> places) {
+  void _split(_Row row) {
+    final rows = _rows!;
+    setState(() {
+      final last = rows.lastIndexWhere((r) => r.item.id == row.item.id);
+      rows.insert(last + 1, _Row.partOf(row, ++_parts));
+    });
+  }
+
+  void _unsplit(_Row row) {
+    setState(() => _rows!.remove(row));
+    // The field still shows until the page is drawn anew.
+    WidgetsBinding.instance.addPostFrameCallback((_) => row.quantity.dispose());
+  }
+
+  Future<void> _pickTarget(_Row row, PantryStock stock) async {
+    final target = await pickPantryTarget(
+      context,
+      stock: stock,
+      name: row.item.name,
+      unit: row.unit,
+      current: row.target,
+    );
+    if (target != null && mounted) setState(() => row.target = target);
+  }
+
+  Future<void> _pickExpiry(_Row row) async {
+    final today = ref.read(pantryTodayProvider);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: row.expires == null ? today : DateTime.parse(row.expires!),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null && mounted) {
+      setState(() => row.expires = dayKey(picked));
+    }
+  }
+
+  Widget _row(_Row row, PantryStock stock, {required bool pick}) {
     final l = context.l10n;
-    final id = row.item.id;
+    final id = row.key;
+    final places = stock.locations;
+    final picked = row.target is PantryTargetRow;
+    final target = row.rowIn(stock);
+    final formats = ref.watch(householdFormatsProvider).value;
     return Padding(
       key: ValueKey('to pantry row $id'),
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: EdgeInsets.fromLTRB(row.part == 0 ? 0 : 16, 8, 0, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(row.item.name, style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  row.item.name,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              if (row.part == 0)
+                Tooltip(
+                  message: l.pantryImportSplitHint,
+                  child: TextButton.icon(
+                    key: ValueKey('to pantry split $id'),
+                    onPressed: _busy ? null : () => _split(row),
+                    icon: const Icon(Icons.call_split),
+                    label: Text(l.pantryImportSplit),
+                  ),
+                )
+              else
+                IconButton(
+                  key: ValueKey('to pantry unsplit $id'),
+                  tooltip: l.pantryImportSplitRemove,
+                  onPressed: _busy ? null : () => _unsplit(row),
+                  icon: const Icon(Icons.close),
+                ),
+            ],
+          ),
           const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -372,24 +488,84 @@ class _PantryImportState extends ConsumerState<PantryImportScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<int?>(
-            key: ValueKey('to pantry location $id'),
-            initialValue: places.any((p) => p.id == row.location)
-                ? row.location
-                : null,
-            isExpanded: true,
-            decoration: InputDecoration(labelText: l.pantryLocation),
-            items: [
-              DropdownMenuItem(value: null, child: Text(l.pantryUnlocated)),
-              for (final place in places)
-                DropdownMenuItem(
-                  value: place.id,
-                  child: Text(pantryLocationName(l, place.name)),
+          if (pick) ...[
+            const SizedBox(height: 8),
+            InkWell(
+              key: ValueKey('to pantry target $id'),
+              onTap: _busy ? null : () => _pickTarget(row, stock),
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  labelText: l.pantryImportTarget,
+                  suffixIcon: const Icon(Icons.arrow_drop_down),
+                  suffixIconConstraints: const BoxConstraints(),
+                  errorText: !picked
+                      ? null
+                      : target == null
+                      ? l.pantryImportTargetGone
+                      : target.unit != row.unit
+                      ? l.pantryImportTargetUnitError(
+                          pantryUnitLabel(l, target.unit, 1),
+                          pantryUnitLabel(l, row.unit, 1),
+                        )
+                      : null,
+                  errorMaxLines: 3,
                 ),
-            ],
-            onChanged: (value) => setState(() => row.location = value),
-          ),
+                child: Text(switch (row.target) {
+                  PantryTargetAuto() => l.pantryImportTargetAuto,
+                  PantryTargetNew() => l.pantryImportTargetNew,
+                  PantryTargetRow() =>
+                    target == null ? '–' : pantryTargetText(l, target, formats),
+                }),
+              ),
+            ),
+          ],
+          // A row that was picked keeps its place, and the date it has.
+          if (!picked) ...[
+            const SizedBox(height: 8),
+            DropdownButtonFormField<int?>(
+              key: ValueKey('to pantry location $id'),
+              initialValue: places.any((p) => p.id == row.location)
+                  ? row.location
+                  : null,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: l.pantryLocation),
+              items: [
+                DropdownMenuItem(value: null, child: Text(l.pantryUnlocated)),
+                for (final place in places)
+                  DropdownMenuItem(
+                    value: place.id,
+                    child: Text(pantryLocationName(l, place.name)),
+                  ),
+              ],
+              onChanged: (value) => setState(() => row.location = value),
+            ),
+          ],
+          if (target?.expiresOn == null) ...[
+            const SizedBox(height: 8),
+            InkWell(
+              key: ValueKey('to pantry expires $id'),
+              onTap: () => _pickExpiry(row),
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  labelText: l.pantryImportBestBefore,
+                  suffixIcon: row.expires == null
+                      ? null
+                      : IconButton(
+                          key: ValueKey('to pantry expires clear $id'),
+                          tooltip: MaterialLocalizations.of(context)
+                              .deleteButtonTooltip,
+                          icon: const Icon(Icons.clear),
+                          onPressed: () => setState(() => row.expires = null),
+                        ),
+                ),
+                child: Text(
+                  row.expires == null
+                      ? '–'
+                      : numericDate(DateTime.parse(row.expires!), formats),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

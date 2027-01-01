@@ -434,12 +434,28 @@ class _ResultTile extends StatelessWidget {
         title: Text(result.analyte),
         subtitle: reference == null && result.flag == null
             ? null
-            : Wrap(
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (reference != null) Text(l.healthLabReference(reference)),
-                  LabFlag(flag: result.flag),
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (reference != null)
+                        Text(l.healthLabReference(reference)),
+                      LabFlag(flag: result.flag),
+                    ],
+                  ),
+                  if (labPosition(result.value, result.refLow, result.refHigh)
+                      case final position?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 2),
+                      child: LabRangeBar(
+                        key: ValueKey('lab range ${result.id}'),
+                        position: position,
+                        color: labFlagColor(scheme, result.flag),
+                      ),
+                    ),
                 ],
               ),
         trailing: Text(
@@ -451,4 +467,82 @@ class _ResultTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A value on its reference: the reference as a band, the value as a point.
+/// Not for the screen reader; the row says value, reference and flag.
+class LabRangeBar extends StatelessWidget {
+  const LabRangeBar({super.key, required this.position, required this.color});
+
+  final LabPosition position;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 240),
+      child: CustomPaint(
+        size: const Size(double.infinity, 12),
+        painter: _LabRangePainter(
+          position: position,
+          rtl: Directionality.of(context) == TextDirection.rtl,
+          track: scheme.outlineVariant,
+          band: scheme.outline,
+          point: color,
+          surface: scheme.surface,
+        ),
+      ),
+    );
+  }
+}
+
+class _LabRangePainter extends CustomPainter {
+  const _LabRangePainter({
+    required this.position,
+    required this.rtl,
+    required this.track,
+    required this.band,
+    required this.point,
+    required this.surface,
+  });
+
+  final LabPosition position;
+  final bool rtl;
+  final Color track;
+  final Color band;
+  final Color point;
+  final Color surface;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final middle = size.height / 2;
+    double x(double share) => size.width * (rtl ? 1 - share : share);
+    void line(double from, double to, double height, Color color) =>
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromPoints(
+              Offset(x(from), middle - height / 2),
+              Offset(x(to), middle + height / 2),
+            ),
+            Radius.circular(height / 2),
+          ),
+          Paint()..color = color,
+        );
+    line(0, 1, 2, track);
+    line(position.from, position.to, 4, band);
+    final at = Offset(x(position.point), middle);
+    canvas
+      ..drawCircle(at, 6, Paint()..color = surface)
+      ..drawCircle(at, 4.5, Paint()..color = point);
+  }
+
+  @override
+  bool shouldRepaint(_LabRangePainter old) =>
+      old.position != position ||
+      old.rtl != rtl ||
+      old.track != track ||
+      old.band != band ||
+      old.point != point ||
+      old.surface != surface;
 }

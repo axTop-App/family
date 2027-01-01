@@ -20,6 +20,9 @@ enum BudgetDraftFault {
 
   /// A transfer lacks one of its accounts, or has the same on both sides.
   accounts,
+
+  /// The series would end before it begins.
+  end,
 }
 
 /// An amount as a person types it, in cents: `3,50`, `3.50`, `1.234,56`
@@ -80,6 +83,8 @@ class BudgetDraft {
     this.confirm = false,
     this.pending = false,
     this.smoothed = false,
+    this.end,
+    this.seriesFrom,
   });
 
   /// The form of [entry]. The rhythm is only that of the first entry: an
@@ -138,6 +143,8 @@ class BudgetDraft {
     confirm: entry.seriesStart && entry.confirm,
     pending: _waits(entry),
     smoothed: entry.seriesStart && entry.smoothed,
+    end: entry.seriesStart ? entry.seriesEnd : null,
+    seriesFrom: entry.seriesStart ? entry.seriesFrom : null,
   );
 
   /// `YYYY-MM-DD`.
@@ -176,6 +183,18 @@ class BudgetDraft {
   /// The amount is spread evenly over the months ("virtual budget").
   final bool smoothed;
 
+  /// The last day a series books on, `YYYY-MM-DD`; `null` without an end.
+  /// Only with [repeat] and never for a transfer, whose series the server
+  /// gives no end.
+  final String? end;
+
+  /// The day the series of a first entry begins on, as long as [date] is
+  /// what it was: the entry itself may have been moved since.
+  final String? seriesFrom;
+
+  /// The day [end] must not lie before.
+  String get beginsOn => seriesFrom ?? date;
+
   int? get cents => budgetCentsOf(amount);
 
   /// What "book only after confirmation" shows: the switch is one for the
@@ -205,6 +224,7 @@ class BudgetDraft {
     bool? confirm,
     bool? pending,
     bool? smoothed,
+    String? Function()? end,
   }) => BudgetDraft(
     date: date ?? this.date,
     income: income ?? this.income,
@@ -223,6 +243,8 @@ class BudgetDraft {
     confirm: confirm ?? this.confirm,
     pending: pending ?? this.pending,
     smoothed: smoothed ?? this.smoothed,
+    end: end == null ? this.end : end(),
+    seriesFrom: date == null || date == this.date ? seriesFrom : null,
   );
 
   /// The first thing that keeps the draft from the server.
@@ -242,6 +264,9 @@ class BudgetDraft {
       return BudgetDraftFault.category;
     }
     if (repeat && intervalCount == null) return BudgetDraftFault.count;
+    if (_ends case final end? when end.compareTo(beginsOn) < 0) {
+      return BudgetDraftFault.end;
+    }
     return null;
   }
 
@@ -261,6 +286,9 @@ class BudgetDraft {
     if (personal) 'visibility': visibility,
   };
 
+  /// The end that goes to the server; `null` for none.
+  String? get _ends => repeat && !transfer ? end : null;
+
   Map<String, Object?> get _rhythm => {
     'is_recurring': true,
     'recurrence_interval': interval,
@@ -279,6 +307,9 @@ class BudgetDraft {
               intervalCount != before.intervalCount ||
               confirm != before.confirm ||
               smoothed != before.smoothed));
+
+  /// Whether the series ends on another day than in [before].
+  bool endDiffers(BudgetDraft before) => repeat && _ends != before._ends;
 }
 
 /// What `POST /budget` gets for [draft].
@@ -289,6 +320,7 @@ Map<String, Object?> budgetCreateBody(
   ...draft._values(personal: personal),
   'date': draft.date,
   if (draft.repeat) ...draft._rhythm else if (draft.pending) 'is_pending': true,
+  'end_date': ?draft._ends,
 };
 
 /// What `PUT /budget/:id` gets: [after] for this entry alone. An entry of
@@ -308,6 +340,8 @@ Map<String, Object?> budgetEntryBody(
       ...after._rhythm
     else if (entry.seriesStart)
       'is_recurring': false,
+  if (!entry.occurrence && after.endDiffers(BudgetDraft.of(entry)))
+    'end_date': after._ends,
   ...budgetWaitBody(entry, after),
 };
 
@@ -343,6 +377,17 @@ Map<String, Object?> budgetSeriesBody(
     if (!same) out[key] = value;
   });
   if (entry.seriesStart) {
+    final ends = after.endDiffers(before);
+    // The end alone: whatever else came with it, the server would write
+    // the values of the series over every coming entry, over one that was
+    // corrected by hand too.
+    if (ends &&
+        out.isEmpty &&
+        after.date == before.date &&
+        !after.rhythmDiffers(before)) {
+      return {'end_date': after._ends};
+    }
+    if (ends) out['end_date'] = after._ends;
     out.addAll(after._rhythm);
     // Measured: where the spreading is switched on or off without an
     // amount, the server takes the share of a month for the amount of the
